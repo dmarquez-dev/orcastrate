@@ -18,6 +18,8 @@ import {
 interface FakeOptions {
   id?: number;
   windowDestroyed?: boolean;
+  /** When set, the window's `isDestroyed` throws this error. */
+  windowIsDestroyedThrows?: Error;
   contentsDestroyed?: boolean;
   crashed?: boolean;
   frameDestroyed?: boolean;
@@ -58,7 +60,10 @@ function makeFake(options: FakeOptions = {}): Fake {
     },
   };
   const window: PushWindow = {
-    isDestroyed: () => state.windowDestroyed ?? false,
+    isDestroyed: (): boolean => {
+      if (state.windowIsDestroyedThrows !== undefined) throw state.windowIsDestroyedThrows;
+      return state.windowDestroyed ?? false;
+    },
     webContents: contents,
   };
   return { window, sends, state };
@@ -207,6 +212,40 @@ describe('createRendererPush', () => {
     for (const arg of logged.flat()) {
       expect(JSON.stringify(arg) ?? String(arg)).not.toContain(SENTINEL);
     }
+  });
+
+  it('id unknown: two windows throwing from isDestroyed on one broadcast log one line each', () => {
+    const first = makeFake({ id: 7, windowIsDestroyedThrows: new Error('one') });
+    const second = makeFake({ id: 8, windowIsDestroyedThrows: new Error('two') });
+    const { push, lines } = build([first.window, second.window]);
+    push(CHANNEL, 'x');
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toContain('webContents unknown: one');
+    expect(lines[1]).toContain('webContents unknown: two');
+  });
+
+  it('id unknown: the same two windows throwing again on later broadcasts log nothing more', () => {
+    const first = makeFake({ id: 7, windowIsDestroyedThrows: new Error('one') });
+    const second = makeFake({ id: 8, windowIsDestroyedThrows: new Error('two') });
+    const { push, lines } = build([first.window, second.window]);
+    push(CHANNEL, 1);
+    expect(lines).toHaveLength(2);
+    push(CHANNEL, 2);
+    push(CHANNEL, 3);
+    expect(lines).toHaveLength(2);
+  });
+
+  it('id unknown: throw, completed send, throw again logs the second throw', () => {
+    const fake = makeFake({ windowIsDestroyedThrows: new Error('boom') });
+    const { push, lines } = build([fake.window]);
+    push(CHANNEL, 1);
+    fake.state.windowIsDestroyedThrows = undefined;
+    push(CHANNEL, 2);
+    expect(fake.sends).toEqual([[CHANNEL, 2]]);
+    fake.state.windowIsDestroyedThrows = new Error('boom again');
+    push(CHANNEL, 3);
+    expect(lines).toHaveLength(2);
+    expect(lines[1]).toContain('webContents unknown: boom again');
   });
 });
 
