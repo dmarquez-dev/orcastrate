@@ -55,15 +55,21 @@ function errorMessage(err: unknown): string {
 /**
  * Builds the broadcast. Dependencies are fixed here, at construction.
  *
- * Failures are logged once per failure episode, per webContents `id`: the
- * first throw for an id logs one line and marks it failing, later throws for
- * a marked id log nothing, and a send that completes clears the mark. A skip
- * that throws nothing logs nothing and leaves the mark as it is. The payload
- * is never logged — only the channel, the id and the error's message.
+ * Failures are logged once per failure episode. The first throw for a target
+ * logs one line and marks it failing, later throws for a marked target log
+ * nothing. The target depends on how far the attempt got: a throw after the
+ * webContents `id` was read is marked against that id, and a throw before it
+ * — from the window's `isDestroyed` or its `webContents` getter — is marked
+ * against the window object itself, so windows failing that way each log
+ * their own line. A send that completes clears both the id's mark and the
+ * window's mark. A skip that throws nothing logs nothing and leaves every
+ * mark as it is. The payload is never logged — only the channel, the id
+ * (`unknown` when it was never read) and the error's message.
  */
 export function createRendererPush(deps: RendererPushDeps): RendererPush {
   const { getWindows, log } = deps;
-  const failing = new Set<number | undefined>();
+  const failingIds = new Set<number>();
+  const failingWindows = new WeakSet<PushWindow>();
 
   return (channel: string, payload: unknown): void => {
     for (const window of getWindows()) {
@@ -77,14 +83,20 @@ export function createRendererPush(deps: RendererPushDeps): RendererPush {
         const frame = contents.mainFrame;
         if (frame.isDestroyed() || frame.detached) continue;
         contents.send(channel, payload);
-        failing.delete(id);
+        failingIds.delete(id);
+        failingWindows.delete(window);
       } catch (err) {
         // Deliberately not rethrown. A push is best-effort: a renderer that
         // missed one re-reads its state when it next loads. A throw here would
         // instead unwind the caller — the event-persist path that emitted the
         // push — and skip every window after this one.
-        if (failing.has(id)) continue;
-        failing.add(id);
+        if (id === undefined) {
+          if (failingWindows.has(window)) continue;
+          failingWindows.add(window);
+        } else {
+          if (failingIds.has(id)) continue;
+          failingIds.add(id);
+        }
         log(
           `[orcastrate] renderer push on "${channel}" failed for webContents ${
             id === undefined ? 'unknown' : String(id)

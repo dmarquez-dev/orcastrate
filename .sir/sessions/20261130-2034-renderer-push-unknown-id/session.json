@@ -1,0 +1,33 @@
+{
+  "id": "20261130-2034-renderer-push-unknown-id",
+  "name": "renderer-push-unknown-id",
+  "scope": "small",
+  "status": "WRAPPED",
+  "started": "2026-11-30T20:35:23Z",
+  "ended": "2026-11-30T21:00:12Z",
+  "pushed": true,
+  "parent": null,
+  "children": [],
+  "integration": "pr",
+  "criteria": [
+    "C1: In tests/unit/main/renderer-push.test.ts, a test where two windows both throw from isDestroyed() on one broadcast expects exactly two log lines, one per window, and it passes.",
+    "C2: A test where those same two windows keep throwing from isDestroyed() on a second and third broadcast expects no further log lines after the first broadcast's two, and it passes.",
+    "C3: A test where a window first throws from isDestroyed(), then completes a send, then throws again expects the second throw to log a new line (the completed send cleared its mark), and it passes.",
+    "C4: The C1 test fails against the base implementation of src/main/renderer-push.ts (red step), shown by the implementer and reproduced or checked by the reviewer.",
+    "C5: Every test in tests/unit/main/renderer-push.test.ts that exists at base (14 tests, measured this session) passes unchanged, and the failure log line's text is unchanged, including `webContents unknown` for an id-less failure.",
+    "C6: The createRendererPush docblock in src/main/renderer-push.ts states how failures with and without a known webContents id are marked and cleared, and no sentence in the file says marks are kept only per id.",
+    "C7: `npm --prefix <repo> run typecheck` exits 0, and `npm --prefix <repo> test` passes the whole suite."
+  ],
+  "branchType": "fix",
+  "runs": [
+    {
+      "phase": "small",
+      "cc": "c5355457-2fff-4b19-893d-d1a92060cadc",
+      "sir": "1.0.56",
+      "started": "2026-11-30T20:35:23Z",
+      "ended": "2026-11-30T21:00:12Z",
+      "outcome": "complete"
+    }
+  ],
+  "metrics": { "userInteractions": 2, "escalationsRaised": 0, "reviewRounds": 0 }
+}
