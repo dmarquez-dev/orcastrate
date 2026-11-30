@@ -172,6 +172,14 @@ function Workspace(): JSX.Element {
     const podId = session.podId;
     const laneOf = (laneId: LaneId | null) =>
       laneId === null ? null : (rail.value.find((row) => row.lane.id === laneId)?.lane ?? null);
+    // WHETHER A PANE'S LANE IS WORKING is read off the SAME rail row the
+    // `<LaneRail>` renders, never derived here, so the pane and the rail
+    // cannot disagree. A lane with no rail row is a legitimate absence (the
+    // registry has not delivered it yet) and reads as not working.
+    const workingOf = (laneId: LaneId | null): boolean =>
+      laneId === null
+        ? false
+        : (rail.value.find((row) => row.lane.id === laneId)?.working ?? false);
 
     const respond = (req: PermissionRespondArgs): void => {
       void actions.respondToPermission(req);
@@ -211,6 +219,7 @@ function Workspace(): JSX.Element {
         permissionSlot={<PermissionCardList cards={primaryCards} onRespond={respond} />}
         routingMode={routingMode}
         view={primaryView}
+        working={workingOf(primaryLaneId)}
       />
     );
 
@@ -234,6 +243,7 @@ function Workspace(): JSX.Element {
           permissionSlot={<PermissionCardList cards={splitCards} onRespond={respond} />}
           routingMode={routingMode}
           view={splitView}
+          working={workingOf(followerLaneId)}
         />
       );
 

@@ -114,3 +114,85 @@ describe('the stylesheet introduces no raw colour, font size, or font stack', ()
     expect(css).not.toMatch(/outline:\s*(none|0)\b/);
   });
 });
+
+/*
+ * THE WORKING INDICATOR'S MOTION. jsdom applies no stylesheet, so these read
+ * the declarations; the build is what proves the emitted animation name
+ * resolves. The keyframe name and the marks' selector are RE-TYPED here.
+ */
+const WORKING_KEYFRAME = 'ocWorkingEllipsis';
+const REDUCED_MOTION = /@media\s*\(prefers-reduced-motion:\s*reduce\)/;
+
+/**
+ * The body of a block whose contents may themselves contain one level of
+ * braces, as an `@keyframes` or an `@media` block does.
+ */
+function blockBody(header: RegExp): string {
+  const re = new RegExp(`${header.source}\\s*\\{((?:[^{}]*\\{[^{}]*\\})*[^{}]*)\\}`);
+  const match = re.exec(css);
+  if (match === null) throw new Error(`no \`${header.source}\` block in Transcript.module.css`);
+  return match[1] as string;
+}
+
+/**
+ * The declarations of the rule whose selector is EXACTLY `.workingMark`, in
+ * `source`. Anchored at a line start and followed by `{`, so `.workingMarks`
+ * and `.workingMark:nth-child(...)` are not it.
+ */
+function marksRule(source: string, where: string): string {
+  const match = /(?:^|\n)\s*\.workingMark\s*\{([^}]*)\}/.exec(source);
+  if (match === null) throw new Error(`no \`.workingMark\` rule ${where}`);
+  return match[1] as string;
+}
+
+/** The sheet with the reduced-motion block cut out: only the base rules. */
+function outsideReducedMotion(): string {
+  const re = new RegExp(`${REDUCED_MOTION.source}\\s*\\{(?:[^{}]*\\{[^{}]*\\})*[^{}]*\\}`, 'g');
+  return css.replace(re, '');
+}
+
+/** `opacity` set to zero, in any spelling of zero, but never `0.25`. */
+const ZERO_OPACITY = /opacity:\s*0*\.?0*\s*(?:;|$)/;
+const HIDDEN_VISIBILITY = /visibility:\s*hidden/;
+const DISPLAY_NONE = /display:\s*none/;
+
+describe('the working indicator animates, from a keyframe of its own module', () => {
+  it('declares the keyframe in Transcript.module.css itself and the marks rule names it', () => {
+    expect(css).toMatch(new RegExp(`@keyframes\\s+${WORKING_KEYFRAME}\\s*\\{`));
+    expect(marksRule(outsideReducedMotion(), 'outside the reduced-motion block')).toMatch(
+      new RegExp(`animation:\\s*${WORKING_KEYFRAME}\\s`),
+    );
+  });
+});
+
+describe('the working indicator under a stated reduced-motion preference', () => {
+  it('sets `animation: none` on the marks inside the reduced-motion block', () => {
+    expect(marksRule(blockBody(REDUCED_MOTION), 'inside the reduced-motion block')).toMatch(
+      /animation:\s*none\s*(?:;|$)/,
+    );
+  });
+
+  it('keeps the marks drawn at rest: nothing in the block or the base rule hides them', () => {
+    // The matchers can fire, and the zero matcher does not fire on a fraction.
+    expect(ZERO_OPACITY.test('opacity: 0;')).toBe(true);
+    expect(ZERO_OPACITY.test('opacity:0')).toBe(true);
+    expect(ZERO_OPACITY.test('opacity: 0.0;')).toBe(true);
+    expect(ZERO_OPACITY.test('opacity: 0.25;')).toBe(false);
+    expect(ZERO_OPACITY.test('opacity: 1;')).toBe(false);
+    expect(HIDDEN_VISIBILITY.test('visibility: hidden;')).toBe(true);
+    expect(DISPLAY_NONE.test('display: none;')).toBe(true);
+
+    const reduced = blockBody(REDUCED_MOTION);
+    expect(reduced).not.toMatch(DISPLAY_NONE);
+    expect(reduced).not.toMatch(HIDDEN_VISIBILITY);
+    for (const declaration of reduced.split(/[;{}]/)) {
+      expect(`${declaration.trim()};`).not.toMatch(ZERO_OPACITY);
+    }
+
+    const base = marksRule(outsideReducedMotion(), 'outside the reduced-motion block');
+    expect(base).not.toMatch(HIDDEN_VISIBILITY);
+    for (const declaration of base.split(';')) {
+      expect(`${declaration.trim()};`).not.toMatch(ZERO_OPACITY);
+    }
+  });
+});

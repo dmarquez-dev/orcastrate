@@ -312,6 +312,18 @@ export interface TranscriptPaneProps {
    * node and nothing about its contents.
    */
   permissionSlot: ReactNode;
+  /**
+   * The pane's lane is WORKING: `LaneRowVm.working` of the rail row whose
+   * `lane.id` is this pane's lane, and `false` when there is no such row. The
+   * pane renders its working indicator (on
+   * `TRANSCRIPT_WORKING_TEST_IDS.transcriptWorking`) when, and only when, this
+   * is true and `lane` is non-null.
+   *
+   * AN OMITTED VALUE READS AS `false`. Optional for the same compile-time
+   * reason as `onHide`: the existing test renders of this pane do not pass it.
+   * The App passes it for BOTH panes, primary and follower.
+   */
+  working?: boolean;
 }
 
 /**
@@ -480,6 +492,20 @@ export const TRANSCRIPT_FILTER_TEST_IDS = {
   transcriptFilter: 'transcript-filter',
   /** The element carrying the hidden count. Absent when the count is 0. */
   transcriptFilterCount: 'transcript-filter-count',
+} as const;
+
+/**
+ * The transcript's working indicator. Appended after
+ * `TRANSCRIPT_FILTER_TEST_IDS` rather than into `TEST_IDS`, following the
+ * precedent of the two objects above.
+ */
+export const TRANSCRIPT_WORKING_TEST_IDS = {
+  /**
+   * The working indicator inside a transcript pane. NOT suffixed: each pane
+   * renders at most one, so a consumer scopes it with `within(<pane element>)`,
+   * the pane being `TEST_IDS.transcriptPrimary` or `TEST_IDS.transcriptSplit`.
+   */
+  transcriptWorking: 'transcript-working',
 } as const;
 
 /** `testId(TEST_IDS.podTab, podId)` -> `"pod-tab:<podId>"`. */

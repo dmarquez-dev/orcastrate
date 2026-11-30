@@ -43,6 +43,7 @@ import type {
   WorkspaceStore,
 } from '../contracts/renderer-state';
 
+import { isLaneWorking } from './lane-working';
 import { highWaterSeq } from './merge';
 import { PanelProvider } from './panel-provider';
 import { orderLanes, orderPods } from './ordering';
@@ -276,7 +277,7 @@ function deriveLaneRail(
     const isMatriarch = lane.kind === 'matriarch';
     const inPrimaryPane = lane.id === runtime.primaryLaneId;
     const inFollowerPane = followers.includes(lane.id);
-    return {
+    const row: Omit<LaneRowVm, 'working'> = {
       lane,
       isMatriarch,
       inPrimaryPane,
@@ -296,6 +297,11 @@ function deriveLaneRail(
         inPrimaryPane || inFollowerPane ? 0 : (runtime.laneUnread[lane.id] ?? 0),
       awaitingPermission: runtime.pendingPermissions.some((card) => card.laneId === lane.id),
     };
+    // THE ONE PRODUCTION SITE that decides whether a lane is working (test
+    // fixtures call `isLaneWorking` too), from this row's own
+    // `isMatriarch`, `status`, `podStatus` and `awaitingPermission`. The rail
+    // and the transcript both read the result off this row.
+    return { ...row, working: isLaneWorking(row) };
   });
 
   return { phase: runtime.lanesPhase, value, error: runtime.lanesError };

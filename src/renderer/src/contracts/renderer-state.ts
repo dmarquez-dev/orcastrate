@@ -378,6 +378,22 @@ export interface LaneRowVm {
   unreadEventCount: number;
   /** This lane has an unanswered permission request. */
   awaitingPermission: boolean;
+  /**
+   * The lane's agent is WORKING right now. Derived by the state layer from
+   * this row's own fields, by exactly these rules:
+   *   W1. Matriarch row (`isMatriarch === true`): working iff
+   *       `podStatus === 'running'`. Its `status` is never consulted:
+   *       `LaneStatus.running` is a lifetime flag and stays `running` for the
+   *       Pod's whole life.
+   *   W2. Calf row (`isMatriarch === false`): working iff `status === 'running'`.
+   *   W3. In both cases, NOT working while `awaitingPermission === true`.
+   *
+   * In production code, computed in `deriveLaneRail` through `isLaneWorking`
+   * and nowhere else (test fixtures also build it); never stored. The
+   * transcript reads this field off the same row the rail renders, so the two
+   * cannot disagree.
+   */
+  working: boolean;
 }
 
 /**

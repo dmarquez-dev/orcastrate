@@ -1,6 +1,7 @@
 import type { Lane } from '@shared/contracts/events';
 
 import type { LaneRowVm } from '../contracts/renderer-state';
+import { isLaneWorking } from '../state/lane-working';
 
 /**
  * Lane and row fixtures for T6's own suites.
@@ -41,8 +42,14 @@ export function makeCalf(overrides: Partial<Lane> = {}): Lane {
   });
 }
 
+/**
+ * `working` is DERIVED from the merged row with `isLaneWorking`, the same rule
+ * `deriveLaneRail` applies, unless the overrides name `working` themselves,
+ * so a row built here never carries a `working` that contradicts its own
+ * `status`, `podStatus` or `awaitingPermission`.
+ */
 export function makeRow(lane: Lane, overrides: Partial<LaneRowVm> = {}): LaneRowVm {
-  return {
+  const row: Omit<LaneRowVm, 'working'> = {
     lane,
     isMatriarch: lane.kind === 'matriarch',
     // The three surviving pane fields (`contracts/lane-pin-removal.ts` section
@@ -67,4 +74,5 @@ export function makeRow(lane: Lane, overrides: Partial<LaneRowVm> = {}): LaneRow
     awaitingPermission: false,
     ...overrides,
   };
+  return { ...row, working: overrides.working ?? isLaneWorking(row) };
 }

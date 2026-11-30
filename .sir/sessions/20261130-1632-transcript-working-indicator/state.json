@@ -1,0 +1,25 @@
+{
+  "session": "20261130-1632-transcript-working-indicator",
+  "updatedAt": "2026-11-30T19:12:39Z",
+  "worktree": "C:/Users/dmarq/Development/Repos/orcastrate/.claude-worktrees/20261130-1632-transcript-working-indicator",
+  "branch": "feat/transcript-working-indicator",
+  "verification": [
+    {
+      "command": "npm --prefix <worktree> run typecheck",
+      "runnable": true,
+      "probe": "typecheck:node and typecheck:web both ran tsc --noEmit with no diagnostics; exit=0; positive control: tsc --listFiles on tsconfig.web.json listed 214 files under the worktree's src/renderer"
+    },
+    {
+      "command": "npm --prefix <worktree> test",
+      "runnable": true,
+      "probe": "RUN v4.1.11 C:/Users/dmarq/Development/Repos/orcastrate/.claude-worktrees/20261130-1632-transcript-working-indicator; Test Files 186 passed (186); Tests 2998 passed (2998); exit=0"
+    }
+  ],
+  "tasks": [
+    { "id": "T1", "status": "done", "revisionRounds": 1, "startRef": "2f5aa32dfeab7d7779b295d2b3cd5c049fdc71d2", "model": "opus", "commit": "15ca1b113dbbc970c404e94b8db1a88dd8d5828d" },
+    { "id": "T2", "status": "done", "revisionRounds": 0, "startRef": "673465ff872b5b501a4d116c60ff91b0716a9f97", "model": "opus", "commit": "389534e593b9b903f8d6b76c0c86425e832631bd" }
+  ],
+  "escalations": [],
+  "amendments": [],
+  "metrics": { "userInteractions": 3, "escalationsRaised": 0, "reviewRounds": 1 }
+}
