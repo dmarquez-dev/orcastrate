@@ -12,8 +12,10 @@ import type { LaneRowVm } from '../contracts/renderer-state';
  *   W3. Neither is working while `awaitingPermission` is true: the agent is
  *       waiting on the user, not working.
  *
- * Pure, and called from exactly one place, `deriveLaneRail`, which carries the
- * answer on `LaneRowVm.working` so the rail and the transcript read one value.
+ * Pure. In production code it is called from exactly one place,
+ * `deriveLaneRail`, which carries the answer on `LaneRowVm.working` so the rail
+ * and the transcript read one value. Test code calls it too: its own unit
+ * tests, and the `makeRow` fixture in `lanes/test-fixtures.ts`.
  */
 export function isLaneWorking(
   row: Pick<LaneRowVm, 'isMatriarch' | 'status' | 'podStatus' | 'awaitingPermission'>,

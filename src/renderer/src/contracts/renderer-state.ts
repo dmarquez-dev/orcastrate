@@ -388,9 +388,10 @@ export interface LaneRowVm {
    *   W2. Calf row (`isMatriarch === false`): working iff `status === 'running'`.
    *   W3. In both cases, NOT working while `awaitingPermission === true`.
    *
-   * Computed in `deriveLaneRail` through `isLaneWorking` and nowhere else; never
-   * stored. The transcript reads this field off the same row the rail renders,
-   * so the two cannot disagree.
+   * In production code, computed in `deriveLaneRail` through `isLaneWorking`
+   * and nowhere else (test fixtures also build it); never stored. The
+   * transcript reads this field off the same row the rail renders, so the two
+   * cannot disagree.
    */
   working: boolean;
 }
