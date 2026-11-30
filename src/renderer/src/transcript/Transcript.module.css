@@ -302,6 +302,72 @@
   margin-top: var(--oc-space-3);
 }
 
+/*
+ * THE WORKING INDICATOR: three marks, an ellipsis, under the lane's latest
+ * event while that lane's agent is working. The marks are drawn boxes rather
+ * than text, so there is nothing in them for a screen reader to read twice;
+ * the pane's `.srOnly` sentence carries the meaning.
+ *
+ * The keyframe block is declared HERE, in the module that references it. Vite
+ * hashes an animation name used inside a `*.module.css` even when no local
+ * keyframe block of that name exists, so a reference to a keyframe declared in
+ * another file names something that does not exist and silently never runs.
+ *
+ * The base mark declares no `opacity` and no `visibility`: at rest, with the
+ * animation stopped, every mark is fully drawn.
+ */
+.working {
+  display: flex;
+  align-items: center;
+  margin-top: var(--oc-space-3);
+}
+
+.workingMarks {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--oc-space-1);
+}
+
+.workingMark {
+  width: var(--oc-space-1);
+  height: var(--oc-space-1);
+  flex: none;
+  border-radius: 50%;
+  background: var(--oc-fg-muted);
+  animation: ocWorkingEllipsis 1.2s ease-in-out infinite;
+}
+
+.workingMark:nth-child(2) {
+  animation-delay: 0.2s;
+}
+
+.workingMark:nth-child(3) {
+  animation-delay: 0.4s;
+}
+
+@keyframes ocWorkingEllipsis {
+  0%,
+  80%,
+  100% {
+    opacity: 0.25;
+  }
+
+  40% {
+    opacity: 1;
+  }
+}
+
+/*
+ * A stated system preference wins over the MOTION but never over the SIGNAL:
+ * the animation stops and the three marks stay drawn, at rest. Nothing here
+ * hides them.
+ */
+@media (prefers-reduced-motion: reduce) {
+  .workingMark {
+    animation: none;
+  }
+}
+
 /* --- Inline dispatch card ------------------------------------------------ */
 
 .dispatchCard {

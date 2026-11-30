@@ -2,7 +2,12 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 
 import type { Lane, Seq, ToolUseId } from '@shared/contracts/events';
 
-import { PANE_TEST_IDS, TEST_IDS, type TranscriptPaneProps } from '../contracts/renderer-view';
+import {
+  PANE_TEST_IDS,
+  TEST_IDS,
+  TRANSCRIPT_WORKING_TEST_IDS,
+  type TranscriptPaneProps,
+} from '../contracts/renderer-view';
 import { dispatchedLaneIdOf } from './DispatchCard';
 import { buildLaneIndex, collectDispatchedLanes } from './lane-index';
 import styles from './Transcript.module.css';
@@ -55,6 +60,7 @@ export function TranscriptPane({
   onLoadMore,
   onJumpToLane,
   permissionSlot,
+  working = false,
 }: TranscriptPaneProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const headingRef = useRef<HTMLHeadingElement | null>(null);
@@ -281,6 +287,26 @@ export function TranscriptPane({
             ))}
           </ol>
         )}
+
+        {/*
+          THE WORKING INDICATOR: the next sibling of the events, before
+          Load-more and the permission slot, so it reads as under the lane's
+          latest message. ABSENT, not hidden, unless this pane shows a lane and
+          that lane is working; `working` arrives as a prop and is never read
+          from anywhere else. The marks are decoration and hidden from
+          assistive technology; the sentence beside them is what is announced.
+          It takes no focus.
+        */}
+        {lane !== null && working ? (
+          <div className={styles.working} data-testid={TRANSCRIPT_WORKING_TEST_IDS.transcriptWorking}>
+            <span className={styles.workingMarks} aria-hidden="true">
+              <span className={styles.workingMark} />
+              <span className={styles.workingMark} />
+              <span className={styles.workingMark} />
+            </span>
+            <span className={styles.srOnly}>{`${title} is working`}</span>
+          </div>
+        ) : null}
 
         {/*
           Backfill. Hidden entirely when `hasMore` is false — and a page that
