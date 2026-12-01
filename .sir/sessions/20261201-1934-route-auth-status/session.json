@@ -1,0 +1,56 @@
+{
+  "id": "20261201-1934-route-auth-status",
+  "name": "route-auth-status",
+  "scope": "small",
+  "status": "WRAPPED",
+  "started": "2026-12-01T19:34:14Z",
+  "ended": "2026-12-01T19:52:54Z",
+  "pushed": true,
+  "parent": null,
+  "children": [],
+  "integration": "pr",
+  "branchType": "fix",
+  "criteria": [
+    "C1: In src/main/lane/lane-router.test.ts, a test ingests an `auth_status` line shaped as the SDK's `SDKAuthStatusMessage` with a non-empty string `error` (`type`, `isAuthenticating`, `output`, `error`, `uuid`, `session_id`) and expects exactly one event: lane the Matriarch, event type `error`, payload `{ type: 'error', message: 'auth_status: <the error string>', exitCode: null }`; no `malformed`, `system`, `lane_opened` or `lane_closed` event, and `router.lanes()` unchanged; it passes.",
+    "C2: In src/main/lane/lane-router.test.ts, a test ingests an `auth_status` line with no `error` key (`isAuthenticating: true`, a non-empty `output` array) and expects exactly one event: lane the Matriarch, event type `system`, payload subtype `auth_status`, `data` carrying `isAuthenticating` and `output` unchanged; no `malformed` event and `router.lanes()` unchanged; a further case with `error` an empty string or a non-string routes the same way (as `system`, not `error`); it passes.",
+    "C3: The C1 and C2 tests fail against the base src/main/lane/lane-router.ts (red step: the base stores the line as `malformed` with parseError `unrecognized message type \"auth_status\"`), shown by the implementer and reproduced or checked by the reviewer.",
+    "C4: A test routes an `auth_status` with no `error` whose top level carries `subtypeMarker: 'startup_reconciliation'` and expects the stored `data` to have no `subtypeMarker` key, as the existing `conversation_reset` carrier test does; it passes.",
+    "C5: In src/renderer/src/transcript/transcript-filter.test.ts, a test builds the two events exactly as the router now stores them (C1's `error` event and C2's `system` event) and expects the `error` one visible and the `system` one hidden in 'conversation' mode; it passes.",
+    "C6: The comment above the router's top-level `switch` in lane-router.ts names `auth_status` as routed (its error shape as a diagnostic, the rest as plumbing) and no longer lists it among the unrouted SDK top-level types, the remaining list re-measured against node_modules/@anthropic-ai/claude-agent-sdk/sdk.d.ts's `SDKMessage` union; it cites no session id and no .sir path.",
+    "C7: Every test in src/main/lane/lane-router.test.ts and src/renderer/src/transcript/transcript-filter.test.ts that exists at base passes unchanged, the `quantum_flux` test still expecting `malformed`, with the base count measured by the implementer's pre-change run.",
+    "C8: `npm --prefix <repo> run typecheck` exits 0, and `npm --prefix <repo> test` passes the whole suite.",
+    "C9: Row 40 of .sir/backlog.md (route `auth_status` with a visible design) is removed, its check having held: `git grep -n \"case 'auth_status'\" -- src/main/lane/lane-router.ts` finds a case and C5's test shows the error shape visible."
+  ],
+  "runs": [
+    {
+      "phase": "small",
+      "cc": "ec4cf481-52ca-44cd-8247-c8e0bb66faf5",
+      "sir": "1.0.60",
+      "started": "2026-12-01T19:34:14Z",
+      "ended": "2026-12-01T19:52:54Z",
+      "outcome": "complete"
+    }
+  ],
+  "escalations": [
+    {
+      "id": "E1",
+      "question": "How should a routed `auth_status` show in the conversation view? Recommended: one that carries `error` becomes a visible Matriarch `error` event (message from `error`), and one without `error` (progress, `output` lines) becomes hidden `system` plumbing like `conversation_reset`. Alternative: also show the non-error `output` lines in the conversation view.",
+      "reason": "ambiguous",
+      "resolved": true,
+      "answer": "Error visible, rest hidden: an `auth_status` carrying `error` becomes a visible Matriarch `error` event; one without becomes hidden `system` plumbing, subtype `auth_status`.",
+      "options": [
+        {
+          "summary": "Error → visible `error` event; no error → hidden `system` plumbing",
+          "rationale": "Uses the existing diagnostic route (`result` with `is_error` already becomes a Matriarch `error` event) and the `DIAGNOSTIC` set, which is visible in both filter states; no filter exemption, no new EventType, no migration.",
+          "evidence": { "kind": "repo", "sources": ["src/main/lane/lane-router.ts", "src/renderer/src/transcript/transcript-filter.ts"] }
+        },
+        {
+          "summary": "Also show non-error `auth_status` output in the conversation view",
+          "rationale": "Login progress lines would be visible too, but `system` is plumbing and showing one subtype needs a payload-scoped exemption in transcript-filter.ts, which the no-subtype-special-casing rule there argues against.",
+          "evidence": { "kind": "repo", "sources": ["src/renderer/src/transcript/transcript-filter.ts"] }
+        }
+      ]
+    }
+  ],
+  "metrics": { "userInteractions": 2, "escalationsRaised": 1, "reviewRounds": 0 }
+}
