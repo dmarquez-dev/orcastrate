@@ -242,8 +242,10 @@ class LaneRouterImpl implements LaneRouter {
     // These cases are the types the router has a route for, not the CLI's whole
     // vocabulary. `rate_limit_event`, `tool_progress` and `conversation_reset`
     // are plumbing: one `system` event on the Matriarch lane, never opening,
-    // closing, registering or materializing a lane. Of the top-level types the
-    // SDK's `SDKMessage` union declares, `auth_status`, `stream_event`,
+    // closing, registering or materializing a lane. `auth_status` is routed the
+    // same way, except that one carrying a non-empty string `error` is a
+    // diagnostic: one `error` event on the Matriarch lane instead. Of the
+    // top-level types the SDK's `SDKMessage` union declares, `stream_event`,
     // `prompt_suggestion` and `tool_use_summary` are not routed here.
     // A type that reaches `default` is reported as malformed because nothing
     // routes it, which does not make it corrupt.
@@ -292,6 +294,32 @@ class LaneRouterImpl implements LaneRouter {
           }, parsed),
         );
         return;
+      case 'auth_status': {
+        // The SDK's `SDKAuthStatusMessage`. A non-empty string `error` is a
+        // diagnostic the user should see: one Matriarch `error` event. Anything
+        // else (progress, `output` lines, an empty or non-string `error`) is
+        // plumbing, like `conversation_reset`. Neither shape opens, closes,
+        // registers or materializes a lane.
+        const error = str(parsed, 'error');
+        if (error !== null && error !== '') {
+          out.push(
+            this.event(this.matriarchLaneId, 'error', {
+              type: 'error',
+              message: `auth_status: ${error}`,
+              exitCode: null,
+            }, parsed),
+          );
+          return;
+        }
+        out.push(
+          this.event(this.matriarchLaneId, 'system', {
+            type: 'system',
+            subtype: 'auth_status',
+            data: cliData(parsed),
+          }, parsed),
+        );
+        return;
+      }
       default:
         out.push(
           this.malformed(safeStringify(parsed), `unrecognized message type ${safeStringify(type)}`),

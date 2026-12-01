@@ -194,6 +194,32 @@ describe('filterTranscriptEvents (AC6)', () => {
     expect(filterTranscriptEvents([reset], 'everything')).toEqual([reset]);
   });
 
+  it('shows an auth_status error and hides auth_status progress, as the lane router stores them', () => {
+    // The router stores the SDK's top-level `auth_status` two ways. One with a
+    // non-empty string `error` is an `error` event, a diagnostic the user sees;
+    // any other is a `system` event, subtype `auth_status`, `data` the message
+    // it received, and plumbing like any CLI subtype.
+    const failed = makeEvent(1, {
+      type: 'error',
+      message: 'auth_status: OAuth token has expired',
+      exitCode: null,
+    });
+    const progress = makeEvent(2, {
+      type: 'system',
+      subtype: 'auth_status',
+      data: {
+        type: 'auth_status',
+        isAuthenticating: true,
+        output: ['Opening browser to sign in', 'Waiting for authorization'],
+        uuid: 'auth-uuid-2',
+        session_id: 'session-1',
+      },
+    });
+    expect(isStartupReconciliationNotice(progress.payload)).toBe(false);
+    expect(filterTranscriptEvents([failed, progress], 'conversation')).toEqual([failed]);
+    expect(filterTranscriptEvents([failed, progress], 'everything')).toEqual([failed, progress]);
+  });
+
   it('is total on an empty stream', () => {
     expect(filterTranscriptEvents([], 'conversation')).toEqual([]);
     expect(hiddenEventCount([], 'conversation')).toBe(0);

@@ -666,6 +666,93 @@ describe('conversation_reset', () => {
   });
 });
 
+describe('auth_status', () => {
+  // Shaped as the SDK's `SDKAuthStatusMessage`: `isAuthenticating`, `output`
+  // lines, an optional `error`, `uuid` and `session_id`. A non-empty string
+  // `error` is a diagnostic; anything else is plumbing.
+  const ERROR_TEXT = 'OAuth token has expired';
+  const FAILED = JSON.stringify({
+    type: 'auth_status',
+    isAuthenticating: false,
+    output: ['Refreshing credentials'],
+    error: ERROR_TEXT,
+    uuid: 'auth-uuid-1',
+    session_id: 'session-1',
+  });
+
+  const NOT_ERROR = new Set(['malformed', 'system', 'lane_opened', 'lane_closed']);
+  const LIFECYCLE = new Set(['malformed', 'lane_opened', 'lane_closed']);
+
+  function progress(extra: Record<string, unknown> = {}): string {
+    return JSON.stringify({
+      type: 'auth_status',
+      isAuthenticating: true,
+      output: ['Opening browser to sign in', 'Waiting for authorization'],
+      uuid: 'auth-uuid-2',
+      session_id: 'session-1',
+      ...extra,
+    });
+  }
+
+  it('with a non-empty string error is one Matriarch error event, and leaves lanes() alone', () => {
+    const router = makeRouter();
+    const before = JSON.stringify(router.lanes());
+
+    const events = router.ingest(FAILED);
+    expect(events).toHaveLength(1);
+    const [event] = events;
+    // These two first, so a failure prints what was stored instead.
+    expect((event?.payload as { parseError?: unknown }).parseError).toBeUndefined();
+    expect(event?.payload).toEqual({
+      type: 'error',
+      message: `auth_status: ${ERROR_TEXT}`,
+      exitCode: null,
+    });
+    expect(event?.type).toBe('error');
+    expect(event?.laneId).toBe(MATRIARCH);
+    expect(events.filter((e) => NOT_ERROR.has(e.payload.type))).toEqual([]);
+    expect(JSON.stringify(router.lanes())).toBe(before);
+  });
+
+  it('with no error is one Matriarch system event carrying the message, and leaves lanes() alone', () => {
+    const router = makeRouter();
+    const before = JSON.stringify(router.lanes());
+
+    const events = router.ingest(progress());
+    expect(events).toHaveLength(1);
+    const [event] = events;
+    expect((event?.payload as { parseError?: unknown }).parseError).toBeUndefined();
+    expect(event?.payload).toMatchObject({ type: 'system', subtype: 'auth_status' });
+    const data = (event?.payload as { data: Record<string, unknown> }).data;
+    expect(data['isAuthenticating']).toBe(true);
+    expect(data['output']).toEqual(['Opening browser to sign in', 'Waiting for authorization']);
+    expect(event?.type).toBe('system');
+    expect(event?.laneId).toBe(MATRIARCH);
+    expect(events.filter((e) => LIFECYCLE.has(e.payload.type))).toEqual([]);
+    expect(JSON.stringify(router.lanes())).toBe(before);
+  });
+
+  it('with an empty or non-string error is a system event, not an error', () => {
+    for (const error of ['', 42, null, false, ['not', 'a', 'string'], { message: 'x' }]) {
+      const router = makeRouter();
+      const before = JSON.stringify(router.lanes());
+      const label = `error ${JSON.stringify(error)}`;
+
+      const events = router.ingest(progress({ error }));
+      expect(events, label).toHaveLength(1);
+      const [event] = events;
+      expect(event?.type, label).toBe('system');
+      expect(event?.laneId, label).toBe(MATRIARCH);
+      expect(event?.payload, label).toMatchObject({ type: 'system', subtype: 'auth_status' });
+      expect((event?.payload as { data: Record<string, unknown> }).data['error'], label).toEqual(
+        error,
+      );
+      expect(events.filter((e) => LIFECYCLE.has(e.payload.type)), label).toEqual([]);
+      expect(JSON.stringify(router.lanes()), label).toBe(before);
+    }
+  });
+});
+
 describe('a CLI message cannot pose as the startup-reconciliation notice', () => {
   // The renderer shows a `system` event in both filter modes when its subtype,
   // or its `data.subtypeMarker`, equals this marker. Only Orcastrate's own boot
@@ -765,6 +852,22 @@ describe('a CLI message cannot pose as the startup-reconciliation notice', () =>
     );
     expect(data).not.toHaveProperty('subtypeMarker');
     expect(data).toMatchObject({ new_conversation_id: 'new-conversation-2' });
+  });
+
+  it('auth_status: the stored data carries no subtypeMarker', () => {
+    const router = makeRouter();
+    const data = onlySystemData(
+      router.ingest({
+        type: 'auth_status',
+        isAuthenticating: true,
+        output: ['Waiting for authorization'],
+        uuid: 'auth-uuid-3',
+        session_id: 'session-2',
+        subtypeMarker: MARKER,
+      }),
+    );
+    expect(data).not.toHaveProperty('subtypeMarker');
+    expect(data).toMatchObject({ isAuthenticating: true, output: ['Waiting for authorization'] });
   });
 
   it('rate_limit_event: a subtypeMarker inside rate_limit_info never reaches the stored data', () => {
