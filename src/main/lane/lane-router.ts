@@ -2,7 +2,11 @@
  * LaneRouter — implementation of `src/shared/contracts/lane-router.ts`.
  *
  * PURITY (contract header, T6's precondition): this file and its siblings
- * import nothing but the frozen contract types. No `better-sqlite3`, no
+ * import nothing but the frozen contract types, with ONE named exception:
+ * `src/shared/startup-reconciliation-notice.ts`, a value-only module that
+ * itself imports nothing, read here for the marker `routeSystem` refuses (a
+ * local copy is forbidden by `tests/unit/pod-manager/marker-single-definition.test.ts`).
+ * No `better-sqlite3`, no
  * `node:fs`, no `electron`, no `@anthropic-ai/claude-agent-sdk`, no `Date.now`,
  * no `crypto.randomUUID`. Ids and timestamps arrive through `newLaneId` / `now`
  * so replaying a fixture twice yields byte-identical output.
@@ -83,6 +87,7 @@ import type {
   RestoredLanes,
   RoutingMode,
 } from '../../shared/contracts/lane-router';
+import { STARTUP_RECONCILIATION_SUBTYPE } from '../../shared/startup-reconciliation-notice';
 import {
   errorMessage,
   isDispatchTool,
@@ -93,6 +98,7 @@ import {
   readParentToolUseId,
   safeStringify,
   str,
+  SUBTYPE_MARKER_KEY,
   type ContentBlock,
 } from './messages';
 
@@ -254,7 +260,7 @@ class LaneRouterImpl implements LaneRouter {
           this.event(this.matriarchLaneId, 'system', {
             type: 'system',
             subtype: 'rate_limit_event',
-            data: parsed['rate_limit_info'] ?? null,
+            data: cliData(parsed['rate_limit_info'] ?? null),
           }, parsed),
         );
         return;
@@ -267,7 +273,7 @@ class LaneRouterImpl implements LaneRouter {
           this.event(this.matriarchLaneId, 'system', {
             type: 'system',
             subtype: 'tool_progress',
-            data: parsed,
+            data: cliData(parsed),
           }, parsed),
         );
         return;
@@ -450,6 +456,20 @@ class LaneRouterImpl implements LaneRouter {
   private routeSystem(message: Record<string, unknown>, out: NewEvent[]): void {
     const subtype = str(message, 'subtype') ?? 'unknown';
 
+    if (subtype === STARTUP_RECONCILIATION_SUBTYPE) {
+      // The marker's other carrier (see `cliData`). Stored as a `system` event
+      // this would render as the startup-reconciliation notice, which only
+      // Orcastrate's own boot sweep writes, so the CLI's line is kept as
+      // `malformed` instead: still persisted, still visible, never the notice.
+      out.push(
+        this.malformed(
+          safeStringify(message),
+          `system subtype ${safeStringify(subtype)} is reserved for Orcastrate's startup-reconciliation notice`,
+        ),
+      );
+      return;
+    }
+
     if (subtype === 'local_command_output') {
       const content = str(message, 'content');
       if (content !== null && content.length > 0) {
@@ -468,7 +488,7 @@ class LaneRouterImpl implements LaneRouter {
         out,
         this.resolveLaneId(str(message, 'tool_use_id')),
         'system',
-        { type: 'system', subtype, data: message },
+        { type: 'system', subtype, data: cliData(message) },
         message,
       );
       return;
@@ -477,7 +497,12 @@ class LaneRouterImpl implements LaneRouter {
     // The transcript event first, then the state transition it causes, so a
     // `lane_closed` always follows the `task_updated` that produced it.
     out.push(
-      this.event(this.matriarchLaneId, 'system', { type: 'system', subtype, data: message }, message),
+      this.event(
+        this.matriarchLaneId,
+        'system',
+        { type: 'system', subtype, data: cliData(message) },
+        message,
+      ),
     );
 
     switch (subtype) {
@@ -615,7 +640,7 @@ class LaneRouterImpl implements LaneRouter {
       this.event(this.matriarchLaneId, 'system', {
         type: 'system',
         subtype: `result:${subtype}`,
-        data: message,
+        data: cliData(message),
       }, message),
     );
   }
@@ -827,6 +852,33 @@ class LaneRouterImpl implements LaneRouter {
 function isAgentTask(message: Record<string, unknown>): boolean {
   const taskType = str(message, 'task_type');
   return taskType === null || taskType === 'local_agent';
+}
+
+/**
+ * The `data` of every `system` event this router builds from a CLI message.
+ *
+ * CLI-SOURCED `data` NEVER CARRIES `subtypeMarker`. The renderer's transcript
+ * filter (`isStartupReconciliationNotice`) shows a `system` event in both
+ * filter modes when `data.subtypeMarker` equals the startup-reconciliation
+ * marker, because that notice is the user's only explanation for lanes reading
+ * Orphaned after a relaunch. Its only legitimate writer is Orcastrate's own
+ * boot sweep, which appends to the store directly and never passes through
+ * here, so a CLI line carrying the key could only pose as the notice. The key
+ * is dropped whatever its value; the other carrier, a `system` subtype equal
+ * to the marker, is refused in `routeSystem`.
+ *
+ * An object carrying an own `subtypeMarker` comes back as a NEW object without
+ * it; anything else (null, absent, a non-object) comes back as it was. The
+ * input is never mutated, so the raw message stored beside the event keeps
+ * every field the CLI sent.
+ */
+function cliData(value: unknown): unknown {
+  if (!isObject(value) || !Object.prototype.hasOwnProperty.call(value, SUBTYPE_MARKER_KEY)) {
+    return value;
+  }
+  const copy: Record<string, unknown> = { ...value };
+  delete copy[SUBTYPE_MARKER_KEY];
+  return copy;
 }
 
 function cloneLane(lane: Lane): Lane {

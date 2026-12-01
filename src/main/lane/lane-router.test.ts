@@ -15,6 +15,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import type { Lane, LaneId, NewEvent } from '../../shared/contracts/events';
 import type { LaneRouter, RoutingMode } from '../../shared/contracts/lane-router';
+import { STARTUP_RECONCILIATION_SUBTYPE } from '../../shared/startup-reconciliation-notice';
 import { createLaneRouter } from './lane-router';
 
 const FIXTURE_DIR = join(
@@ -636,3 +637,161 @@ describe('tool_progress heartbeats', () => {
     });
   });
 });
+
+describe('a CLI message cannot pose as the startup-reconciliation notice', () => {
+  // The renderer shows a `system` event in both filter modes when its subtype,
+  // or its `data.subtypeMarker`, equals this marker. Only Orcastrate's own boot
+  // sweep may write either carrier, and it does not go through the router.
+  // The tests read the shared definition, the value the renderer compares to.
+  const MARKER: string = STARTUP_RECONCILIATION_SUBTYPE;
+
+  function systemEvents(events: NewEvent[]): NewEvent[] {
+    return events.filter((event) => event.payload.type === 'system');
+  }
+
+  function onlySystemData(events: NewEvent[]): unknown {
+    const system = systemEvents(events);
+    expect(system).toHaveLength(1);
+    return (system[0]?.payload as { data: unknown }).data;
+  }
+
+  it('general system branch: a top-level subtypeMarker never reaches the stored data', () => {
+    const router = makeRouter();
+    const message = { type: 'system', subtype: 'hook_started', subtypeMarker: MARKER, hook: 'x' };
+    const data = onlySystemData(router.ingest(message));
+    expect(data).toBeTypeOf('object');
+    expect(data).not.toHaveProperty('subtypeMarker');
+    // Everything else the CLI sent is still there.
+    expect(data).toMatchObject({ type: 'system', subtype: 'hook_started', hook: 'x' });
+  });
+
+  it('strips the key whatever its value, not only the reconciliation marker', () => {
+    const router = makeRouter();
+    for (const value of ['resume_fallback', null, 42, { nested: MARKER }]) {
+      const data = onlySystemData(
+        router.ingest({ type: 'system', subtype: 'init', subtypeMarker: value }),
+      );
+      expect(data, safeLabel(value)).not.toHaveProperty('subtypeMarker');
+    }
+  });
+
+  it('task_progress on a resolved Calf lane: the stored data carries no subtypeMarker', () => {
+    const router = makeRouter();
+    const DISPATCH = 'toolu_marker_dispatch';
+    const opened = router.ingest({
+      type: 'assistant',
+      parent_tool_use_id: null,
+      message: {
+        role: 'assistant',
+        content: [
+          {
+            type: 'tool_use',
+            id: DISPATCH,
+            name: 'Agent',
+            input: { subagent_type: 'general-purpose', description: 'a calf' },
+          },
+        ],
+      },
+    });
+    const [calf] = openedLanes(opened);
+    expect(calf).toBeDefined();
+
+    const events = router.ingest({
+      type: 'system',
+      subtype: 'task_progress',
+      tool_use_id: DISPATCH,
+      subtypeMarker: MARKER,
+    });
+    const system = systemEvents(events);
+    expect(system).toHaveLength(1);
+    // The lane-resolved branch, not the Matriarch fallback.
+    expect(system[0]?.laneId).toBe(calf?.id);
+    expect((system[0]?.payload as { data: unknown }).data).not.toHaveProperty('subtypeMarker');
+  });
+
+  it('tool_progress: the stored data carries no subtypeMarker', () => {
+    const router = makeRouter();
+    const data = onlySystemData(
+      router.ingest({
+        type: 'tool_progress',
+        tool_use_id: 'toolu_x-heartbeat-0',
+        tool_name: 'Bash',
+        elapsed_time_seconds: 30,
+        subtypeMarker: MARKER,
+      }),
+    );
+    expect(data).not.toHaveProperty('subtypeMarker');
+    expect(data).toMatchObject({ tool_name: 'Bash', elapsed_time_seconds: 30 });
+  });
+
+  it('rate_limit_event: a subtypeMarker inside rate_limit_info never reaches the stored data', () => {
+    const router = makeRouter();
+    const data = onlySystemData(
+      router.ingest({
+        type: 'rate_limit_event',
+        rate_limit_info: { status: 'allowed', subtypeMarker: MARKER },
+      }),
+    );
+    expect(data).not.toHaveProperty('subtypeMarker');
+    expect(data).toMatchObject({ status: 'allowed' });
+  });
+
+  it('rate_limit_event: absent or non-object rate_limit_info is stored as before', () => {
+    const router = makeRouter();
+    expect(onlySystemData(router.ingest({ type: 'rate_limit_event' }))).toBeNull();
+    expect(
+      onlySystemData(router.ingest({ type: 'rate_limit_event', rate_limit_info: null })),
+    ).toBeNull();
+    expect(
+      onlySystemData(router.ingest({ type: 'rate_limit_event', rate_limit_info: MARKER })),
+    ).toBe(MARKER);
+  });
+
+  it('result: the stored data carries no subtypeMarker', () => {
+    const router = makeRouter();
+    const data = onlySystemData(
+      router.ingest({
+        type: 'result',
+        subtype: 'success',
+        is_error: false,
+        result: '',
+        terminal_reason: 'completed',
+        subtypeMarker: MARKER,
+      }),
+    );
+    expect(data).not.toHaveProperty('subtypeMarker');
+    expect(data).toMatchObject({ subtype: 'success' });
+  });
+
+  it('a CLI system message whose own subtype is the marker is stored as malformed, not system', () => {
+    const router = makeRouter();
+    const events = router.ingest({ type: 'system', subtype: MARKER, reason: 'spoofed' });
+    expect(events).toHaveLength(1);
+    expect(events[0]?.payload.type).toBe('malformed');
+    expect(systemEvents(events)).toEqual([]);
+    expect(events[0]?.laneId).toBe(MATRIARCH);
+    expect((events[0]?.payload as { rawLine: string }).rawLine).toContain('spoofed');
+  });
+
+  it('stripping copies: the message handed in, and the stored raw, keep their subtypeMarker', () => {
+    const router = makeRouter();
+    const message = { type: 'system', subtype: 'init', subtypeMarker: MARKER };
+    const info = { status: 'allowed', subtypeMarker: MARKER };
+    const limit = { type: 'rate_limit_event', rate_limit_info: info };
+
+    const [systemEvent] = router.ingest(message);
+    const [limitEvent] = router.ingest(limit);
+
+    expect(message.subtypeMarker).toBe(MARKER);
+    expect(info.subtypeMarker).toBe(MARKER);
+    expect((systemEvent?.raw as { subtypeMarker?: unknown }).subtypeMarker).toBe(MARKER);
+    expect(
+      ((limitEvent?.raw as { rate_limit_info: { subtypeMarker?: unknown } }).rate_limit_info)
+        .subtypeMarker,
+    ).toBe(MARKER);
+  });
+});
+
+function safeLabel(value: unknown): string {
+  return `subtypeMarker ${JSON.stringify(value)}`;
+}

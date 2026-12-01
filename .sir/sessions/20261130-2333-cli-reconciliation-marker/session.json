@@ -1,0 +1,54 @@
+{
+  "id": "20261130-2333-cli-reconciliation-marker",
+  "name": "cli-reconciliation-marker",
+  "scope": "small",
+  "status": "WRAPPED",
+  "started": "2026-11-30T23:33:53Z",
+  "ended": "2026-12-01T15:41:16Z",
+  "pushed": true,
+  "parent": null,
+  "children": [],
+  "integration": "pr",
+  "branchType": "fix",
+  "criteria": [
+    "C1: In src/main/lane/lane-router.test.ts, a test routes a CLI `system` message whose subtype is not the marker and whose top level carries `subtypeMarker: 'startup_reconciliation'`, and expects the stored `system` event's `data` to have no `subtypeMarker` key; it passes.",
+    "C2: Tests do the same for each other router-built `system` data carrier: `task_progress` (routeSystem's lane-resolved branch), `tool_progress`, `rate_limit_event` (marker inside `rate_limit_info`) and `result`; each expects no `subtypeMarker` key in the stored `data`, and each passes.",
+    "C3: A test routes a CLI `system` message whose `subtype` is `startup_reconciliation` and expects one `malformed` event and no `system` event for it; it passes.",
+    "C4: The router imports `STARTUP_RECONCILIATION_SUBTYPE` from src/shared/startup-reconciliation-notice.ts and declares no copy of the literal; src/main/lane/purity.test.ts permits that one module by name (no glob, no other shared module) with its reason written beside it, and passes; tests/unit/pod-manager/marker-single-definition.test.ts is unchanged and passes.",
+    "C5: The stripping copies: a test asserts the parsed message object handed to the router still carries its `subtypeMarker` after routing (no mutation), or the implementation provably builds a new object; the reviewer confirms which.",
+    "C6: In src/renderer/src/transcript/transcript-filter.test.ts, a test builds a `system` event shaped as the router now stores a CLI message that carried the marker (subtype not the marker, `data` without `subtypeMarker`) and expects it hidden in 'conversation' mode; it passes.",
+    "C7: The C1 and C3 tests fail against the base src/main/lane/lane-router.ts (red step), shown by the implementer and reproduced or checked by the reviewer.",
+    "C8: Every test in src/main/lane/lane-router.test.ts and src/renderer/src/transcript/transcript-filter.test.ts that exists at base passes unchanged, with the base count measured by the implementer's pre-change run.",
+    "C9: A comment at the stripping site in lane-router.ts states that CLI-sourced `data` never carries `subtypeMarker`, and why (the renderer's notice predicate reads it), without citing a session id or a .sir path.",
+    "C10: `npm --prefix <repo> run typecheck` exits 0, and `npm --prefix <repo> test` passes the whole suite."
+  ],
+  "runs": [
+    {
+      "phase": "small",
+      "cc": "fb13b7ef-b074-492a-a206-4aeadf962c22",
+      "sir": "1.0.58",
+      "started": "2026-11-30T23:33:53Z",
+      "ended": "2026-12-01T15:41:16Z",
+      "outcome": "complete"
+    }
+  ],
+  "escalations": [
+    {
+      "id": "E1",
+      "question": "Two repository guards conflict over where the router gets the marker value: src/main/lane/purity.test.ts:83 lets lane files import only siblings or ../../shared/contracts/, and tests/unit/pod-manager/marker-single-definition.test.ts allows the literal to be declared only in src/shared/startup-reconciliation-notice.ts. C4's sibling copy fails the second (2 failures in the full suite). Which guard gives way?",
+      "reason": "ambiguous",
+      "resolved": true,
+      "answer": "Widen the purity rule (recommended option 1 of 2): purity.test.ts permits ../../shared/startup-reconciliation-notice by name; the router imports the shared constant and the messages.ts copy and its pin are deleted. C4 amended (A1). Option 2, not chosen: keep the messages.ts copy and name it as a second declaring module in marker-single-definition.test.ts."
+    }
+  ],
+  "amendments": [
+    {
+      "id": "A1",
+      "criterion": "C4",
+      "escalation": "E1",
+      "before": "C4: The router's marker literal lives in src/main/lane/ and a test asserts it equals `STARTUP_RECONCILIATION_SUBTYPE` from src/shared/startup-reconciliation-notice.ts; src/main/lane/purity.test.ts is unchanged and passes.",
+      "after": "C4: The router imports `STARTUP_RECONCILIATION_SUBTYPE` from src/shared/startup-reconciliation-notice.ts and declares no copy of the literal; src/main/lane/purity.test.ts permits that one module by name (no glob, no other shared module) with its reason written beside it, and passes; tests/unit/pod-manager/marker-single-definition.test.ts is unchanged and passes."
+    }
+  ],
+  "metrics": { "userInteractions": 3, "escalationsRaised": 1, "reviewRounds": 0 }
+}

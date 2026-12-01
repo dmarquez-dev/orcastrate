@@ -34,6 +34,20 @@ const FORBIDDEN = [
   '../store/index',
 ];
 
+/**
+ * Non-contract `src/shared/` modules the router may import, each NAMED
+ * literally — never a glob, so no other shared module is admitted without
+ * someone deciding to add it here.
+ *
+ * `startup-reconciliation-notice`: a value-only module whose header says it
+ * imports nothing (at most `import type` from contracts), so it performs no I/O
+ * and reads no clock. The router needs its marker to refuse a CLI `system`
+ * line posing as the notice, and
+ * `tests/unit/pod-manager/marker-single-definition.test.ts` forbids a local
+ * copy of that literal, so importing it is the only route.
+ */
+const PERMITTED_SHARED_MODULES: readonly string[] = ['../../shared/startup-reconciliation-notice'];
+
 /** Non-deterministic sources: replay must be byte-identical, so these are out. */
 const FORBIDDEN_GLOBALS = ['Date.now', 'new Date(', 'Math.random', 'randomUUID', 'process.hrtime'];
 
@@ -77,11 +91,14 @@ describe('LaneRouter purity (criterion 11)', () => {
       expect(FORBIDDEN, `${name} imports ${specifier}`).not.toContain(specifier);
     }
 
-    // The only permitted imports are the frozen contracts and siblings.
+    // The only permitted imports are the frozen contracts, siblings, and the
+    // one named module in PERMITTED_SHARED_MODULES.
     for (const specifier of specifiers) {
       expect(
-        specifier.startsWith('./') || specifier.startsWith('../../shared/contracts/'),
-        `${name} imports ${specifier}, which is neither a sibling nor a frozen contract`,
+        specifier.startsWith('./') ||
+          specifier.startsWith('../../shared/contracts/') ||
+          PERMITTED_SHARED_MODULES.includes(specifier),
+        `${name} imports ${specifier}, which is neither a sibling, a frozen contract, nor a permitted shared module`,
       ).toBe(true);
     }
   });
