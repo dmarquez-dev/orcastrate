@@ -50,6 +50,9 @@ export function isTerminalTaskStatus(status: unknown): boolean {
   return typeof status === 'string' && TERMINAL_TASK_STATUSES.includes(status);
 }
 
+/** The `data` key the renderer reads as the startup-reconciliation marker. */
+export const SUBTYPE_MARKER_KEY = 'subtypeMarker';
+
 export type JsonObject = Record<string, unknown>;
 
 export function isObject(value: unknown): value is JsonObject {

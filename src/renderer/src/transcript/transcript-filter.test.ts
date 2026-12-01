@@ -253,6 +253,21 @@ describe('the startup-reconciliation notice is diagnostic, not plumbing', () => 
     expect(hiddenEventCount(unmarked, 'conversation')).toBe(6);
   });
 
+  it('a CLI system message that carried the marker, as the router stores it, stays hidden', () => {
+    // The lane router drops `subtypeMarker` from every CLI-sourced `data` and
+    // refuses a CLI subtype equal to the marker, so a CLI line that tried to
+    // pose as the notice lands as an ordinary `system` event: subtype its own,
+    // `data` everything it sent except the marker key.
+    const stored = makeEvent(1, {
+      type: 'system',
+      subtype: 'hook_started',
+      data: { type: 'system', subtype: 'hook_started', session_id: 'cli' },
+    });
+    expect(isStartupReconciliationNotice(stored.payload)).toBe(false);
+    expect(filterTranscriptEvents([stored], 'conversation')).toEqual([]);
+    expect(filterTranscriptEvents([stored], 'everything')).toEqual([stored]);
+  });
+
   it('exempts nothing but `system` — the marker on another plumbing type is inert', () => {
     // `thinking` carries no subtype at all, but a future payload might; the
     // predicate is anchored on the TYPE first, so it cannot leak.
