@@ -175,6 +175,25 @@ describe('filterTranscriptEvents (AC6)', () => {
     expect(filterTranscriptEvents(systems, 'everything')).toHaveLength(4);
   });
 
+  it('hides a conversation_reset as the lane router stores it', () => {
+    // The router stores the SDK's top-level `conversation_reset` (emitted on
+    // /clear) as a `system` event: subtype `conversation_reset`, `data` the
+    // message it received. Plumbing, so behind the toggle like any CLI subtype.
+    const reset = makeEvent(1, {
+      type: 'system',
+      subtype: 'conversation_reset',
+      data: {
+        type: 'conversation_reset',
+        new_conversation_id: 'new-conversation-1',
+        uuid: 'reset-uuid-1',
+        session_id: 'session-1',
+      },
+    });
+    expect(isStartupReconciliationNotice(reset.payload)).toBe(false);
+    expect(filterTranscriptEvents([reset], 'conversation')).toEqual([]);
+    expect(filterTranscriptEvents([reset], 'everything')).toEqual([reset]);
+  });
+
   it('is total on an empty stream', () => {
     expect(filterTranscriptEvents([], 'conversation')).toEqual([]);
     expect(hiddenEventCount([], 'conversation')).toBe(0);

@@ -240,8 +240,11 @@ class LaneRouterImpl implements LaneRouter {
     }
 
     // These cases are the types the router has a route for, not the CLI's whole
-    // vocabulary: the SDK's `SDKMessage` union declares top-level types (e.g.
-    // `auth_status`, `conversation_reset`) that are not routed here.
+    // vocabulary. `rate_limit_event`, `tool_progress` and `conversation_reset`
+    // are plumbing: one `system` event on the Matriarch lane, never opening,
+    // closing, registering or materializing a lane. Of the top-level types the
+    // SDK's `SDKMessage` union declares, `auth_status`, `stream_event`,
+    // `prompt_suggestion` and `tool_use_summary` are not routed here.
     // A type that reaches `default` is reported as malformed because nothing
     // routes it, which does not make it corrupt.
     switch (type) {
@@ -273,6 +276,18 @@ class LaneRouterImpl implements LaneRouter {
           this.event(this.matriarchLaneId, 'system', {
             type: 'system',
             subtype: 'tool_progress',
+            data: cliData(parsed),
+          }, parsed),
+        );
+        return;
+      case 'conversation_reset':
+        // The SDK's `SDKConversationResetMessage`, emitted on /clear. Plumbing
+        // on the Matriarch lane, like `tool_progress`: no lane is opened,
+        // closed, registered or materialized.
+        out.push(
+          this.event(this.matriarchLaneId, 'system', {
+            type: 'system',
+            subtype: 'conversation_reset',
             data: cliData(parsed),
           }, parsed),
         );

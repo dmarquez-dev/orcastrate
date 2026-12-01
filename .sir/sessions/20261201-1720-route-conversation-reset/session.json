@@ -1,0 +1,43 @@
+{
+  "id": "20261201-1720-route-conversation-reset",
+  "name": "route-conversation-reset",
+  "scope": "small",
+  "status": "WRAPPED",
+  "started": "2026-12-01T17:20:44Z",
+  "ended": "2026-12-01T17:36:43Z",
+  "pushed": true,
+  "parent": null,
+  "children": [],
+  "integration": "pr",
+  "branchType": "fix",
+  "criteria": [
+    "C1: In src/main/lane/lane-router.test.ts, a test ingests a `conversation_reset` line shaped as the SDK's `SDKConversationResetMessage` (`type`, `new_conversation_id`, `uuid`, `session_id`) and expects exactly one event: lane the Matriarch, event type `system`, payload subtype `conversation_reset`, `data` carrying `new_conversation_id` unchanged; no `malformed`, `lane_opened` or `lane_closed` event, and `router.lanes()` unchanged; it passes.",
+    "C2: The C1 test fails against the base src/main/lane/lane-router.ts (red step: the base stores it as `malformed` with parseError `unrecognized message type \"conversation_reset\"`), shown by the implementer and reproduced or checked by the reviewer.",
+    "C3: A test routes a `conversation_reset` message whose top level carries `subtypeMarker: 'startup_reconciliation'` and expects the stored `data` to have no `subtypeMarker` key, as the existing `tool_progress` and `rate_limit_event` carrier tests do; it passes.",
+    "C4: In src/renderer/src/transcript/transcript-filter.test.ts, a test builds a `system` event shaped as the router now stores a `conversation_reset` and expects it hidden in 'conversation' mode; it passes.",
+    "C5: The comment above the router's top-level `switch` in lane-router.ts names `conversation_reset` among the routed plumbing and names the SDK top-level types still unrouted after this change, as measured against node_modules/@anthropic-ai/claude-agent-sdk/sdk.d.ts's `SDKMessage` union; it cites no session id and no .sir path.",
+    "C6: Every test in src/main/lane/lane-router.test.ts and src/renderer/src/transcript/transcript-filter.test.ts that exists at base passes unchanged, the `quantum_flux` test still expecting `malformed`, with the base count measured by the implementer's pre-change run.",
+    "C7: `npm --prefix <repo> run typecheck` exits 0, and `npm --prefix <repo> test` passes the whole suite.",
+    "C8: The F2 row of .sir/backlog.md no longer asks for the interim routing (route `conversation_reset` out of `malformed`, drop it from the transcript, log it), and keeps the boundary-marker work and its blockers."
+  ],
+  "runs": [
+    {
+      "phase": "small",
+      "cc": "6aef9400-a212-4869-8fd9-799f1694bc79",
+      "sir": "1.0.59",
+      "started": "2026-12-01T17:20:44Z",
+      "ended": "2026-12-01T17:36:43Z",
+      "outcome": "complete"
+    }
+  ],
+  "escalations": [
+    {
+      "id": "E1",
+      "question": "The SDK's `auth_status` message is also unrouted and is stored as a red `malformed` row today. It can carry an `error` string. Route it the same way (hidden plumbing), or leave it as it is and carry it to the backlog?",
+      "reason": "ambiguous",
+      "resolved": true,
+      "answer": "Leave it; carry a backlog row (recommended option 1 of 2): `auth_status` stays `malformed` this session and Gate 3 appends a row for routing it with a visible design. Option 2, not chosen: route it the same hidden way."
+    }
+  ],
+  "metrics": { "userInteractions": 2, "escalationsRaised": 1, "reviewRounds": 0 }
+}
