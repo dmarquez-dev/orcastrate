@@ -638,6 +638,34 @@ describe('tool_progress heartbeats', () => {
   });
 });
 
+describe('conversation_reset', () => {
+  // Shaped as the SDK's `SDKConversationResetMessage`, emitted on /clear.
+  const RESET =
+    '{"type":"conversation_reset","new_conversation_id":"new-conversation-1","uuid":"reset-uuid-1","session_id":"session-1"}';
+
+  const LIFECYCLE = new Set(['malformed', 'lane_opened', 'lane_closed']);
+
+  it('is one Matriarch system event, not malformed, and leaves lanes() alone', () => {
+    const router = makeRouter();
+    const before = JSON.stringify(router.lanes());
+
+    const events = router.ingest(RESET);
+    expect(events).toHaveLength(1);
+    const [event] = events;
+    // These two first, so a failure prints what was stored instead.
+    expect((event?.payload as { parseError?: unknown }).parseError).toBeUndefined();
+    expect(event?.payload).toMatchObject({
+      type: 'system',
+      subtype: 'conversation_reset',
+      data: { new_conversation_id: 'new-conversation-1' },
+    });
+    expect(event?.type).toBe('system');
+    expect(event?.laneId).toBe(MATRIARCH);
+    expect(events.filter((e) => LIFECYCLE.has(e.payload.type))).toEqual([]);
+    expect(JSON.stringify(router.lanes())).toBe(before);
+  });
+});
+
 describe('a CLI message cannot pose as the startup-reconciliation notice', () => {
   // The renderer shows a `system` event in both filter modes when its subtype,
   // or its `data.subtypeMarker`, equals this marker. Only Orcastrate's own boot
@@ -722,6 +750,21 @@ describe('a CLI message cannot pose as the startup-reconciliation notice', () =>
     );
     expect(data).not.toHaveProperty('subtypeMarker');
     expect(data).toMatchObject({ tool_name: 'Bash', elapsed_time_seconds: 30 });
+  });
+
+  it('conversation_reset: the stored data carries no subtypeMarker', () => {
+    const router = makeRouter();
+    const data = onlySystemData(
+      router.ingest({
+        type: 'conversation_reset',
+        new_conversation_id: 'new-conversation-2',
+        uuid: 'reset-uuid-2',
+        session_id: 'session-2',
+        subtypeMarker: MARKER,
+      }),
+    );
+    expect(data).not.toHaveProperty('subtypeMarker');
+    expect(data).toMatchObject({ new_conversation_id: 'new-conversation-2' });
   });
 
   it('rate_limit_event: a subtypeMarker inside rate_limit_info never reaches the stored data', () => {
