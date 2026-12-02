@@ -1,0 +1,51 @@
+{
+  "session": "20261202-0008-clear-boundary-marker",
+  "updatedAt": "2026-12-02T01:47:43Z",
+  "worktree": "C:/Users/dmarq/Development/Repos/orcastrate/.claude-worktrees/20261202-0008-clear-boundary-marker",
+  "branch": "feat/clear-boundary-marker",
+  "verification": [
+    {
+      "command": "npm --prefix <worktree> run typecheck",
+      "runnable": true,
+      "probe": "ran tsc --noEmit -p tsconfig.node.json and -p tsconfig.web.json in the worktree (npm echoed both script headers), no diagnostics, exit=0; the worktree has no node_modules and resolves the main checkout's by upward lookup"
+    },
+    {
+      "command": "npm --prefix <worktree> test",
+      "runnable": true,
+      "probe": "Test Files  189 passed (189) / Tests  3041 passed (3041), exit=0; a scoped run's RUN line named C:/Users/dmarq/Development/Repos/orcastrate/.claude-worktrees/20261202-0008-clear-boundary-marker"
+    }
+  ],
+  "tasks": [
+    { "id": "T1", "status": "done", "startRef": "d77d0271aa7a808c0e12d3d5b290579e9e2d6a53", "model": "opus", "revisionRounds": 0, "commit": "c2ba579700e0f431f6d7f71e60e0cafa41621141" },
+    { "id": "T2", "status": "done", "startRef": "c2ba579700e0f431f6d7f71e60e0cafa41621141", "model": "opus", "revisionRounds": 0, "commit": "17daf69cda7c9581da9a759b82892d5ebbff1e63" },
+    { "id": "T3", "status": "done", "startRef": "17daf69cda7c9581da9a759b82892d5ebbff1e63", "model": "opus", "revisionRounds": 0, "commit": "01bec6364bfb67625deb7d5c04100fa8b53d52ad" }
+  ],
+  "escalations": [
+    {
+      "id": "E1",
+      "question": "How is the clear/compact boundary made Orcastrate-owned, so that no CLI message can fake it?",
+      "reason": "ambiguous",
+      "resolved": true,
+      "answer": "Defer to best/common practice: resolved to the repository precedent, a router-stamped marker with one definition in a new src/shared/ module following startup-reconciliation-notice.ts, refused as malformed on a CLI system line, exempted in the filter by a third independent exemption.",
+      "options": [
+        {
+          "summary": "Router-stamped shared marker, following the startup-reconciliation notice",
+          "rationale": "The repository already owns one CLI-unforgeable marker this way; reuse the pattern and its guards.",
+          "evidence": { "kind": "repo", "sources": ["src/shared/startup-reconciliation-notice.ts", "src/main/lane/lane-router.ts", "src/renderer/src/transcript/transcript-filter.ts"] }
+        },
+        {
+          "summary": "A 13th EventType for the boundary",
+          "rationale": "Type-level ownership, but needs a migration and a filter repartition.",
+          "evidence": { "kind": "judgment" }
+        },
+        {
+          "summary": "Close F2 as won't-do",
+          "rationale": "The reset is already durable in the record; only the default view lacks it.",
+          "evidence": { "kind": "judgment" }
+        }
+      ]
+    }
+  ],
+  "amendments": [],
+  "metrics": { "userInteractions": 3, "escalationsRaised": 1, "reviewRounds": 0 }
+}
