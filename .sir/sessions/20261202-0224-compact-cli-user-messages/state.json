@@ -1,0 +1,44 @@
+{
+  "session": "20261202-0224-compact-cli-user-messages",
+  "updatedAt": "2026-12-02T18:52:43Z",
+  "worktree": "C:/Users/dmarq/Development/Repos/orcastrate/.claude-worktrees/20261202-0224-compact-cli-user-messages",
+  "branch": "fix/compact-cli-user-messages",
+  "verification": [
+    {
+      "command": "npm --prefix <worktree> test",
+      "runnable": true,
+      "probe": "Test Files  3 failed | 188 passed (191)  (RUN line names the worktree; the 3 failing files are tests/router/corpus.test.ts, tests/unit/fixtures/recordings-integrity.test.ts and src/renderer/src/transcript/tool-summary.test.ts, all failing on the untracked capture tests/fixtures/protocol/07-compact.ndjson copied in at spec)"
+    },
+    {
+      "command": "npm --prefix <worktree> run typecheck",
+      "runnable": true,
+      "probe": "tsc --noEmit -p tsconfig.web.json --composite false  exit=0 (typecheck:node ran first in the same chain)"
+    }
+  ],
+  "tasks": [
+    { "id": "T1", "status": "done", "startRef": "ab5a3726f1f82e3eb0020f4b17762bdaf99b519b", "model": "opus", "revisionRounds": 0, "commit": "6f36dadf00f4f81f0f25a114babd0cfb22d5473f" },
+    { "id": "T2", "status": "done", "startRef": "6f36dadf00f4f81f0f25a114babd0cfb22d5473f", "model": "opus", "revisionRounds": 0, "commit": "aa858a1947778d1328b4d7add3d56d7d9fe0c8eb" }
+  ],
+  "escalations": [
+    {
+      "id": "E1",
+      "question": "Where does the captured /compact stream live?",
+      "reason": "expensive-to-reverse",
+      "resolved": true,
+      "answer": "Option 1: 07-compact.ndjson in tests/fixtures/protocol/, with fixture-corpus.md §1 and tests/fixtures/protocol/README.md amended additively.",
+      "options": [
+        {
+          "summary": "Add 07-compact.ndjson to tests/fixtures/protocol/ and amend fixture-corpus.md §1 and the corpus README additively",
+          "rationale": "The router test reads the corpus; a capture there is replayed by every corpus-wide suite.",
+          "evidence": { "kind": "repo", "sources": ["src/shared/contracts/fixture-corpus.md", "tests/fixtures/protocol/README.md"] }
+        },
+        {
+          "summary": "Keep the capture under probe/evidence/, as the foreground verification did",
+          "rationale": "Leaves the corpus's frozen six-file shape untouched.",
+          "evidence": { "kind": "repo", "sources": ["probe/README.md"] }
+        }
+      ]
+    }
+  ],
+  "metrics": { "userInteractions": 3, "escalationsRaised": 1, "reviewRounds": 0 }
+}
