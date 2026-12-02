@@ -32,8 +32,10 @@ const REPO_ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 const RECORDING_ROOTS = ['tests/fixtures/protocol', 'probe/evidence'] as const;
 
 /**
- * Repo-relative path to the SHA-256 of its CRLF-normalised bytes. Each value is
- * `git show ce1cd36:<path> | sha256sum`.
+ * Repo-relative path to the SHA-256 of its CRLF-normalised bytes. Each value
+ * except `07-compact.ndjson`'s is `git show ce1cd36:<path> | sha256sum`; that
+ * recording postdates ce1cd36, and its value is `git show <commit>:<path> |
+ * sha256sum` at the commit that adds it.
  */
 const RECORDING_SHA256: Readonly<Record<string, string>> = {
   'probe/evidence/foreground-control-none.ndjson':
@@ -56,6 +58,8 @@ const RECORDING_SHA256: Readonly<Record<string, string>> = {
     'a5d61ddda0e0401c332c16f922a7459848167931ff83686127df88fd21c64c1e',
   'tests/fixtures/protocol/06-permission-prompt.ndjson':
     '2788fca443a776670ec7f495fae351bce1e7cc4c1edf24c5216680cfa4f442e3',
+  'tests/fixtures/protocol/07-compact.ndjson':
+    '1b09ec6b262327d717197d28b320319176c395f772260dada45defd2fe6ddc5c',
 };
 
 /** Every `*.ndjson` file beneath `relativeDir`, as sorted repo-relative paths. */

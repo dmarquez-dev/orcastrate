@@ -105,9 +105,11 @@ import {
   obj,
   readContentBlocks,
   readParentToolUseId,
+  REPLAYED_USER_MESSAGE_SUBTYPE,
   safeStringify,
   str,
   SUBTYPE_MARKER_KEY,
+  SYNTHETIC_USER_MESSAGE_SUBTYPE,
   type ContentBlock,
 } from './messages';
 
@@ -346,13 +348,37 @@ class LaneRouterImpl implements LaneRouter {
   // assistant / user
   // -------------------------------------------------------------------------
 
+  /**
+   * A `user` message the CLI added itself — top-level `isSynthetic` or
+   * `isReplay` the boolean `true` — is not something the user typed, so its
+   * text never becomes a `user_message`. Instead its FIRST text block becomes
+   * ONE `system` event on the owner lane (subtype per `cliUserMessageSubtype`,
+   * `data` the message through `cliData`, raw the message as received) and its
+   * later text blocks emit nothing. Its non-text blocks route as any other
+   * message's do, in block order. A flagged message with no text block yields
+   * no `system` event. `assistant` messages are never read for the flags.
+   */
   private routeTranscript(kind: 'assistant' | 'user', message: unknown, out: NewEvent[]): void {
     const parentToolUseId = readParentToolUseId(message);
     // Criterion 8: a parent_tool_use_id matching no known lane falls back to the
     // Matriarch. The event is never dropped.
     const ownerLaneId = this.resolveLaneId(parentToolUseId);
+    const cliSubtype = kind === 'user' ? cliUserMessageSubtype(message) : null;
+    let cliEventEmitted = false;
 
     for (const block of readContentBlocks(message)) {
+      if (cliSubtype !== null && block.kind === 'text') {
+        if (!cliEventEmitted) {
+          cliEventEmitted = true;
+          // Through `emit`, so a Calf owner lane materializes first.
+          this.emit(out, ownerLaneId, 'system', {
+            type: 'system',
+            subtype: cliSubtype,
+            data: cliData(message),
+          }, message);
+        }
+        continue;
+      }
       this.routeBlock(kind, block, ownerLaneId, message, out);
     }
   }
@@ -951,6 +977,19 @@ class LaneRouterImpl implements LaneRouter {
 function isAgentTask(message: Record<string, unknown>): boolean {
   const taskType = str(message, 'task_type');
   return taskType === null || taskType === 'local_agent';
+}
+
+/**
+ * The `system` subtype for a `user` message the CLI added itself, or `null`
+ * for one the user typed. Only the boolean `true` flags a message: `'true'`,
+ * `1` or any other truthy value leaves it unflagged. `isSynthetic` wins over
+ * `isReplay` when both are `true`.
+ */
+function cliUserMessageSubtype(message: unknown): string | null {
+  if (!isObject(message)) return null;
+  if (message['isSynthetic'] === true) return SYNTHETIC_USER_MESSAGE_SUBTYPE;
+  if (message['isReplay'] === true) return REPLAYED_USER_MESSAGE_SUBTYPE;
+  return null;
 }
 
 /**

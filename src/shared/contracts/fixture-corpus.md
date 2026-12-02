@@ -17,6 +17,7 @@ probe/                              THROWAWAY. Deleted or left unmaintained
   run-probe.ts                      after T2. No other task imports it.
   agents/*.md                       subagent definitions used by the probe
   README.md                         how to re-run it, if ever needed
+  capture-compact.mjs               one-session capture that produced 07
 
 tests/fixtures/protocol/            DURABLE. The test corpus.
   README.md                         provenance: CLI version, date, OS, command
@@ -27,7 +28,14 @@ tests/fixtures/protocol/            DURABLE. The test corpus.
   04-orphaned-calf.ndjson           a Calf with no tool_result at turn end
   05-malformed.ndjson               hand-edited: valid lines + broken lines
   06-permission-prompt.ndjson       a turn where canUseTool fired
+  07-compact.ndjson                 one session, five turns, the fourth /compact
 ```
+
+**Additive amendment (session `20261202-0224-compact-cli-user-messages`).**
+`07-compact.ndjson` and `probe/capture-compact.mjs` were added to the layout
+above; nothing in it was removed or changed. The capture holds no Calf, so its
+`findings.json` entry records `calvesOpened` 0 and `maxDepth` 0 (the Matriarch
+is depth 0).
 
 `docs/protocol-findings.md` — the human-readable narrative of the same
 findings, T2-owned, referenced by Gate 2.

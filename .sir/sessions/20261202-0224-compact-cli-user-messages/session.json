@@ -1,0 +1,49 @@
+{
+  "id": "20261202-0224-compact-cli-user-messages",
+  "name": "compact-cli-user-messages",
+  "scope": "standard",
+  "status": "WRAPPED",
+  "branchType": "fix",
+  "integration": "pr",
+  "started": "2026-12-02T02:24:30Z",
+  "ended": "2026-12-02T19:06:39Z",
+  "brief": "After /compact the CLI adds two user-role messages of its own: the continuation summary and a '<local-command-stdout>Compacted </local-command-stdout>' echo. The lane router emits every user text block as user_message, so both render as 'You' turns. A live capture taken at spec through the probe's harness, against the SDK-bundled CLI 2.1.235 the app drives, shows the summary carries isSynthetic: true and the echo isReplay: true, while no existing corpus user message carries either flag and no real prompt is echoed. The session adopts that capture as tests/fixtures/protocol/07-compact.ndjson (amending fixture-corpus.md section 1, the corpus README, findings.json and the recording hash pins additively), then changes routeBlock so text from a user message flagged isSynthetic or isReplay is not stored as user_message, proven by a replay of 07 and hand-built cases, with Calf opening prompts unchanged. One human check: /compact in a dev-build Pod shows no 'You' turn below the 'Conversation compacted' divider.",
+  "parent": null,
+  "children": [],
+  "runs": [
+    {
+      "phase": "discuss",
+      "cc": "fe555365-873b-4532-892f-8b4c7ab4c6d3",
+      "sir": "1.0.62",
+      "started": "2026-12-02T02:24:30Z",
+      "ended": "2026-12-02T02:36:38Z",
+      "outcome": "complete"
+    },
+    {
+      "phase": "spec",
+      "cc": "fc454cd6-a9f1-4e69-aea9-319c4b216b8a",
+      "sir": "1.0.62",
+      "started": "2026-12-02T02:39:49Z",
+      "ended": "2026-12-02T18:08:17Z",
+      "outcome": "complete"
+    },
+    {
+      "phase": "implement",
+      "cc": "9b19e230-e809-46ff-8bfc-703a59385521",
+      "sir": "1.0.62",
+      "started": "2026-12-02T18:10:52Z",
+      "ended": "2026-12-02T18:46:43Z",
+      "outcome": "complete"
+    },
+    {
+      "phase": "review",
+      "cc": "613473c0-112a-4558-9875-3833bda7b8a1",
+      "sir": "1.0.62",
+      "started": "2026-12-02T18:48:20Z",
+      "ended": "2026-12-02T19:06:39Z",
+      "outcome": "complete"
+    }
+  ],
+  "pushed": true,
+  "metrics": { "userInteractions": 3, "escalationsRaised": 1, "reviewRounds": 0 }
+}

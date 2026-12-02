@@ -28,6 +28,28 @@ Narrative: `docs/protocol-findings.md`.
 | `04-orphaned-calf.ndjson` | 8 | 1 | 1 | a **background** dispatch — see the caveat below |
 | `05-malformed.ndjson` | 23 | 1 | 1 | `03` with line 11 truncated, line 13 non-JSON, line 15 a valid object of unknown `type`; lines 10/12/14/16 are valid |
 | `06-permission-prompt.ndjson` | 16 | 1 | 1 | `permissionMode: 'default'` and a Calf that WRITES, so `canUseTool` fires (`Write`, `agentID a3d3c9443c6195211`) |
+| `07-compact.ndjson` | 20 | 0 | 0 | one session, five turns, the fourth `/compact`; lines 15 and 16 are the two `user` messages the CLI adds after compacting — see the provenance below |
+
+## Provenance of `07-compact.ndjson`
+
+Captured later than 01–06, by a different script, so the table at the top of
+this file does not describe it. This section does.
+
+| | |
+| --- | --- |
+| Captured | 2026-12-02 (UTC); the capture's own `timestamp` fields read `2026-12-02T02:43:...Z` |
+| CLI | `claude` 2.1.235, the binary the SDK bundles: `pathToClaudeCodeExecutable` is left unset (`probe/capture-compact.mjs:4-5`). All five `claude_code_version` fields in the capture read `2.1.235` |
+| SDK | `@anthropic-ai/claude-agent-sdk` 0.3.235 |
+| Model | `claude-sonnet-5` (the capture's `model` fields) |
+| Command | `node probe/capture-compact.mjs <repoRoot> <scratchDir>` |
+| Session options | `probe/capture-compact.mjs:100-107`: streaming input, `forwardSubagentText: true`, `permissionMode: 'bypassPermissions'`, `maxTurns: 8`, `model: 'sonnet'`, `settingSources: []`, `cwd` = `<scratchDir>/cwd` (`:19-20`) |
+| Prompts | `probe/capture-compact.mjs:22-28`, one session, in order: three trivial prompts, `/compact`, one trivial prompt |
+
+The CLI echoed no typed prompt: the only `user` lines in the capture are the
+two it adds after compacting (line 15, `isSynthetic: true`, the continuation
+summary; line 16, `isReplay: true`, the `/compact` command's output). So the
+capture holds no real user prompt. Redaction is the same as for 01–06
+(fixture-corpus.md §2); the script copies it from `probe/run-probe.ts`.
 
 ## Caveat on `04-orphaned-calf.ndjson` — read this before writing its test
 

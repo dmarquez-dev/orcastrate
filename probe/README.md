@@ -13,6 +13,7 @@ What is durable is the output, not this code:
 | `tests/fixtures/protocol/*.ndjson` | `probe/run-probe.ts` |
 | `tests/fixtures/protocol/findings.json` | `probe/agents/*.md` |
 | `docs/protocol-findings.md` | `probe/package.json` |
+| | `probe/capture-compact.mjs` |
 
 ## What it does
 
@@ -108,8 +109,33 @@ PROBE_REUSE=1 PROBE_SCRATCH=/some/scratch/dir node probe/verify-foreground.ts
 ```
 
 It writes the redacted streams to `probe/evidence/foreground-*.ndjson` (kept
-here, **not** in `tests/fixtures/protocol/`, so the durable corpus keeps its
-frozen six-file shape and no `fixtures[]` entry is owed) and adds the
-`foregroundDispatch` key to `tests/fixtures/protocol/findings.json`, which
-§3 permits as an additive key. Answer: the hook **is** honoured. See
-`docs/protocol-findings.md`.
+here, **not** in `tests/fixtures/protocol/`, because they are supporting
+evidence rather than corpus captures, so no `fixtures[]` entry is owed for
+them) and adds the `foregroundDispatch` key to
+`tests/fixtures/protocol/findings.json`, which §3 permits as an additive key.
+Answer: the hook **is** honoured. See `docs/protocol-findings.md`.
+
+## `capture-compact.mjs` — the `/compact` capture
+
+Added later, and throwaway on the same terms as the rest of this directory. It
+produced `tests/fixtures/protocol/07-compact.ndjson`: one session held open
+across five prompts (three trivial ones, `/compact`, one trivial one), to
+record the `user` messages the CLI adds after compacting.
+
+```sh
+# Live. Spends real tokens: one session, five turns.
+node probe/capture-compact.mjs <repoRoot> <scratchDir>
+```
+
+`<repoRoot>` is where it loads the SDK from (`node_modules/@anthropic-ai/claude-agent-sdk`);
+`pathToClaudeCodeExecutable` is left unset, so the SDK runs the CLI it bundles.
+It writes `07-compact.ndjson` (redacted, as `run-probe.ts` redacts) and
+`raw-unredacted.json` into `<scratchDir>` only (`capture-compact.mjs:131-133`)
+— never into the repo. Copying the capture into the corpus is a separate,
+deliberate step.
+
+Its header comment says the session runs "for three turns" (`:3`), but
+`PROMPTS` holds five (`:22-28`) and it sends all five; the capture has five
+`result` lines. The
+comment is wrong and is left as it is: the file is kept byte-identical to the
+copy that produced the capture.

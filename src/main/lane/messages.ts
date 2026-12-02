@@ -50,6 +50,16 @@ export function isTerminalTaskStatus(status: unknown): boolean {
   return typeof status === 'string' && TERMINAL_TASK_STATUSES.includes(status);
 }
 
+/**
+ * `system` subtypes the router stamps on a `user` message the CLI added itself
+ * rather than one the user typed. A `user` message whose top-level
+ * `isSynthetic` is the boolean `true` (the continuation summary after
+ * /compact) gets the synthetic subtype; otherwise one whose `isReplay` is the
+ * boolean `true` (replayed local-command output) gets the replayed subtype.
+ */
+export const SYNTHETIC_USER_MESSAGE_SUBTYPE = 'synthetic_user_message' as const;
+export const REPLAYED_USER_MESSAGE_SUBTYPE = 'replayed_user_message' as const;
+
 /** The `data` key the renderer reads as the startup-reconciliation marker. */
 export const SUBTYPE_MARKER_KEY = 'subtypeMarker';
 
