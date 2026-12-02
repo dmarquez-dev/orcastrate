@@ -2,7 +2,7 @@
  * `summarizeToolCall` IS TOTAL, PROVED — not assumed.
  *
  * Default `node` environment: none of this touches the DOM, and the corpus
- * half reads six recorded protocol captures off disk.
+ * half reads seven recorded protocol captures off disk.
  *
  * HOW THE FILESYSTEM IS REACHED: exactly as `__tests__/hygiene.test.ts` and
  * `pods/wording.test.ts` reach it. `tsconfig.web.json` sets `"types": []`, so a
@@ -252,7 +252,7 @@ describe('the summary ladder, in the order the contract declares', () => {
 });
 
 // ---------------------------------------------------------------------------
-// (b) Real recorded input — the six protocol captures
+// (b) Real recorded input — the seven protocol captures
 // ---------------------------------------------------------------------------
 
 /** Every `tool_use` content block in the recorded NDJSON, name and input. */
@@ -292,12 +292,12 @@ async function recordedToolUseBlocks(): Promise<{ name: string; input: unknown }
 }
 
 describe('summarizeToolCall over REAL recorded tool calls', () => {
-  it('finds the six captures and extracts tool_use blocks from them', async () => {
+  it('finds the seven captures and extracts tool_use blocks from them', async () => {
     const io = await fs();
     const files = io
       .readdirSync(PROTOCOL_DIR, { withFileTypes: true })
       .filter((entry) => entry.name.endsWith('.ndjson'));
-    expect(files).toHaveLength(6);
+    expect(files).toHaveLength(7);
 
     // THE VACUITY GUARD, BEFORE THE LOOP. A corpus that extracted nothing would
     // make every assertion below pass on an empty array.

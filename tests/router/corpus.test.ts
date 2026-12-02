@@ -74,22 +74,43 @@ describe('fixture corpus completeness (criterion 1)', () => {
 
   it.each(discovered)('%s reaches the max lane depth findings.json records', (file) => {
     const depths = calves(replay(file).lanes).map((lane) => lane.depth);
-    expect(Math.max(...depths)).toBe(findingFor(file).maxDepth);
+    // A capture that opens no Calf stays at the Matriarch's depth, 0. Without
+    // the 0 seed, `Math.max()` over no depths is -Infinity.
+    expect(Math.max(0, ...depths)).toBe(findingFor(file).maxDepth);
   });
 
-  it('each capture contains a complete turn: system init through the result', () => {
+  it.each([
+    { subtypes: ['init', 'result:success'], expected: true },
+    { subtypes: ['rate_limit_event', 'init', 'result:success'], expected: true },
+    { subtypes: ['result:success'], expected: false },
+    { subtypes: ['result:success', 'init'], expected: false },
+    { subtypes: ['init'], expected: false },
+  ])('containsCompleteTurn($subtypes) is $expected', ({ subtypes, expected }) => {
+    expect(containsCompleteTurn(subtypes)).toBe(expected);
+  });
+
+  it('each capture contains a complete turn: system init through a later result', () => {
     for (const file of discovered) {
-      const events = replay(file).events;
-      const systems = events.filter((event) => event.type === 'system');
+      const systems = replay(file).events.filter((event) => event.type === 'system');
       const subtypes = systems.map((event) => (event.payload as { subtype: string }).subtype);
-      expect(subtypes[0], `${file} does not open with a system init (§2)`).toBe('init');
       expect(
-        subtypes.some((subtype) => subtype.startsWith('result:')),
-        `${file} has no terminal result message (§2)`,
+        containsCompleteTurn(subtypes),
+        `${file} has no system init followed by a terminal result message (§2): ${subtypes.join(', ')}`,
       ).toBe(true);
     }
   });
 });
+
+/**
+ * fixture-corpus.md §2: a capture contains at least one complete turn, the
+ * `system` init message through the terminal `result` message. True when an
+ * `init` subtype is followed, later in the list, by one starting `result:`.
+ * Events before the first `init` (a `rate_limit_event`, say) do not matter.
+ */
+function containsCompleteTurn(subtypes: readonly string[]): boolean {
+  const init = subtypes.indexOf('init');
+  return init >= 0 && subtypes.slice(init + 1).some((subtype) => subtype.startsWith('result:'));
+}
 
 describe('routing mode anti-drift (criterion 6)', () => {
   it('findings.json is the schema version the contract froze', () => {
