@@ -9,11 +9,19 @@
  * argument, or a runner double configured to append would each have passed
  * against the two-line `send()` that appended nothing. `readEvents` does not.
  *
- * The negatives matter as much as the positive. The only `user` TEXT blocks in
- * the recorded corpus are CALF OPENING PROMPTS, and `01-parallel-dispatch`
- * carries two that are character-identical to each other. A dedupe rule written
- * on text alone deletes them from the only copy that exists, silently. The last
- * describe block replays all six fixtures to pin that it does not.
+ * The negatives matter as much as the positive. The only `user` TEXT BLOCKS
+ * (array `content`) in the recorded corpus are CALF OPENING PROMPTS, and
+ * `01-parallel-dispatch` carries two that are character-identical to each
+ * other. A dedupe rule written on text alone deletes them from the only copy
+ * that exists, silently. The last describe block replays all seven fixtures to
+ * pin that it does not.
+ *
+ * `07-compact.ndjson` is the one fixture whose `user` text is NOT a Calf
+ * prompt: its lines 15 and 16 are Matriarch-lane messages the CLI added itself
+ * on `/compact`, carrying a string `content` and flagged `isSynthetic` and
+ * `isReplay` respectively. The router stores them as `system` events, never as
+ * `user_message` rows, so 07 replays zero rows — see the comment at the
+ * baseline assertion for what its iteration proves instead.
  */
 
 import { afterEach, describe, expect, it } from 'vitest';
@@ -39,20 +47,21 @@ const FIXTURES = [
   '04-orphaned-calf.ndjson',
   '05-malformed.ndjson',
   '06-permission-prompt.ndjson',
+  '07-compact.ndjson',
 ] as const;
 
 /**
  * How many `user_message` rows each fixture replays with NO send in front of
  * it. MEASURED IN-TREE, not copied from the spec: the numbers below came out of
  * `npx vitest run tests/unit/ipc/user-prompt.test.ts` with a temporary probe
- * that printed `(await replay(fixture, null)).length` for all six streams.
+ * that printed `(await replay(fixture, null)).length` for all seven streams.
  * They sum to 7, which is the same 7 the `calfPromptTexts` total pins from the
  * file side — two independent paths to the same count.
  *
  * These are the per-fixture floor the survival loop asserts BEFORE its two
  * `baseline`-relative assertions, which are vacuously true on an empty
- * baseline. `04-orphaned-calf.ndjson` is legitimately 0; see the comment at the
- * assertion.
+ * baseline. `04-orphaned-calf.ndjson` and `07-compact.ndjson` are legitimately
+ * 0; see the comment at the assertion.
  */
 const BASELINE_USER_ROWS: Record<(typeof FIXTURES)[number], number> = {
   '01-parallel-dispatch.ndjson': 2,
@@ -61,6 +70,7 @@ const BASELINE_USER_ROWS: Record<(typeof FIXTURES)[number], number> = {
   '04-orphaned-calf.ndjson': 0,
   '05-malformed.ndjson': 1,
   '06-permission-prompt.ndjson': 1,
+  '07-compact.ndjson': 0,
 };
 
 const harnesses: Harness[] = [];
@@ -389,9 +399,11 @@ describe("a Calf's prompt echo is never suppressed (criterion 7)", () => {
 
   it('the corpus really does carry Calf prompt text — measured, not remembered', () => {
     const perFixture = FIXTURES.map((fixture) => calfPromptTexts(fixture).length);
-    // Seven `user` text blocks across the six streams. Asserted BEFORE the
-    // loops below, so a parser that extracted nothing cannot make the survival
-    // assertions vacuously true.
+    // Seven `user` text blocks across the seven streams — none of them in
+    // `07-compact.ndjson`, whose two `user` texts are string `content`, which
+    // `calfPromptTexts` does not read. Asserted BEFORE the loops below, so a
+    // parser that extracted nothing cannot make the survival assertions
+    // vacuously true.
     expect(perFixture.reduce((a, b) => a + b, 0)).toBe(7);
 
     // `01-parallel-dispatch.ndjson` lines 5 and 8: the same text twice, under
@@ -422,9 +434,19 @@ describe("a Calf's prompt echo is never suppressed (criterion 7)", () => {
       // expectation is 0 and it is deliberately NOT asserted non-zero. A
       // blanket non-zero guard would fail on a correct tree. The cost is that
       // this fixture's iteration carries NO survival proof: all it proves is
-      // that the typed row was appended. The survival claim rests on the other
-      // five, and on `'both identical Calf prompts in 01-parallel-dispatch
-      // survive the send'` below.
+      // that the typed row was appended.
+      //
+      // `07-compact.ndjson` also legitimately replays ZERO, for a different
+      // reason: its only `user` text (lines 15 and 16) is Matriarch-lane text
+      // the CLI added on `/compact`, flagged `isSynthetic` and `isReplay`, which
+      // the router stores as `system` events and never as `user_message` rows.
+      // Its 0 is therefore a claim, not a gap: a router that stopped reading
+      // those flags would store both lines as `user_message` rows on the
+      // Matriarch lane, and this pin would fail at 2. It carries no Calf
+      // survival proof either.
+      //
+      // The survival claim rests on the other five, and on `'both identical
+      // Calf prompts in 01-parallel-dispatch survive the send'` below.
       expect(baseline, `${fixture}: replayed baseline user_message rows`).toHaveLength(
         BASELINE_USER_ROWS[fixture],
       );
