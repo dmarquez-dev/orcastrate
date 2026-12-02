@@ -6,18 +6,28 @@
  * ---------------------------------------------------------------------------
  * WHY THIS IS FIVE CONDITIONS AND NOT ONE
  * ---------------------------------------------------------------------------
- * Every `user` message in `tests/fixtures/protocol/*.ndjson` was inspected
- * before this file was written. The seven that sit on the Matriarch lane
- * (`parent_tool_use_id: null`) are ALL tool_result carriers — not one is a text
- * block. The seven that carry a TEXT block ALL have a non-null
- * `parent_tool_use_id`: they are CALF OPENING PROMPTS, the first row of a
- * dispatched subagent's transcript, and `01-parallel-dispatch.ndjson` lines 5
- * and 8 carry text identical to each other.
+ * Every `user` message in `tests/fixtures/protocol/*.ndjson` has been
+ * inspected: 26 across the seven fixtures. Nine sit on the Matriarch lane
+ * (`parent_tool_use_id: null`). Seven of those are tool_result carriers with no
+ * text. The other two are `07-compact.ndjson` lines 15 and 16, which carry
+ * text as a STRING `content` rather than a block array: the continuation
+ * summary and the `<local-command-stdout>` line a `/compact` turn emits. The
+ * CLI added both itself and says so — line 15 is flagged `isSynthetic: true`,
+ * line 16 `isReplay: true` — and the lane router stores a message so flagged
+ * as a `system` event, never as a `user_message`, so neither ever reaches the
+ * predicate below.
+ *
+ * Nine carry text. Besides those two, the seven that carry a TEXT block ALL
+ * have a non-null `parent_tool_use_id`: they are CALF OPENING PROMPTS, the
+ * first row of a dispatched subagent's transcript, and
+ * `01-parallel-dispatch.ndjson` lines 5 and 8 carry text identical to each
+ * other.
  *
  * So the rule this module implements guards against a behaviour this repository
- * has never observed, and the only `user` text blocks that DO exist are content
- * that must never be suppressed. "Drop a `user_message` matching something we
- * sent" would delete a Calf's opening prompt from the only copy that exists.
+ * has never observed — an unflagged Matriarch-lane echo of a typed prompt — and
+ * the only unflagged `user` text that DOES exist is content that must never be
+ * suppressed. "Drop a `user_message` matching something we sent" would delete
+ * a Calf's opening prompt from the only copy that exists.
  *
  * ---------------------------------------------------------------------------
  * EVERY BOUND FAILS TOWARD OVER-SHOWING

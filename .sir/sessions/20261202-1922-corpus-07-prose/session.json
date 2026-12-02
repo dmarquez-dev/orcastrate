@@ -1,0 +1,32 @@
+{
+  "id": "20261202-1922-corpus-07-prose",
+  "name": "corpus-07-prose",
+  "scope": "small",
+  "status": "WRAPPED",
+  "branchType": "test",
+  "integration": "pr",
+  "started": "2026-12-02T19:22:33Z",
+  "ended": "2026-12-02T19:49:08Z",
+  "pushed": true,
+  "parent": null,
+  "children": [],
+  "runs": [
+    {
+      "phase": "small",
+      "cc": "a56cded4-944b-46ed-ae83-c8dc4ecf364e",
+      "sir": "1.0.62",
+      "started": "2026-12-02T19:22:33Z",
+      "ended": "2026-12-02T19:49:08Z",
+      "outcome": "complete"
+    }
+  ],
+  "criteria": [
+    "C1: `src/main/pod-manager/pending-echo.ts`: the module docblock no longer claims that every text-carrying `user` message in `tests/fixtures/protocol/*.ndjson` is a Calf opening prompt. It states the corpus as measured at the tip, including that `07-compact.ndjson` lines 15 and 16 are Matriarch-lane (`parent_tool_use_id: null`) `user` messages carrying text as a string `content`, flagged `isSynthetic: true` and `isReplay: true` respectively, and every count it gives (Matriarch-lane carriers, text-carrying messages) is re-measured. The file's diff changes comment lines only.",
+    "C2: `tests/unit/ipc/user-prompt.test.ts`: `FIXTURES` includes `07-compact.ndjson`, and `BASELINE_USER_ROWS` carries its count as measured by a replay in this session (the docblock above it says how it was measured). Every docblock and comment in the file that counts fixtures or streams (\"all six fixtures\", \"all six streams\", \"Seven `user` text blocks across the six streams\", \"the other five\") agrees with the seven-fixture list. Should the measured replay show 07 cannot carry its iteration, 07 stays out and the file's top docblock says why instead. `npx vitest run tests/unit/ipc/user-prompt.test.ts` passes.",
+    "C3: The 07 iteration is shown able to fail by an injected defect: with `src/main/lane/lane-router.ts`'s two flag checks (`message['isSynthetic'] === true` and `message['isReplay'] === true`, lines 990-991 at base 1a1caa4) temporarily disabled, `npx vitest run tests/unit/ipc/user-prompt.test.ts` fails on the `07-compact.ndjson` iteration; the injection is then reverted and `git diff -- src/main/lane/lane-router.ts` prints nothing.",
+    "C4: `src/renderer/src/__tests__/hygiene.test.ts`: the extension-census docblock (`WHICH EXTENSIONS…` through the `.ndjson` exclusion paragraph, lines 1022-1043 at base) gives the `.ndjson` counts as they stand: 7 under `tests/`, 4 under `probe/`, 11 in all (\"All ten\" no longer appears). Any other figure in that paragraph it changes is re-measured with the command the paragraph names; one it leaves is left as the in-session measurement it already says it is. The file's diff changes comment lines only.",
+    "C5: `docs/protocol-findings.md` gains a section for `07-compact.ndjson`: what a `/compact` turn emits on the stream, citing the fixture's lines 15 and 16 and their `isSynthetic` / `isReplay` flags, and how the lane router now stores them (not as `user_message`), with every line number and identifier it cites checked against the tree. `grep -c 07-compact docs/protocol-findings.md` prints at least 1.",
+    "C6: The whole suite and the typecheck pass from the repository root: `npm test` and `npm run typecheck` both exit 0. No file outside the four listed is left changed (`git status --porcelain` lists only those four outside `.sir/`)."
+  ],
+  "metrics": { "userInteractions": 2, "escalationsRaised": 0, "reviewRounds": 0 }
+}

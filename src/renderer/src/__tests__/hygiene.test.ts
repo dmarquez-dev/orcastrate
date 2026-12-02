@@ -1020,11 +1020,14 @@ describe('panel token hygiene: border widths, tracking and weights (criterion 10
  * exactly the shape it was arguing against.
  *
  * WHICH EXTENSIONS, DECIDED RATHER THAN INHERITED FROM THE OTHER RULES.
- * Measured in this session with
+ * Measured when this rule was written with
  * `find <root> -type f | sed 's/.*\.//' | sort | uniq -c`: `src/` holds 141
  * `.ts`, 106 `.tsx`, 19 `.css`, 1 `.md` and 1 `.html`; `tests/` holds 66
- * `.ts`, 6 `.ndjson`, 1 `.md` and 1 `.json`; `probe/` holds 4 `.md`, 4
- * `.ndjson`, 2 `.ts` and 2 `.json`. Neither new root contains a `.tsx`,
+ * `.ts`, 7 `.ndjson`, 1 `.md` and 1 `.json`; `probe/` holds 4 `.md`, 4
+ * `.ndjson`, 2 `.ts` and 2 `.json`. The two `.ndjson` figures were re-taken
+ * with the same command after `07-compact.ndjson` joined the protocol corpus
+ * (`tests/` held 6 before it); every other figure here is still the one taken
+ * when the rule was written. Neither new root contains a `.tsx`,
  * `.css` or `.html` file, so the filter inherited from the rules above would
  * have covered their `.ts` files and silently skipped the other 20. It is
  * therefore widened to `.md` and `.json` — hand-authored files edited by
@@ -1034,8 +1037,8 @@ describe('panel token hygiene: border widths, tracking and weights (criterion 10
  * requires is not there.
  *
  * THE `.ndjson` EXCLUSION IS A PROPERTY OF THOSE FILES, not of where the last
- * incident happened. All ten, under `tests/fixtures/protocol/` and
- * `probe/evidence/`, are byte-for-byte RECORDINGS of another process's
+ * incident happened. All eleven — 7 under `tests/fixtures/protocol/` and 4
+ * under `probe/evidence/` — are byte-for-byte RECORDINGS of another process's
  * stream-json stdout, and their whole value is fidelity: a fixture that has
  * been tidied no longer reproduces the input the parser actually met. A
  * control byte inside a recording may be the DATA rather than a defect, and a

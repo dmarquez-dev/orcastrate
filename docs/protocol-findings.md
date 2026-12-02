@@ -260,3 +260,58 @@ Two further observations:
 Machine-readable form: `findings.json` → `foregroundDispatch`. Raw streams:
 `probe/evidence/foreground-*.ndjson` (throwaway, not part of the durable corpus,
 so no `fixtures[]` entry and no test depends on them).
+
+---
+
+## `07-compact.ndjson` — what a `/compact` turn emits
+
+Captured later than everything above (2026-12-02, same CLI 2.1.235, by
+`probe/capture-compact.mjs`; provenance in `tests/fixtures/protocol/README.md`).
+One session, five turns, the fourth of them `/compact`, and no Calves. The
+`/compact` turn is lines 11–17:
+
+| Line | Message | Notes |
+| --- | --- | --- |
+| 11 | `system`, `subtype: status`, `status: "compacting"` | |
+| 12 | `system`, `subtype: status`, `status: null`, `compact_result: "success"` | |
+| 13 | `system/init` | as at the start of every turn in this capture (lines 2, 5, 8, 13, 18) |
+| 14 | `system`, `subtype: compact_boundary`, `compact_metadata.trigger: "manual"` | the conversation boundary |
+| 15 | `user`, `parent_tool_use_id: null`, `isSynthetic: true`, `isReplay: false` | `content` is a **string**: the continuation summary, *"This session is being continued from a previous conversation…"* |
+| 16 | `user`, `parent_tool_use_id: null`, `isReplay: true` (no `isSynthetic` key) | `content` is the string `<local-command-stdout>Compacted </local-command-stdout>` |
+| 17 | `result`, `subtype: success`, `num_turns: 0` | terminal; the turn made no model call |
+
+**The CLI writes `user` messages the user never typed, on the Matriarch.**
+Lines 15 and 16 are the only `user` lines in the capture — the CLI echoed none
+of the five typed prompts — and they are the only `user` messages in the corpus
+that carry text on the Matriarch lane: across 01–06 every Matriarch `user`
+message is a `tool_result` carrier and every `user` text block is a Calf's
+opening prompt. Both lines say what they are through a top-level flag, and the
+text is a bare string rather than a `[{type:'text'}]` block array, so a reader
+that only walks content arrays never sees it.
+
+Neither `system/status` nor `system/compact_boundary` occurs in 01–06, so the
+"complete set" of types under **What the router must tolerate** above is the
+set for those six; 07 adds these two subtypes.
+
+### How the router stores them
+
+Not as `user_message`. `src/main/lane/lane-router.ts`:
+
+- `cliUserMessageSubtype` (line 988) classifies a `user` message as CLI-added
+  when `isSynthetic` or `isReplay` is the boolean `true` (lines 990–991;
+  `isSynthetic` wins when both are). `routeTranscript` (line 361) then turns the
+  message's first text block into ONE `system` event on its owner lane — here
+  the Matriarch — with subtype `synthetic_user_message` (line 15) or
+  `replayed_user_message` (line 16), the constants in
+  `src/main/lane/messages.ts` lines 60–61, and never emits a `user_message` for
+  it. `readContentBlocks` (`messages.ts` line 156) reads the string `content`
+  as one text block, which is how these lines reach that branch at all.
+- `compact_boundary` (line 572) becomes one Matriarch `system` event with
+  subtype `conversation_compacted`, the conversation-boundary divider.
+- The two `status` lines are kept as ordinary Matriarch `system` events.
+
+Replaying 07 therefore stores zero `user_message` rows. The router's own tests
+are `tests/router/cli-user-messages.test.ts`; the replay through the assembled
+pipeline is the `07-compact.ndjson` iteration in
+`tests/unit/ipc/user-prompt.test.ts`, whose zero baseline fails at 2 if the two
+flag checks are disabled.
