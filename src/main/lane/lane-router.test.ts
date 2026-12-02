@@ -15,6 +15,10 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import type { Lane, LaneId, NewEvent } from '../../shared/contracts/events';
 import type { LaneRouter, RoutingMode } from '../../shared/contracts/lane-router';
+import {
+  CONVERSATION_CLEARED_SUBTYPE,
+  CONVERSATION_COMPACTED_SUBTYPE,
+} from '../../shared/conversation-boundary';
 import { STARTUP_RECONCILIATION_SUBTYPE } from '../../shared/startup-reconciliation-notice';
 import { createLaneRouter } from './lane-router';
 
@@ -638,14 +642,25 @@ describe('tool_progress heartbeats', () => {
   });
 });
 
-describe('conversation_reset', () => {
+describe('conversation boundaries: /clear and /compact', () => {
   // Shaped as the SDK's `SDKConversationResetMessage`, emitted on /clear.
   const RESET =
     '{"type":"conversation_reset","new_conversation_id":"new-conversation-1","uuid":"reset-uuid-1","session_id":"session-1"}';
 
+  // Shaped as the SDK's `SDKCompactBoundaryMessage`, emitted on /compact.
+  function compactBoundary(): Record<string, unknown> {
+    return {
+      type: 'system',
+      subtype: 'compact_boundary',
+      compact_metadata: { trigger: 'manual', pre_tokens: 48213 },
+      uuid: 'compact-uuid-1',
+      session_id: 'session-1',
+    };
+  }
+
   const LIFECYCLE = new Set(['malformed', 'lane_opened', 'lane_closed']);
 
-  it('is one Matriarch system event, not malformed, and leaves lanes() alone', () => {
+  it('conversation_reset is one Matriarch system event stamped with the cleared marker, and leaves lanes() alone', () => {
     const router = makeRouter();
     const before = JSON.stringify(router.lanes());
 
@@ -656,13 +671,83 @@ describe('conversation_reset', () => {
     expect((event?.payload as { parseError?: unknown }).parseError).toBeUndefined();
     expect(event?.payload).toMatchObject({
       type: 'system',
-      subtype: 'conversation_reset',
-      data: { new_conversation_id: 'new-conversation-1' },
+      subtype: CONVERSATION_CLEARED_SUBTYPE,
+      data: {
+        subtypeMarker: CONVERSATION_CLEARED_SUBTYPE,
+        new_conversation_id: 'new-conversation-1',
+      },
     });
     expect(event?.type).toBe('system');
     expect(event?.laneId).toBe(MATRIARCH);
     expect(events.filter((e) => LIFECYCLE.has(e.payload.type))).toEqual([]);
     expect(JSON.stringify(router.lanes())).toBe(before);
+  });
+
+  it('compact_boundary is one Matriarch system event stamped with the compacted marker, and leaves lanes() alone', () => {
+    const router = makeRouter();
+    const before = JSON.stringify(router.lanes());
+    const message = compactBoundary();
+
+    const events = router.ingest(message);
+    expect(events).toHaveLength(1);
+    const [event] = events;
+    expect((event?.payload as { parseError?: unknown }).parseError).toBeUndefined();
+    expect(event?.payload).toMatchObject({
+      type: 'system',
+      subtype: CONVERSATION_COMPACTED_SUBTYPE,
+      data: { subtypeMarker: CONVERSATION_COMPACTED_SUBTYPE, subtype: 'compact_boundary' },
+    });
+    const data = (event?.payload as { data: Record<string, unknown> }).data;
+    expect(data['compact_metadata']).toEqual(message['compact_metadata']);
+    expect(event?.type).toBe('system');
+    expect(event?.laneId).toBe(MATRIARCH);
+    expect(events.filter((e) => LIFECYCLE.has(e.payload.type))).toEqual([]);
+    expect(JSON.stringify(router.lanes())).toBe(before);
+  });
+
+  it('conversation_reset: the stored raw is the message as received, with no subtypeMarker', () => {
+    const router = makeRouter();
+    const message: Record<string, unknown> = JSON.parse(RESET) as Record<string, unknown>;
+    const received = structuredClone(message);
+
+    const [event] = router.ingest(message);
+    expect(event?.raw).toEqual(received);
+    expect(Object.prototype.hasOwnProperty.call(event?.raw, 'subtypeMarker')).toBe(false);
+  });
+
+  it('compact_boundary: the stored raw is the message as received, with no subtypeMarker', () => {
+    const router = makeRouter();
+    const message = compactBoundary();
+    const received = structuredClone(message);
+
+    const [event] = router.ingest(message);
+    expect(event?.raw).toEqual(received);
+    expect(Object.prototype.hasOwnProperty.call(event?.raw, 'subtypeMarker')).toBe(false);
+  });
+
+  it.each([CONVERSATION_CLEARED_SUBTYPE, CONVERSATION_COMPACTED_SUBTYPE])(
+    'a CLI system line whose subtype is %s is refused as malformed, not stored as system',
+    (marker) => {
+      const router = makeRouter();
+      const events = router.ingest({ type: 'system', subtype: marker, reason: 'spoofed' });
+      expect(events).toHaveLength(1);
+      expect(events[0]?.type).toBe('malformed');
+      expect(events[0]?.laneId).toBe(MATRIARCH);
+      expect((events[0]?.payload as { parseError?: unknown }).parseError).toBe(
+        `system subtype ${JSON.stringify(marker)} is reserved for Orcastrate's conversation-boundary divider`,
+      );
+      expect(events.filter((e) => e.type === 'system')).toEqual([]);
+    },
+  );
+
+  it('a CLI subtype that merely starts with a marker is an ordinary Matriarch system event', () => {
+    const router = makeRouter();
+    const subtype = `${CONVERSATION_CLEARED_SUBTYPE}_v2`;
+    const events = router.ingest({ type: 'system', subtype });
+    expect(events).toHaveLength(1);
+    expect(events[0]?.type).toBe('system');
+    expect(events[0]?.laneId).toBe(MATRIARCH);
+    expect((events[0]?.payload as { subtype: unknown }).subtype).toBe(subtype);
   });
 });
 
@@ -782,7 +867,14 @@ describe('a CLI message cannot pose as the startup-reconciliation notice', () =>
 
   it('strips the key whatever its value, not only the reconciliation marker', () => {
     const router = makeRouter();
-    for (const value of ['resume_fallback', null, 42, { nested: MARKER }]) {
+    for (const value of [
+      'resume_fallback',
+      null,
+      42,
+      { nested: MARKER },
+      CONVERSATION_CLEARED_SUBTYPE,
+      CONVERSATION_COMPACTED_SUBTYPE,
+    ]) {
       const data = onlySystemData(
         router.ingest({ type: 'system', subtype: 'init', subtypeMarker: value }),
       );
@@ -839,7 +931,7 @@ describe('a CLI message cannot pose as the startup-reconciliation notice', () =>
     expect(data).toMatchObject({ tool_name: 'Bash', elapsed_time_seconds: 30 });
   });
 
-  it('conversation_reset: the stored data carries no subtypeMarker', () => {
+  it("conversation_reset: the router's cleared marker replaces a CLI subtypeMarker", () => {
     const router = makeRouter();
     const data = onlySystemData(
       router.ingest({
@@ -850,8 +942,26 @@ describe('a CLI message cannot pose as the startup-reconciliation notice', () =>
         subtypeMarker: MARKER,
       }),
     );
-    expect(data).not.toHaveProperty('subtypeMarker');
+    expect((data as { subtypeMarker?: unknown }).subtypeMarker).toBe(CONVERSATION_CLEARED_SUBTYPE);
     expect(data).toMatchObject({ new_conversation_id: 'new-conversation-2' });
+  });
+
+  it("compact_boundary: the router's compacted marker replaces a CLI subtypeMarker", () => {
+    const router = makeRouter();
+    const data = onlySystemData(
+      router.ingest({
+        type: 'system',
+        subtype: 'compact_boundary',
+        compact_metadata: { trigger: 'auto', pre_tokens: 150000 },
+        uuid: 'compact-uuid-2',
+        session_id: 'session-2',
+        subtypeMarker: MARKER,
+      }),
+    );
+    expect((data as { subtypeMarker?: unknown }).subtypeMarker).toBe(
+      CONVERSATION_COMPACTED_SUBTYPE,
+    );
+    expect(data).toMatchObject({ compact_metadata: { trigger: 'auto', pre_tokens: 150000 } });
   });
 
   it('auth_status: the stored data carries no subtypeMarker', () => {

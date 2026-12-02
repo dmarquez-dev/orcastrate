@@ -3,11 +3,18 @@ import { describe, expect, it } from 'vitest';
 import type { EventType, NormalizedEvent } from '@shared/contracts/events';
 
 import {
+  CONVERSATION_CLEARED_SUBTYPE,
+  CONVERSATION_COMPACTED_SUBTYPE,
+  type ConversationBoundarySubtype,
+} from '@shared/conversation-boundary';
+
+import {
   CONVERSATION_EVENT_TYPES,
   DEFAULT_TRANSCRIPT_FILTER,
   DIAGNOSTIC_EVENT_TYPES,
   PLUMBING_EVENT_TYPES,
   STARTUP_RECONCILIATION_SUBTYPE,
+  conversationBoundaryOf,
   filterTranscriptEvents,
   hiddenEventCount,
   isDeliberateStopNotice,
@@ -15,6 +22,7 @@ import {
 } from './transcript-filter';
 import {
   makeCalf,
+  makeConversationBoundaryEvent,
   makeEvent,
   makeFirstRunEvents,
   makeReconciliationEvent,
@@ -175,10 +183,12 @@ describe('filterTranscriptEvents (AC6)', () => {
     expect(filterTranscriptEvents(systems, 'everything')).toHaveLength(4);
   });
 
-  it('hides a conversation_reset as the lane router stores it', () => {
-    // The router stores the SDK's top-level `conversation_reset` (emitted on
-    // /clear) as a `system` event: subtype `conversation_reset`, `data` the
-    // message it received. Plumbing, so behind the toggle like any CLI subtype.
+  it("hides the CLI's own boundary subtypes when no marker is on either carrier", () => {
+    // `conversation_reset` and `compact_boundary` are the CLI's vocabulary for
+    // /clear and /compact. Spelled as a bare subtype with no Orcastrate marker
+    // on either carrier, each is one more CLI subtype the filter does not key
+    // on, and it stays behind the toggle. What makes a boundary visible is the
+    // marker the lane router stamps, never the CLI's word for it.
     const reset = makeEvent(1, {
       type: 'system',
       subtype: 'conversation_reset',
@@ -189,9 +199,23 @@ describe('filterTranscriptEvents (AC6)', () => {
         session_id: 'session-1',
       },
     });
-    expect(isStartupReconciliationNotice(reset.payload)).toBe(false);
-    expect(filterTranscriptEvents([reset], 'conversation')).toEqual([]);
-    expect(filterTranscriptEvents([reset], 'everything')).toEqual([reset]);
+    const compact = makeEvent(2, {
+      type: 'system',
+      subtype: 'compact_boundary',
+      data: {
+        type: 'system',
+        subtype: 'compact_boundary',
+        compact_metadata: { trigger: 'auto', pre_tokens: 1 },
+        uuid: 'compact-uuid-2',
+        session_id: 'session-1',
+      },
+    });
+    for (const event of [reset, compact]) {
+      expect(isStartupReconciliationNotice(event.payload), `seq ${event.seq}`).toBe(false);
+      expect(conversationBoundaryOf(event.payload), `seq ${event.seq}`).toBeNull();
+    }
+    expect(filterTranscriptEvents([reset, compact], 'conversation')).toEqual([]);
+    expect(filterTranscriptEvents([reset, compact], 'everything')).toEqual([reset, compact]);
   });
 
   it('shows an auth_status error and hides auth_status progress, as the lane router stores them', () => {
@@ -394,6 +418,108 @@ describe('a deliberate stop is visible; the rest of lane_closed is not', () => {
     const stopped = makeEvent(2, { type: 'lane_closed', laneId: 'lane-calf-2', status: 'stopped' });
     expect(isDeliberateStopNotice(done.payload)).toBe(false);
     expect(isDeliberateStopNotice(stopped.payload)).toBe(true);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The THIRD payload-content exemption: conversation boundaries
+// ---------------------------------------------------------------------------
+
+describe('a conversation boundary the lane router marked is visible, in place', () => {
+  /**
+   * THIS FILE IS WHERE THE MARKER VALUES ARE PINNED, as literals, on purpose.
+   * Every other renderer file reads the shared constants; a test that only
+   * ever compared the constants with themselves would agree with the filter
+   * whatever the router wrote. The near misses below are literals for the
+   * same reason the reconciliation notice's are: a near miss has to be spelled
+   * out to be a near miss.
+   */
+  it('pins both marker strings the router writes', () => {
+    expect(CONVERSATION_CLEARED_SUBTYPE).toBe('conversation_cleared');
+    expect(CONVERSATION_COMPACTED_SUBTYPE).toBe('conversation_compacted');
+  });
+
+  it('reads the cleared marker on the subtype carrier', () => {
+    const payload = { type: 'system', subtype: CONVERSATION_CLEARED_SUBTYPE, data: null } as const;
+    expect(conversationBoundaryOf(payload)).toBe(CONVERSATION_CLEARED_SUBTYPE);
+  });
+
+  it('reads the compacted marker on the subtype carrier', () => {
+    const payload = { type: 'system', subtype: CONVERSATION_COMPACTED_SUBTYPE, data: null } as const;
+    expect(conversationBoundaryOf(payload)).toBe(CONVERSATION_COMPACTED_SUBTYPE);
+  });
+
+  it('reads either marker on the data carrier alone, because over-showing is the safe way to be wrong', () => {
+    const markers: readonly ConversationBoundarySubtype[] = [
+      CONVERSATION_CLEARED_SUBTYPE,
+      CONVERSATION_COMPACTED_SUBTYPE,
+    ];
+    for (const marker of markers) {
+      const payload = {
+        type: 'system',
+        subtype: 'something_else',
+        data: { subtypeMarker: marker },
+      } as const;
+      expect(conversationBoundaryOf(payload), marker).toBe(marker);
+    }
+  });
+
+  it('answers the subtype carrier when the two carriers disagree', () => {
+    const payload = {
+      type: 'system',
+      subtype: CONVERSATION_CLEARED_SUBTYPE,
+      data: { subtypeMarker: CONVERSATION_COMPACTED_SUBTYPE },
+    } as const;
+    expect(conversationBoundaryOf(payload)).toBe(CONVERSATION_CLEARED_SUBTYPE);
+  });
+
+  it('returns null for every near miss, on both carriers and off `system`', () => {
+    const nearMisses = [
+      makeEvent(1, { type: 'system', subtype: 'conversation_reset', data: null }),
+      makeEvent(2, { type: 'system', subtype: 'compact_boundary', data: null }),
+      makeEvent(3, { type: 'system', subtype: 'conversation_cleared_v2', data: null }),
+      makeEvent(4, { type: 'system', subtype: 'x', data: { subtypeMarker: 'resume_fallback' } }),
+      makeEvent(5, { type: 'system', subtype: 'x', data: { subtypeMarker: null } }),
+      makeEvent(6, { type: 'system', subtype: 'x', data: 'conversation_compacted' }),
+      makeEvent(7, { type: 'thinking', text: 'conversation_cleared' }),
+      makeReconciliationEvent(8),
+    ];
+    for (const event of nearMisses) {
+      expect(conversationBoundaryOf(event.payload), `seq ${event.seq}`).toBeNull();
+    }
+  });
+
+  it('keeps a /clear, as the router stores it, in place among plumbing it hides', () => {
+    const events = [
+      makeEvent(1, { type: 'system', subtype: 'hook_started', data: null }),
+      makeConversationBoundaryEvent(2, CONVERSATION_CLEARED_SUBTYPE),
+      makeEvent(3, { type: 'system', subtype: 'hook_response', data: null }),
+      makeEvent(4, { type: 'assistant_text', text: 'after' }),
+    ];
+    expect(filterTranscriptEvents(events, 'conversation').map((e) => e.seq)).toEqual([2, 4]);
+    expect(filterTranscriptEvents(events, 'everything').map((e) => e.seq)).toEqual([1, 2, 3, 4]);
+  });
+
+  it('keeps a /compact, as the router stores it, in place among plumbing it hides', () => {
+    const events = [
+      makeEvent(1, { type: 'system', subtype: 'hook_started', data: null }),
+      makeConversationBoundaryEvent(2, CONVERSATION_COMPACTED_SUBTYPE),
+      makeEvent(3, { type: 'system', subtype: 'hook_response', data: null }),
+      makeEvent(4, { type: 'assistant_text', text: 'after' }),
+    ];
+    expect(filterTranscriptEvents(events, 'conversation').map((e) => e.seq)).toEqual([2, 4]);
+    expect(filterTranscriptEvents(events, 'everything').map((e) => e.seq)).toEqual([1, 2, 3, 4]);
+  });
+
+  it('the router-shaped fixtures carry the marker on BOTH carriers', () => {
+    // A one-sided fixture would let the exemption pass here while the stored
+    // event stayed hidden in the app.
+    for (const marker of [CONVERSATION_CLEARED_SUBTYPE, CONVERSATION_COMPACTED_SUBTYPE] as const) {
+      const payload = makeConversationBoundaryEvent(1, marker).payload;
+      if (payload.type !== 'system') throw new Error(`fixture for ${marker} is not a system event`);
+      expect(payload.subtype).toBe(marker);
+      expect((payload.data as { subtypeMarker: unknown }).subtypeMarker).toBe(marker);
+    }
   });
 });
 

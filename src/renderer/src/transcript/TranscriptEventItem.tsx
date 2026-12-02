@@ -1,5 +1,12 @@
 import { memo, type ReactNode } from 'react';
 
+import {
+  CONVERSATION_CLEARED_DIVIDER,
+  CONVERSATION_CLEARED_SUBTYPE,
+  CONVERSATION_COMPACTED_DIVIDER,
+  CONVERSATION_COMPACTED_SUBTYPE,
+  type ConversationBoundarySubtype,
+} from '@shared/conversation-boundary';
 import type { EventPayload, Lane, LaneId, NormalizedEvent } from '@shared/contracts/events';
 
 import { TEST_IDS } from '../contracts/renderer-view';
@@ -10,6 +17,7 @@ import { ToolDisclosure } from './ToolDisclosure';
 import styles from './Transcript.module.css';
 import { bashExitCode } from './bash-exit';
 import { summarizeToolCall, toolResultCharCount, toolResultSizeLabel } from './tool-summary';
+import { conversationBoundaryOf } from './transcript-filter';
 import { turnRoleOf } from './turn-role';
 
 /** Verbatim, display-only rendering of an opaque SDK value. Never interpreted. */
@@ -29,6 +37,29 @@ function Labelled({ label, children }: { label: string; children?: ReactNode }) 
       <span className={styles.eventLabel}>{label}</span>
       {children}
     </>
+  );
+}
+
+const DIVIDER_COPY: Record<ConversationBoundarySubtype, string> = {
+  [CONVERSATION_CLEARED_SUBTYPE]: CONVERSATION_CLEARED_DIVIDER,
+  [CONVERSATION_COMPACTED_SUBTYPE]: CONVERSATION_COMPACTED_DIVIDER,
+};
+
+/**
+ * Where /clear or /compact reset the conversation: a rule and a line of copy.
+ *
+ * THE COPY IS A SIBLING OF THE SEPARATOR, NEVER ITS CHILD. ARIA treats a
+ * separator's children as presentational, so text placed inside it may never be
+ * announced. The `<hr>` carries the separator role; the words beside it carry
+ * the meaning, as text, so neither the rule's colour nor its presence is the
+ * only signal.
+ */
+function ConversationDivider({ boundary }: { boundary: ConversationBoundarySubtype }) {
+  return (
+    <div className={styles.boundary}>
+      <p className={styles.boundaryText}>{DIVIDER_COPY[boundary]}</p>
+      <hr className={styles.boundaryRule} />
+    </div>
   );
 }
 
@@ -163,12 +194,18 @@ function EventBody({
         </Labelled>
       );
 
-    case 'system':
+    case 'system': {
+      // A conversation boundary the lane router marked is a DIVIDER, not a
+      // system line. Decided by the filter's own predicate, so the row that
+      // the default mode keeps is exactly the row drawn as a divider.
+      const boundary = conversationBoundaryOf(payload);
+      if (boundary !== null) return <ConversationDivider boundary={boundary} />;
       return (
         <Labelled label={`System: ${payload.subtype}`}>
           <pre className={styles.eventCode}>{preview(payload.data)}</pre>
         </Labelled>
       );
+    }
 
     case 'error':
       // Spec 8: a Beached process carries its exit code, and the code is the

@@ -2,11 +2,14 @@
  * LaneRouter — implementation of `src/shared/contracts/lane-router.ts`.
  *
  * PURITY (contract header, T6's precondition): this file and its siblings
- * import nothing but the frozen contract types, with ONE named exception:
- * `src/shared/startup-reconciliation-notice.ts`, a value-only module that
- * itself imports nothing, read here for the marker `routeSystem` refuses (a
- * local copy is forbidden by `tests/unit/pod-manager/marker-single-definition.test.ts`).
- * No `better-sqlite3`, no
+ * import nothing but the frozen contract types, with TWO named exceptions,
+ * both value-only modules that themselves import nothing:
+ * `src/shared/startup-reconciliation-notice.ts`, read here for the marker
+ * `routeSystem` refuses (a local copy is forbidden by
+ * `tests/unit/pod-manager/marker-single-definition.test.ts`), and
+ * `src/shared/conversation-boundary.ts`, read here for the conversation-boundary
+ * markers this router stamps and refuses, so it and the renderer share one
+ * definition. No `better-sqlite3`, no
  * `node:fs`, no `electron`, no `@anthropic-ai/claude-agent-sdk`, no `Date.now`,
  * no `crypto.randomUUID`. Ids and timestamps arrive through `newLaneId` / `now`
  * so replaying a fixture twice yields byte-identical output.
@@ -87,6 +90,12 @@ import type {
   RestoredLanes,
   RoutingMode,
 } from '../../shared/contracts/lane-router';
+import {
+  CONVERSATION_CLEARED_SUBTYPE,
+  CONVERSATION_COMPACTED_SUBTYPE,
+  type ConversationBoundaryPayload,
+  type ConversationBoundarySubtype,
+} from '../../shared/conversation-boundary';
 import { STARTUP_RECONCILIATION_SUBTYPE } from '../../shared/startup-reconciliation-notice';
 import {
   errorMessage,
@@ -242,7 +251,8 @@ class LaneRouterImpl implements LaneRouter {
     // These cases are the types the router has a route for, not the CLI's whole
     // vocabulary. `rate_limit_event`, `tool_progress` and `conversation_reset`
     // are plumbing: one `system` event on the Matriarch lane, never opening,
-    // closing, registering or materializing a lane. `auth_status` is routed the
+    // closing, registering or materializing a lane (`conversation_reset`'s
+    // event carries the cleared conversation-boundary marker). `auth_status` is routed the
     // same way, except that one carrying a non-empty string `error` is a
     // diagnostic: one `error` event on the Matriarch lane instead. Of the
     // top-level types the SDK's `SDKMessage` union declares, `stream_event`,
@@ -283,22 +293,26 @@ class LaneRouterImpl implements LaneRouter {
         );
         return;
       case 'conversation_reset':
-        // The SDK's `SDKConversationResetMessage`, emitted on /clear. Plumbing
-        // on the Matriarch lane, like `tool_progress`: no lane is opened,
+        // The SDK's `SDKConversationResetMessage`, emitted on /clear. A
+        // conversation boundary: ONE Matriarch `system` event whose subtype and
+        // `data.subtypeMarker` are both the cleared marker, so the renderer
+        // draws its divider. `data` is a new object (see `boundaryPayload`);
+        // the stored raw is the message as received. No lane is opened,
         // closed, registered or materialized.
         out.push(
-          this.event(this.matriarchLaneId, 'system', {
-            type: 'system',
-            subtype: 'conversation_reset',
-            data: cliData(parsed),
-          }, parsed),
+          this.event(
+            this.matriarchLaneId,
+            'system',
+            boundaryPayload(parsed, CONVERSATION_CLEARED_SUBTYPE),
+            parsed,
+          ),
         );
         return;
       case 'auth_status': {
         // The SDK's `SDKAuthStatusMessage`. A non-empty string `error` is a
         // diagnostic the user should see: one Matriarch `error` event. Anything
         // else (progress, `output` lines, an empty or non-string `error`) is
-        // plumbing, like `conversation_reset`. Neither shape opens, closes,
+        // plumbing, like `tool_progress`. Neither shape opens, closes,
         // registers or materializes a lane.
         const error = str(parsed, 'error');
         if (error !== null && error !== '') {
@@ -495,9 +509,51 @@ class LaneRouterImpl implements LaneRouter {
    * `assistant_text` goes through `emit`, so it also counts as Matriarch text
    * for the bypassed-turn test in `routeResult`: the command's result does not
    * repeat what its local output already showed.
+   *
+   * `compact_boundary` (the SDK's `SDKCompactBoundaryMessage`, emitted on
+   * /compact, manual or automatic) is a conversation boundary: ONE Matriarch
+   * `system` event whose subtype and `data.subtypeMarker` are both
+   * `CONVERSATION_COMPACTED_SUBTYPE`, whatever else the message carries. Its
+   * `data` keeps every CLI field (`subtype: 'compact_boundary'`,
+   * `compact_metadata`, ...) in a new object; the stored raw is untouched. It
+   * never opens, closes, registers or materializes a lane.
+   *
+   * REFUSED SUBTYPES. Some subtypes are markers only Orcastrate may write, and
+   * a CLI line whose `subtype` EQUALS one is kept as ONE Matriarch `malformed`
+   * event instead of a `system` event: still persisted, still visible, never
+   * rendered as what it poses as. The startup-reconciliation marker poses as
+   * the notice only Orcastrate's boot sweep writes; the two
+   * conversation-boundary markers pose as the divider only the router's own
+   * `conversation_reset` and `compact_boundary` routes stamp. A subtype that
+   * merely starts with a marker (`conversation_cleared_v2`) is an ordinary
+   * CLI subtype and is not refused.
    */
   private routeSystem(message: Record<string, unknown>, out: NewEvent[]): void {
     const subtype = str(message, 'subtype') ?? 'unknown';
+
+    if (subtype === CONVERSATION_CLEARED_SUBTYPE || subtype === CONVERSATION_COMPACTED_SUBTYPE) {
+      // The divider's other carrier (see `cliData`). Only this router's two
+      // boundary routes stamp it, so the CLI's line is kept as `malformed`.
+      out.push(
+        this.malformed(
+          safeStringify(message),
+          `system subtype ${safeStringify(subtype)} is reserved for Orcastrate's conversation-boundary divider`,
+        ),
+      );
+      return;
+    }
+
+    if (subtype === 'compact_boundary') {
+      out.push(
+        this.event(
+          this.matriarchLaneId,
+          'system',
+          boundaryPayload(message, CONVERSATION_COMPACTED_SUBTYPE),
+          message,
+        ),
+      );
+      return;
+    }
 
     if (subtype === STARTUP_RECONCILIATION_SUBTYPE) {
       // The marker's other carrier (see `cliData`). Stored as a `system` event
@@ -900,20 +956,27 @@ function isAgentTask(message: Record<string, unknown>): boolean {
 /**
  * The `data` of every `system` event this router builds from a CLI message.
  *
- * CLI-SOURCED `data` NEVER CARRIES `subtypeMarker`. The renderer's transcript
+ * NO `subtypeMarker` THE CLI SENT IS EVER STORED. The renderer's transcript
  * filter (`isStartupReconciliationNotice`) shows a `system` event in both
  * filter modes when `data.subtypeMarker` equals the startup-reconciliation
  * marker, because that notice is the user's only explanation for lanes reading
  * Orphaned after a relaunch. Its only legitimate writer is Orcastrate's own
  * boot sweep, which appends to the store directly and never passes through
- * here, so a CLI line carrying the key could only pose as the notice. The key
- * is dropped whatever its value; the other carrier, a `system` subtype equal
- * to the marker, is refused in `routeSystem`.
+ * here, so a CLI line carrying the key could only pose as the notice. The
+ * renderer likewise draws a conversation-boundary divider for a
+ * `data.subtypeMarker` equal to either conversation-boundary marker. So the
+ * key is dropped here whatever its value, either boundary marker included,
+ * and the only `subtypeMarker` a CLI-sourced event can carry is the router's
+ * own boundary marker, which `boundaryPayload` adds after this function has
+ * run, on the `conversation_reset` and `compact_boundary` routes alone. The
+ * other carrier, a `system` subtype equal to any of these markers, is refused
+ * in `routeSystem`.
  *
  * An object carrying an own `subtypeMarker` comes back as a NEW object without
  * it; anything else (null, absent, a non-object) comes back as it was. The
  * input is never mutated, so the raw message stored beside the event keeps
- * every field the CLI sent.
+ * every field the CLI sent. Because the object can come back UNCHANGED, a
+ * caller that adds a key must copy first, as `boundaryPayload` does.
  */
 function cliData(value: unknown): unknown {
   if (!isObject(value) || !Object.prototype.hasOwnProperty.call(value, SUBTYPE_MARKER_KEY)) {
@@ -922,6 +985,24 @@ function cliData(value: unknown): unknown {
   const copy: Record<string, unknown> = { ...value };
   delete copy[SUBTYPE_MARKER_KEY];
   return copy;
+}
+
+/**
+ * The payload of a conversation-boundary event: `subtype` and
+ * `data.subtypeMarker` both hold `marker`. `data` is every field `cliData`
+ * keeps, plus the router's own marker, in a NEW object, so the message stored
+ * as the event's raw never gains the key.
+ */
+function boundaryPayload(
+  message: Record<string, unknown>,
+  marker: ConversationBoundarySubtype,
+): ConversationBoundaryPayload {
+  const fields = cliData(message);
+  return {
+    type: 'system',
+    subtype: marker,
+    data: { ...(isObject(fields) ? fields : {}), [SUBTYPE_MARKER_KEY]: marker },
+  };
 }
 
 function cloneLane(lane: Lane): Lane {

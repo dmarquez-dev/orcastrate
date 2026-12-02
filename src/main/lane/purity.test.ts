@@ -45,8 +45,18 @@ const FORBIDDEN = [
  * line posing as the notice, and
  * `tests/unit/pod-manager/marker-single-definition.test.ts` forbids a local
  * copy of that literal, so importing it is the only route.
+ *
+ * `conversation-boundary`: a value-only module with no import statement at
+ * all, so it performs no I/O and reads no clock. The router stamps its two
+ * conversation-boundary markers on the `/clear` and `/compact` events and
+ * refuses a CLI `system` line posing as either, and the renderer reads the
+ * same markers to draw its divider, so the router imports the one shared
+ * definition rather than keeping a copy that could drift from the renderer's.
  */
-const PERMITTED_SHARED_MODULES: readonly string[] = ['../../shared/startup-reconciliation-notice'];
+const PERMITTED_SHARED_MODULES: readonly string[] = [
+  '../../shared/startup-reconciliation-notice',
+  '../../shared/conversation-boundary',
+];
 
 /** Non-deterministic sources: replay must be byte-identical, so these are out. */
 const FORBIDDEN_GLOBALS = ['Date.now', 'new Date(', 'Math.random', 'randomUUID', 'process.hrtime'];
@@ -92,7 +102,7 @@ describe('LaneRouter purity (criterion 11)', () => {
     }
 
     // The only permitted imports are the frozen contracts, siblings, and the
-    // one named module in PERMITTED_SHARED_MODULES.
+    // modules named in PERMITTED_SHARED_MODULES.
     for (const specifier of specifiers) {
       expect(
         specifier.startsWith('./') ||

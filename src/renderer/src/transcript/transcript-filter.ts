@@ -10,6 +10,11 @@
  * events in one Pod, 53 of them `system`, against 11 `assistant_text`.
  */
 
+import {
+  CONVERSATION_CLEARED_SUBTYPE,
+  CONVERSATION_COMPACTED_SUBTYPE,
+  type ConversationBoundarySubtype,
+} from '@shared/conversation-boundary';
 import type { EventType, NormalizedEvent } from '@shared/contracts/events';
 import { STARTUP_RECONCILIATION_SUBTYPE } from '@shared/startup-reconciliation-notice';
 
@@ -189,8 +194,10 @@ export type _EventTypeSetsAreDisjoint = _AssertNever<
  *
  *   'conversation' — the default. Renders the conversation, the diagnostics,
  *                    the startup-reconciliation notice (see
- *                    `isStartupReconciliationNotice`) and the deliberate-stop
- *                    notice (see `isDeliberateStopNotice`). Those last two are
+ *                    `isStartupReconciliationNotice`), the deliberate-stop
+ *                    notice (see `isDeliberateStopNotice`) and the
+ *                    conversation-boundary divider for /clear and /compact
+ *                    (see `conversationBoundaryOf`). Those last three are
  *                    payload-scoped exemptions, not whole types: `system` and
  *                    `lane_closed` are otherwise hidden here.
  *   'everything'   — renders all twelve types. Identical to today's behaviour.
@@ -203,11 +210,16 @@ export const DEFAULT_TRANSCRIPT_FILTER: TranscriptFilterMode = 'conversation';
  * The hidden set, as a Set for O(1) membership. Keyed on the event TYPE.
  * Subtypes are the CLI's vocabulary and it changes them; a filter keyed on one
  * of those would rot silently. The blanket rule stands for every subtype the
- * CLI owns, and NEITHER of the two exemptions below reads one: the first reads
+ * CLI owns, and NONE of the three exemptions below reads one: the first reads
  * a marker Orcastrate's own boot sweep writes, the second reads
- * `LaneStatus`, a `CHECK`-constrained column in this repository's own schema.
- * The rule is not "look at no payload ever" — it is "never key on a vocabulary
- * someone else can change under us", and both exemptions honour it.
+ * `LaneStatus`, a `CHECK`-constrained column in this repository's own schema,
+ * and the third reads a marker Orcastrate's own lane router writes. That third
+ * one is the closest to the line, because it marks something the CLI reports
+ * (`conversation_reset` on /clear, a `compact_boundary` subtype on /compact) —
+ * and it still keys on none of the CLI's words: a bare `conversation_reset` or
+ * `compact_boundary` subtype is hidden like any other. The rule is not "look at
+ * no payload ever" — it is "never key on a vocabulary someone else can change
+ * under us", and all three exemptions honour it.
  */
 const HIDDEN_IN_CONVERSATION: ReadonlySet<EventType> = new Set<EventType>(PLUMBING);
 
@@ -231,13 +243,15 @@ const HIDDEN_IN_CONVERSATION: ReadonlySet<EventType> = new Set<EventType>(PLUMBI
 export { STARTUP_RECONCILIATION_SUBTYPE };
 
 /**
- * ONE OF THE TWO PLACES FILTERING LOOKS AT `payload` CONTENTS — the other is
- * `isDeliberateStopNotice`, added 2026-08-26. THE TWO DIFFER IN KIND, and the
- * difference is the whole of why each is permissible: THIS one reads a MARKER
- * WRITTEN BY ORCASTRATE'S OWN BOOT SWEEP, a string with one producer in this
- * repository; that one reads a SCHEMA-CONSTRAINED ENUM, a `CHECK`-constrained
- * `LaneStatus` column this repository defines. Neither reads a subtype the CLI
- * owns, which is the only thing the blanket rule forbids.
+ * ONE OF THE PLACES FILTERING LOOKS AT `payload` CONTENTS — the others are
+ * `isDeliberateStopNotice`, added 2026-08-26, and `conversationBoundaryOf`,
+ * which reads a marker the lane router writes. THE FIRST TWO DIFFER IN KIND,
+ * and the difference is the whole of why each is permissible: THIS one reads a
+ * MARKER WRITTEN BY ORCASTRATE'S OWN BOOT SWEEP, a string with one producer in
+ * this repository; the stop notice reads a SCHEMA-CONSTRAINED ENUM, a
+ * `CHECK`-constrained `LaneStatus` column this repository defines. None of the
+ * three reads a subtype the CLI owns, which is the only thing the blanket rule
+ * forbids.
  *
  * AMENDED 2026-08-20 BY USER DECISION (escalation E5). A `system` event bearing
  * the `startup_reconciliation` marker is treated as DIAGNOSTIC and is visible
@@ -302,6 +316,57 @@ export function isDeliberateStopNotice(payload: NormalizedEvent['payload']): boo
   return payload.status === 'stopped';
 }
 
+/** The conversation-boundary markers, each read from its single shared definition. */
+const CONVERSATION_BOUNDARY_MARKERS: readonly ConversationBoundarySubtype[] = [
+  CONVERSATION_CLEARED_SUBTYPE,
+  CONVERSATION_COMPACTED_SUBTYPE,
+];
+
+/**
+ * THE THIRD PLACE FILTERING LOOKS AT `payload` CONTENTS. Which conversation
+ * boundary this event marks — a /clear or a /compact, manual or automatic — or
+ * `null` when it marks none. A `system` event bearing either marker is visible
+ * in `'conversation'` mode, and `TranscriptEventItem` draws it as a divider
+ * through THIS function, so the filter and the row cannot disagree about which
+ * events are boundaries.
+ *
+ * WHY THIS ONE IS PERMISSIBLE. The field it reads is written only by
+ * Orcastrate's own lane router, on its `conversation_reset` and
+ * `compact_boundary` routes. Every CLI-borne copy of either carrier is kept out
+ * by that same router: a CLI `system` line whose subtype equals a marker is
+ * refused as `malformed` (`routeSystem`), and a `subtypeMarker` key the CLI
+ * sent is stripped from stored `data` (`cliData`). So the value cannot change
+ * without this repository changing it. The CLI's own words for the same
+ * moments — `conversation_reset`, `compact_boundary` — are NOT read here; a
+ * `system` event carrying only those is hidden like any other CLI subtype.
+ *
+ * WHY IT IS WORTH AN EXEMPTION. The row answers "where did the conversation
+ * reset?" — the point above which the model no longer holds the transcript in
+ * its context. Nothing else in the UI shows that: the rail reports lanes, not
+ * conversations, and the rows on either side of a /clear look like any other
+ * turn. Hidden by default, the transcript reads as one unbroken conversation
+ * that the model has in fact forgotten half of.
+ *
+ * EXACT MATCH ONLY. A subtype that merely starts with a marker is an ordinary
+ * CLI subtype and is not a boundary.
+ *
+ * BOTH CARRIERS ARE ACCEPTED, as `isStartupReconciliationNotice` accepts both
+ * of its own: the router stamps the marker twice, and requiring both would let
+ * a one-sided producer change silently hide the divider. When the two
+ * disagree, the `subtype` carrier answers.
+ */
+export function conversationBoundaryOf(
+  payload: NormalizedEvent['payload'],
+): ConversationBoundarySubtype | null {
+  if (payload.type !== 'system') return null;
+  const bySubtype = CONVERSATION_BOUNDARY_MARKERS.find((marker) => payload.subtype === marker);
+  if (bySubtype !== undefined) return bySubtype;
+  const data: unknown = payload.data;
+  if (typeof data !== 'object' || data === null) return null;
+  const carried = (data as { subtypeMarker?: unknown }).subtypeMarker;
+  return CONVERSATION_BOUNDARY_MARKERS.find((marker) => carried === marker) ?? null;
+}
+
 /**
  * Whether 'conversation' mode hides this event.
  *
@@ -310,20 +375,25 @@ export function isDeliberateStopNotice(payload: NormalizedEvent['payload']): boo
  * still partition `EventType` and both `_AssertNever` guards above are
  * untouched and still hold. The partition is over the TYPE. What the
  * exemptions change is this PREDICATE — "hidden" is now "the type is plumbing
- * AND the event is neither the reconciliation notice nor a deliberate stop"
- * rather than "the type is plumbing". No guard was loosened to make room for
- * either, because none of them was ever about payload contents.
+ * AND the event is not the reconciliation notice, not a conversation boundary
+ * and not a deliberate stop" rather than "the type is plumbing". No guard was
+ * loosened to make room for any of them, because none of them was ever about
+ * payload contents.
  *
- * THE TWO EXEMPTIONS ARE CHECKED INDEPENDENTLY, neither aware of the other,
- * and this is spelled as three statements rather than an `||` chain so that a
- * third exemption has exactly one obvious place to go. Anyone adding one owes
- * the same argument the two above give: that the field it reads belongs to
- * this repository, and that the row it reveals answers a question the rest of
- * the UI cannot.
+ * THE THREE EXEMPTIONS ARE CHECKED INDEPENDENTLY, none aware of the others,
+ * and this is spelled as one statement per exemption rather than an `||`
+ * chain so that a fourth has exactly one obvious place to go. Anyone adding
+ * one owes the same argument the three above give: that the field it reads
+ * belongs to this repository, and that the row it reveals answers a question
+ * the rest of the UI cannot. The third gives it this way: the marker it reads
+ * is written only by the lane router, whose CLI-borne copies are refused
+ * (`routeSystem`) or stripped (`cliData`), and the divider answers "where did
+ * the conversation reset?", which nothing else in the UI shows.
  */
 function isHiddenInConversation(event: NormalizedEvent): boolean {
   if (!HIDDEN_IN_CONVERSATION.has(event.payload.type)) return false;
   if (isStartupReconciliationNotice(event.payload)) return false;
+  if (conversationBoundaryOf(event.payload) !== null) return false;
   return !isDeliberateStopNotice(event.payload);
 }
 

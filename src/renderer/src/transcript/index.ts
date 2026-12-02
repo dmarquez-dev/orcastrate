@@ -9,6 +9,7 @@ export {
   DIAGNOSTIC_EVENT_TYPES,
   PLUMBING_EVENT_TYPES,
   STARTUP_RECONCILIATION_SUBTYPE,
+  conversationBoundaryOf,
   filterTranscriptEvents,
   hiddenEventCount,
   isStartupReconciliationNotice,

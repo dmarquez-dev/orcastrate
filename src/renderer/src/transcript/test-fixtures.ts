@@ -6,6 +6,11 @@ import type {
   Seq,
 } from '@shared/contracts/events';
 import {
+  CONVERSATION_CLEARED_SUBTYPE,
+  type ConversationBoundaryPayload,
+  type ConversationBoundarySubtype,
+} from '@shared/conversation-boundary';
+import {
   STARTUP_RECONCILIATION_REASON,
   STARTUP_RECONCILIATION_SUBTYPE,
 } from '@shared/startup-reconciliation-notice';
@@ -164,6 +169,56 @@ export function makeReconciliationEvent(
     },
     overrides,
   );
+}
+
+/**
+ * A conversation boundary, in the EXACT shape the lane router stores one: a
+ * Matriarch `system` event whose `subtype` is the marker and whose `data` is
+ * the CLI message's own fields PLUS `subtypeMarker`, the same marker again.
+ *
+ *   cleared   (/clear)   — `data` keeps the SDK's top-level `conversation_reset`
+ *                          fields: `type`, `new_conversation_id`, `uuid`,
+ *                          `session_id`.
+ *   compacted (/compact) — `data` keeps the SDK `system` message's fields:
+ *                          `type`, `subtype` (`compact_boundary`),
+ *                          `compact_metadata`, `uuid`, `session_id`.
+ *
+ * TYPED AS THE SHARED PAYLOAD, so a change to what the router promises to
+ * store breaks this fixture at compile time rather than leaving it agreeing
+ * with the renderer about a shape the router no longer writes. Both carriers
+ * read the marker's single definition; neither is spelled out here.
+ */
+export function makeConversationBoundaryEvent(
+  seq: Seq,
+  marker: ConversationBoundarySubtype,
+  overrides: Partial<NormalizedEvent> = {},
+): NormalizedEvent {
+  const payload: ConversationBoundaryPayload =
+    marker === CONVERSATION_CLEARED_SUBTYPE
+      ? {
+          type: 'system',
+          subtype: marker,
+          data: {
+            type: 'conversation_reset',
+            new_conversation_id: `new-conversation-${seq}`,
+            uuid: `reset-uuid-${seq}`,
+            session_id: 'session-1',
+            subtypeMarker: marker,
+          },
+        }
+      : {
+          type: 'system',
+          subtype: marker,
+          data: {
+            type: 'system',
+            subtype: 'compact_boundary',
+            compact_metadata: { trigger: 'manual', pre_tokens: 48213 },
+            uuid: `compact-uuid-${seq}`,
+            session_id: 'session-1',
+            subtypeMarker: marker,
+          },
+        };
+  return makeEvent(seq, payload, overrides);
 }
 
 export function makeView(events: NormalizedEvent[], overrides: Partial<TranscriptView> = {}): TranscriptView {

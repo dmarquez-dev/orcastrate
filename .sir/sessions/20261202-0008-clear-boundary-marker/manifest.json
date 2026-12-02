@@ -1,0 +1,105 @@
+{
+  "session": "20261202-0008-clear-boundary-marker",
+  "track": "standard",
+  "baseBranch": "main",
+  "createdAt": "2026-12-02T00:37:12Z",
+  "contracts": ["contracts/conversation-boundary.ts"],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Shared conversation-boundary module; lane router stamps /clear and /compact and refuses CLI posers",
+      "agent": "sir-backend-engineer",
+      "domain": "backend",
+      "owns": [
+        "src/shared/conversation-boundary.ts",
+        "src/main/lane/lane-router.ts",
+        "src/main/lane/lane-router.test.ts",
+        "src/main/lane/purity.test.ts"
+      ],
+      "dependsOn": [],
+      "acceptance": [
+        "C1: (`<wt>` below is the session worktree.) `src/shared/conversation-boundary.ts` exists and exports, with exactly the values and names of contracts/conversation-boundary.ts sections 1-3: `CONVERSATION_CLEARED_SUBTYPE` = 'conversation_cleared', `CONVERSATION_COMPACTED_SUBTYPE` = 'conversation_compacted', `CONVERSATION_CLEARED_DIVIDER` = 'Conversation cleared', `CONVERSATION_COMPACTED_DIVIDER` = 'Conversation compacted' (each `as const` or with that literal type), and the types `ConversationBoundarySubtype` and `ConversationBoundaryPayload`. Evidence: `npm --prefix <wt> run typecheck:node` exits 0 and a test in lane-router.test.ts imports the constants from `../../shared/conversation-boundary`.",
+        "C2: `src/shared/conversation-boundary.ts` contains no `import`, `require(` or dynamic `import(` in code (precedent: `src/shared/startup-reconciliation-notice.ts:32-35` says that module may import nothing but `import type` from contracts; this one needs none), so it performs no I/O and reads no clock. Evidence: `grep -cE \"\\b(import|require)\\b\" <wt>/src/shared/conversation-boundary.ts` prints 0, or every match is inside a comment.",
+        "C3: In `src/main/lane/lane-router.test.ts`, the `conversation_reset` describe (at base :641-667, which pins `subtype: 'conversation_reset'` at :659) is rewritten so that ingesting the SDKConversationResetMessage-shaped line yields exactly one event: Matriarch lane, type `system`, `payload.subtype === CONVERSATION_CLEARED_SUBTYPE`, `payload.data.subtypeMarker === CONVERSATION_CLEARED_SUBTYPE`, `payload.data.new_conversation_id === 'new-conversation-1'`, no `malformed`/`lane_opened`/`lane_closed`, `router.lanes()` unchanged. Red step: the new assertions fail against the base routing at lane-router.ts:285-296 (subtype stored as 'conversation_reset', no subtypeMarker); show the failing run.",
+        "C4: A test ingests a line shaped as the SDK's `SDKCompactBoundaryMessage` (`node_modules/@anthropic-ai/claude-agent-sdk/sdk.d.ts:3142-3175` in the main checkout: `type: 'system'`, `subtype: 'compact_boundary'`, `compact_metadata: { trigger: 'manual', pre_tokens: <number> }`, `uuid`, `session_id`) and expects exactly one event: Matriarch lane, type `system`, `payload.subtype === CONVERSATION_COMPACTED_SUBTYPE`, `payload.data.subtypeMarker === CONVERSATION_COMPACTED_SUBTYPE`, `payload.data.compact_metadata` deep-equal to the input's, `payload.data.subtype === 'compact_boundary'`; no `malformed`/`lane_opened`/`lane_closed`; `router.lanes()` unchanged. Red step: fails at base, where `routeSystem`'s generic branch (lane-router.ts:540-549) stores subtype 'compact_boundary' with no subtypeMarker.",
+        "C5: For the `conversation_reset` route, a test takes `structuredClone` of the input object before `router.ingest(obj)` and asserts the stored event's `raw` deep-equals that clone and has no own `subtypeMarker` key (the router must build `data` as a NEW object; `cliData` returns its input unchanged when it holds no subtypeMarker, lane-router.ts:918-921, and `event()` stores that same input as `raw`, :877). Shown able to fail: inject an in-place write of `subtypeMarker` onto the object `cliData` returned at the reset route, run the test, report the failure and the revert read-back.",
+        "C6: The same raw-unmutated test as C5, for the `compact_boundary` route; shown able to fail by the same kind of injection at the compact route.",
+        "C7: A test ingests a CLI `system` line whose `subtype` is `CONVERSATION_CLEARED_SUBTYPE` and expects exactly one event, type `malformed`, on the Matriarch lane, with `parseError` exactly `system subtype \"conversation_cleared\" is reserved for Orcastrate's conversation-boundary divider` (built in the test as `system subtype ${JSON.stringify(CONVERSATION_CLEARED_SUBTYPE)} is reserved for Orcastrate's conversation-boundary divider`), and no `system` event. Red step: at base it is stored as a `system` event (lane-router.ts:542-549).",
+        "C8: The same refusal test as C7 for `CONVERSATION_COMPACTED_SUBTYPE` (parseError naming \"conversation_compacted\"); red at base for the same reason.",
+        "C9: Control that must not fire: a CLI `system` line whose subtype is `${CONVERSATION_CLEARED_SUBTYPE}_v2` (built from the const, not written as a literal) is stored as an ordinary Matriarch `system` event with that subtype, not `malformed`. Preserved behaviour, newly tested: it passes at base and after.",
+        "C10: The carrier test at base lane-router.test.ts:842-855 ('conversation_reset: the stored data carries no subtypeMarker'), whose claim becomes false, is replaced by a test that routes a `conversation_reset` carrying a top-level `subtypeMarker: STARTUP_RECONCILIATION_SUBTYPE` and expects the stored `data.subtypeMarker` to equal `CONVERSATION_CLEARED_SUBTYPE` (the router's own marker replaces the CLI's) with `new_conversation_id` kept. Red step: at base the stored data has no subtypeMarker.",
+        "C11: A carrier test, beside the existing ones for general system / task_progress / tool_progress / auth_status / rate_limit_event (lane-router.test.ts:773-883 at base), routes a `compact_boundary` carrying a top-level `subtypeMarker: STARTUP_RECONCILIATION_SUBTYPE` and expects stored `data.subtypeMarker === CONVERSATION_COMPACTED_SUBTYPE`. Red at base (no subtypeMarker stored).",
+        "C12: The existing 'strips the key whatever its value' test (lane-router.test.ts:783-791 at base) also covers `CONVERSATION_CLEARED_SUBTYPE` and `CONVERSATION_COMPACTED_SUBTYPE` as CLI `subtypeMarker` values on a non-boundary `system` subtype (`init`): stored data has no `subtypeMarker`. Preserved behaviour (`cliData`, :918-925), newly tested.",
+        "C13: `PERMITTED_SHARED_MODULES` in `src/main/lane/purity.test.ts` (base :49, one entry) holds exactly two literally named entries, `'../../shared/startup-reconciliation-notice'` and `'../../shared/conversation-boundary'`, its docblock (:37-48) gives the new entry's reason, and the `shippedFiles()` pin at :83 still equals `['index.ts', 'lane-router.ts', 'messages.ts']`. Shown able to fail: with the new entry removed and the router importing the module, `npx --prefix <wt> vitest run --root <wt> src/main/lane/purity.test.ts` fails on `lane-router.ts imports nothing that performs I/O`; report it and the revert read-back.",
+        "C14: Neither `src/main/lane/lane-router.ts` nor `src/main/lane/lane-router.test.ts` carries a quoted literal of either marker in code: both read the constants from `src/shared/conversation-boundary.ts` (the single-definition rule of lesson 50, which T3's guard enforces repo-wide). Evidence: `grep -nE \"[\\\"']conversation_(cleared|compacted)\" <wt>/src/main/lane/lane-router.ts <wt>/src/main/lane/lane-router.test.ts` prints no line outside a comment. (Predicate checked at authoring: the same regex with `startup_reconciliation` prints 4 lines for transcript-filter.test.ts and 0 for lane-router.test.ts at base.)",
+        "C15: The comments that describe these routes say what the code now does: the `conversation_reset` case comment (base :286-288), the `routeSystem` docblock (base :465-498) naming the `compact_boundary` stamp and the boundary-marker refusal, and the `cliData` docblock (base :900-917) stating that the router's own boundary marker is the only `subtypeMarker` a CLI-sourced event can carry. Judged by the reviewer reading each against the code.",
+        "C16: No file T1 owns cites a `.sir/` path or a session id. Evidence: `grep -nE \"\\.sir/|20261202-0008\" <wt>/src/shared/conversation-boundary.ts <wt>/src/main/lane/lane-router.ts <wt>/src/main/lane/lane-router.test.ts <wt>/src/main/lane/purity.test.ts` prints nothing.",
+        "C17: `npx --prefix <wt> vitest run --root <wt> src/main/lane` passes with 0 failed and its RUN line names the worktree (lesson 30), and `npm --prefix <wt> run typecheck:node` exits 0."
+      ]
+    },
+    {
+      "id": "T2",
+      "title": "Renderer: third filter exemption and the divider row for conversation boundaries",
+      "agent": "sir-frontend-engineer",
+      "domain": "frontend",
+      "owns": [
+        "src/renderer/src/transcript/transcript-filter.ts",
+        "src/renderer/src/transcript/transcript-filter.test.ts",
+        "src/renderer/src/transcript/TranscriptEventItem.tsx",
+        "src/renderer/src/transcript/Transcript.module.css",
+        "src/renderer/src/transcript/test-fixtures.ts",
+        "src/renderer/src/transcript/index.ts",
+        "src/renderer/src/transcript/conversation-boundary.test.tsx",
+        "src/renderer/src/transcript/TranscriptPane.filter.test.tsx"
+      ],
+      "dependsOn": ["T1"],
+      "acceptance": [
+        "D1: (`<wt>` below is the session worktree.) `transcript-filter.ts` exports `conversationBoundaryOf(payload: NormalizedEvent['payload']): ConversationBoundarySubtype | null`, the type imported from `@shared/conversation-boundary`. A test shows it returns `CONVERSATION_CLEARED_SUBTYPE` for a `system` payload whose `subtype` is that marker and `data` is null.",
+        "D2: A test shows `conversationBoundaryOf` returns `CONVERSATION_COMPACTED_SUBTYPE` for a `system` payload whose `subtype` is that marker and `data` is null.",
+        "D3: A test shows `conversationBoundaryOf` returns the marker carried only on `data.subtypeMarker` (subtype `something_else`), for each of the two markers (both carriers accepted, as `isStartupReconciliationNotice` does at transcript-filter.ts:259-274).",
+        "D4: A test shows `conversationBoundaryOf` returns `null` for every near miss in one list: unmarked `system` subtype `conversation_reset`; unmarked `system` subtype `compact_boundary`; subtype `conversation_cleared_v2`; `data: { subtypeMarker: 'resume_fallback' }`; `data: { subtypeMarker: null }`; `data` the string `conversation_compacted`; a `thinking` event whose text is `conversation_cleared`; and the startup-reconciliation notice from `makeReconciliationEvent`. Shown able to fail: inject a prefix match (`startsWith`) for the subtype carrier, report the failing near miss and the revert read-back.",
+        "D5: When the two carriers disagree (`subtype` CLEARED, `data.subtypeMarker` COMPACTED), `conversationBoundaryOf` returns the `subtype` carrier's marker; a test pins it.",
+        "D6: In 'conversation' mode, `filterTranscriptEvents` keeps an event shaped as the router stores a /clear (both carriers `CONVERSATION_CLEARED_SUBTYPE`, data carrying `new_conversation_id`) in place among `system` plumbing it hides: input seqs [1 hook_started, 2 boundary, 3 hook_response, 4 assistant_text] yield [2, 4]; 'everything' yields [1, 2, 3, 4]. Red step: at base the boundary is hidden ([4]).",
+        "D7: The same as D6 for an event shaped as the router stores a /compact (both carriers `CONVERSATION_COMPACTED_SUBTYPE`, data carrying `compact_metadata`); red at base.",
+        "D8: The test at base transcript-filter.test.ts:178-195, 'hides a conversation_reset as the lane router stores it', whose name stops being true, is replaced: an UNMARKED `system` event with subtype `conversation_reset` and one with subtype `compact_boundary` (the CLI's vocabulary, no marker on either carrier) are both hidden in 'conversation' mode and kept in 'everything' mode, and the test's name does not claim this is how the router stores them. Preserved behaviour, newly tested (the filter rule at transcript-filter.ts:202-211 keys on no CLI subtype).",
+        "D9: `isHiddenInConversation` (base transcript-filter.ts:324-328) gains the boundary exemption as its OWN statement, not an `||` chain and not merged into either existing predicate, as the filter's rule at :317-322 requires; `isStartupReconciliationNotice` (:265-274) and `isDeliberateStopNotice` (:300-303) are byte-unchanged. Judged by reading the function and the diff.",
+        "D10: The docblocks at transcript-filter.ts :187-197 (what 'conversation' mode renders), :202-211 (the exemptions that read a payload) and :305-323 (the predicate) name the third exemption and give the argument :319-322 says is owed: the field it reads is written only by the lane router, whose CLI-borne copies are refused (`routeSystem`) or stripped (`cliData`), and the row answers 'where did the conversation reset', which nothing else in the UI shows. Judged by the reviewer reading each against the code.",
+        "D11: Rendering a router-shaped /clear event through `TranscriptEventItem` shows the text exactly `Conversation cleared` (the test pins this literal; the component reads `CONVERSATION_CLEARED_DIVIDER` from `@shared/conversation-boundary`), not inside an `aria-hidden` subtree, and the row shows neither a `System:` label nor a `<pre>` (the generic branch at TranscriptEventItem.tsx:166-171). Red step: at base the row reads `System: conversation_cleared` with a JSON `<pre>`.",
+        "D12: The same as D11 for a router-shaped /compact event, text exactly `Conversation compacted`; red at base.",
+        "D13: Each boundary row contains an element with role `separator` (queried with `getByRole('separator')` inside the row), per the frontend discipline's accessibility floor, 'Semantic elements are used for their meaning'. The copy is text, so colour is not the only carrier of meaning, and the divider text is NOT a descendant of the `separator` element (ARIA treats a separator's children as presentational, so text inside it may never be announced); a test asserts `separator.contains(textNode)` is false.",
+        "D14: A `system` event marked ONLY on `data.subtypeMarker` (subtype `something_else`) renders the divider, which shows `TranscriptEventItem` decides through the same predicate as the filter rather than a second test of its own (frontend discipline, State ownership: 'Two components holding the same fact will disagree'). Red step: fails if the component keys on `payload.subtype` alone.",
+        "D15: An unmarked `system` event (subtype `init`) still renders the generic `System: init` label and its `<pre>`. Preserved behaviour, newly tested.",
+        "D16: In `TranscriptPane.filter.test.tsx`, a pane in its default mode over events [1 user_message, 2 assistant_text, 3 system hook_started, 4 router-shaped /clear, 5 user_message] renders seqs [1, 2, 4, 5] in that order with the divider text in row 4, so earlier rows stay above it and nothing is truncated. Red step: at base it renders [1, 2, 5].",
+        "D17: In the same pane, the boundary event is not counted as hidden: the toggle's hidden count for D16's events is 1 (the hook_started), as the reconciliation notice's 'is not counted as hidden' test (TranscriptPane.filter.test.tsx:167 at base) does for that notice. Red at base: 2.",
+        "D18: `test-fixtures.ts` gains a factory for a router-shaped boundary event whose payload is typed `ConversationBoundaryPayload` imported from `@shared/conversation-boundary`, and the tests above use it for the router-shaped cases.",
+        "D19: Quoted literals of either marker appear in code only in `transcript-filter.test.ts`, which pins both values (`expect(CONVERSATION_CLEARED_SUBTYPE).toBe('conversation_cleared')` and the compacted one) and holds D4's near misses; every other file T2 owns reads the constants. Evidence: `grep -lE \"[\\\"']conversation_(cleared|compacted)\" <wt>/src/renderer/src/transcript/*.ts <wt>/src/renderer/src/transcript/*.tsx` lists only `transcript-filter.test.ts`, and that file's matches include code lines (T3's guard exempts exactly this file and checks that it carries the literal in code). `TranscriptEventItem.tsx` also carries neither copy string as a literal.",
+        "D20: Any rule added to `Transcript.module.css` uses only tokens, and `npx --prefix <wt> vitest run --root <wt> src/renderer/src/transcript/Transcript.styles.test.ts src/renderer/src/__tests__/hygiene.test.ts` passes (0 failed, RUN line names the worktree). New tests live in `src/renderer/src/transcript/`, not `src/renderer/src/__tests__/`, whose import rule (hygiene.test.ts:612-629, root at :120) admits no non-contract `@shared` module.",
+        "D21: No file T2 owns cites a `.sir/` path or a session id: `grep -nE \"\\.sir/|20261202-0008\"` over T2's owned files prints nothing.",
+        "D22: `npx --prefix <wt> vitest run --root <wt> src/renderer/src/transcript` passes with 0 failed, RUN line naming the worktree, and `npm --prefix <wt> run typecheck:web` exits 0."
+      ]
+    },
+    {
+      "id": "T3",
+      "title": "Single-definition guard for the boundary markers; repo-wide typecheck and full suite",
+      "agent": "sir-test-engineer",
+      "domain": "test",
+      "owns": [
+        "tests/unit/shared/conversation-boundary-single-definition.test.ts"
+      ],
+      "dependsOn": ["T1", "T2"],
+      "acceptance": [
+        "E1: (`<wt>` below is the session worktree.) `tests/unit/shared/conversation-boundary-single-definition.test.ts` exists, modelled on `tests/unit/pod-manager/marker-single-definition.test.ts` (ROOT from `import.meta.url` as at :47, trees `src`, `tests`, `probe` as at :54), and assembles both needles from fragments so it carries no quoted literal of either marker: `grep -cE \"[\\\"']conversation_(cleared|compacted)\" <wt>/tests/unit/shared/conversation-boundary-single-definition.test.ts` prints 0.",
+        "E2: Its matcher self-test shows the declaration matcher fires, for EACH marker, on `export const X = '<m>' as const;`, `const X = '<m>';` and `const X: string = \"<m>\";`, and fires on none of: a const assigned from the shared binding, `expect(X).toBe('<m>')`, `{ subtype: '<m>' }`, and `const X = '<m>_v2';`.",
+        "E3: It shows comments are stripped before matching (a declaration inside `/* */` and after `//` does not fire; the same text uncommented does).",
+        "E4: It asserts the walk is real: the scanned file count exceeds 300 (380 `.ts`/`.tsx` files under src, tests, probe at base by `find <wt>/src <wt>/tests <wt>/probe -name node_modules -prune -o \\( -name '*.ts' -o -name '*.tsx' \\) -print | wc -l`) and each of the three trees is non-empty.",
+        "E5: It asserts each marker is declared in exactly one module, and that module is `src/shared/conversation-boundary.ts`, naming the declaring files on failure.",
+        "E6: It asserts neither marker is carried as a quoted literal in code anywhere but the declaring module and an exemption list that names exactly `src/renderer/src/transcript/transcript-filter.test.ts` (never a glob), and it checks that each exempted file exists and carries the literal in code, as the precedent does at :196-218.",
+        "E7: Shown able to fail on its own file: inject `const COPY = 'conversation_compacted';` as a top-level statement in the guard file, run `npx --prefix <wt> vitest run --root <wt> tests/unit/shared/conversation-boundary-single-definition.test.ts`, report the E5 failure naming the guard file and the line injected at, revert, and report the read-back.",
+        "E8: Reviewer-reproduced: inject `const LOCAL_MARKER = 'conversation_cleared';` as a top-level statement after the imports in `src/main/lane/lane-router.ts` (T1's file, committed before this task runs), run the guard file alone, and see E5 and E6 both fail naming `src/main/lane/lane-router.ts`; revert and read back. This is the copy lesson 50 describes, in the file that most needs the marker.",
+        "E9: `npm --prefix <wt> run typecheck` exits 0 (both programs, package.json:16-18).",
+        "E10: `npm --prefix <wt> test` (lesson 31's form) reports 0 failed, at least 190 test files (189 at base plus at least this task's new file) and more than 3041 tests (the base count), with `tests/unit/pod-manager/marker-single-definition.test.ts`, `src/main/lane/purity.test.ts` and the guard file among the passed files.",
+        "E11: Repo-wide, no `src`, `tests` or `probe` file cites a `.sir/sessions` path or this session's id: `grep -rlE \"\\.sir/sessions|20261202-0008\" <wt>/src <wt>/tests <wt>/probe` prints nothing (0 files at base; the same command with `\\.dir-sdlc` over src and tests lists 2 files at base, the instrument's positive control)."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,49 @@
+{
+  "id": "20261202-0008-clear-boundary-marker",
+  "name": "clear-boundary-marker",
+  "scope": "standard",
+  "status": "WRAPPED",
+  "branchType": "feat",
+  "integration": "pr",
+  "started": "2026-12-02T00:08:43Z",
+  "ended": "2026-12-02T02:15:15Z",
+  "brief": "Clear backlog row F2: make /clear and /compact visible in the default transcript. Today the lane router stores the SDK's conversation_reset as a hidden system event whose subtype is CLI vocabulary, and compact_boundary is not routed specially at all, so a CLI line can fake either and the default view shows neither. Following the startup-reconciliation precedent, a new src/shared/ module defines one Orcastrate-owned marker plus the divider copy (\"Conversation cleared\", \"Conversation compacted\"). The router stamps it on the events it produces for conversation_reset and system/compact_boundary, refuses a CLI system line bearing it as malformed, and strips it from CLI data. The renderer filter shows marker-bearing events in conversation mode through a third independent exemption, and the transcript renders a divider with earlier rows kept above. No new EventType and no migration; purity.test.ts permits the new module, and a single-definition guard pins the literal. One human check: /clear and /compact in a dev-build Pod each show one divider.",
+  "parent": null,
+  "children": [],
+  "runs": [
+    {
+      "phase": "discuss",
+      "cc": "18c45f29-6c04-47ec-bdd3-f7554078dd03",
+      "sir": "1.0.62",
+      "started": "2026-12-02T00:08:43Z",
+      "ended": "2026-12-02T00:16:16Z",
+      "outcome": "complete"
+    },
+    {
+      "phase": "spec",
+      "cc": "0be3b477-a4a3-4961-a0bf-12e1a15a581a",
+      "sir": "1.0.62",
+      "started": "2026-12-02T00:17:39Z",
+      "ended": "2026-12-02T00:44:34Z",
+      "outcome": "complete"
+    },
+    {
+      "phase": "implement",
+      "cc": "47a438b4-8ee6-4539-8ee6-f0edc1314a92",
+      "sir": "1.0.62",
+      "started": "2026-12-02T00:46:22Z",
+      "ended": "2026-12-02T01:40:19Z",
+      "outcome": "complete"
+    },
+    {
+      "phase": "review",
+      "cc": "c51fa979-4d3b-4c22-8f10-d3e94e4cd957",
+      "sir": "1.0.62",
+      "started": "2026-12-02T01:42:13Z",
+      "ended": "2026-12-02T02:15:15Z",
+      "outcome": "complete"
+    }
+  ],
+  "pushed": true,
+  "metrics": { "userInteractions": 3, "escalationsRaised": 1, "reviewRounds": 0 }
+}
