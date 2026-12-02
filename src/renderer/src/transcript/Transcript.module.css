@@ -211,6 +211,32 @@
   overflow-x: auto;
 }
 
+/*
+ * THE CONVERSATION-BOUNDARY DIVIDER, where /clear or /compact reset the
+ * conversation. The words carry the meaning; the rule beside them only draws
+ * the line. Remove every colour and the copy still says what happened.
+ */
+.boundary {
+  display: flex;
+  align-items: center;
+  gap: var(--oc-space-2);
+}
+
+.boundaryText {
+  flex: 0 0 auto;
+  margin: 0;
+  color: var(--oc-fg-muted);
+  font-size: var(--oc-text-xs);
+  font-weight: var(--oc-weight-semibold);
+}
+
+.boundaryRule {
+  flex: 1 1 auto;
+  margin: 0;
+  border: 0;
+  border-top: var(--oc-border-hairline) solid var(--oc-border-strong);
+}
+
 /* --- Compact tool activity and its disclosure ---------------------------- */
 
 /*

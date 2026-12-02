@@ -2,12 +2,14 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { CONVERSATION_CLEARED_SUBTYPE } from '@shared/conversation-boundary';
 import type { NormalizedEvent } from '@shared/contracts/events';
 
 import { PANE_TEST_IDS, type TranscriptPaneProps } from '../contracts/renderer-view';
 import { TranscriptPane } from './TranscriptPane';
 import {
   makeCalf,
+  makeConversationBoundaryEvent,
   makeDispatchEvent,
   makeEvent,
   makeFirstRunEvents,
@@ -196,6 +198,40 @@ describe('the startup-reconciliation notice is visible in BOTH modes', () => {
       STARTUP_RECONCILIATION_REASON,
     );
     expect(screen.getByTestId(SPLIT_FILTER).getAttribute('aria-pressed')).toBe('false');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// A conversation boundary is a divider in the default mode
+// ---------------------------------------------------------------------------
+
+describe('a /clear the lane router marked renders as a divider in the default mode', () => {
+  const events = [
+    makeEvent(1, { type: 'user_message', text: 'before the clear' }),
+    makeEvent(2, { type: 'assistant_text', text: 'answer before the clear' }),
+    makeEvent(3, { type: 'system', subtype: 'hook_started', data: null }),
+    makeConversationBoundaryEvent(4, CONVERSATION_CLEARED_SUBTYPE),
+    makeEvent(5, { type: 'user_message', text: 'after the clear' }),
+  ];
+
+  it('keeps the earlier conversation above it, in seq order, with nothing truncated', () => {
+    render(<TranscriptPane {...props({ view: makeView(events) })} />);
+    const pane = screen.getByTestId('transcript-primary');
+
+    expect(renderedSeqs(pane)).toEqual(['1', '2', '4', '5']);
+    expect(screen.getByTestId('transcript-event:4').textContent).toBe('Conversation cleared');
+    expect(screen.getByText('before the clear')).toBeTruthy();
+    expect(screen.getByText('answer before the clear')).toBeTruthy();
+    expect(screen.getByText('after the clear')).toBeTruthy();
+  });
+
+  it('is not counted as hidden, so the toggle does not over-claim', () => {
+    render(<TranscriptPane {...props({ view: makeView(events) })} />);
+    // One hidden `system` row, the hook_started — the divider is not one of them.
+    expect(screen.getByTestId(PRIMARY_FILTER).getAttribute('aria-label')).toBe(
+      'Show 1 hidden system event',
+    );
+    expect(screen.getByTestId('transcript-filter-count').textContent).toBe('1');
   });
 });
 
