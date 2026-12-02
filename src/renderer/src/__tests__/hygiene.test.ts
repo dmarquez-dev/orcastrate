@@ -1020,21 +1020,22 @@ describe('panel token hygiene: border widths, tracking and weights (criterion 10
  * exactly the shape it was arguing against.
  *
  * WHICH EXTENSIONS, DECIDED RATHER THAN INHERITED FROM THE OTHER RULES.
- * Measured when this rule was written with
- * `find <root> -type f | sed 's/.*\.//' | sort | uniq -c`: `src/` holds 141
- * `.ts`, 106 `.tsx`, 19 `.css`, 1 `.md` and 1 `.html`; `tests/` holds 66
+ * Measured on 2026-12-02 with
+ * `find <root> -type f | sed 's/.*\.//' | sort | uniq -c`: `src/` holds 160
+ * `.ts`, 127 `.tsx`, 20 `.css`, 1 `.md` and 1 `.html`; `tests/` holds 94
  * `.ts`, 7 `.ndjson`, 1 `.md` and 1 `.json`; `probe/` holds 4 `.md`, 4
- * `.ndjson`, 2 `.ts` and 2 `.json`. The two `.ndjson` figures were re-taken
- * with the same command after `07-compact.ndjson` joined the protocol corpus
- * (`tests/` held 6 before it); every other figure here is still the one taken
- * when the rule was written. Neither new root contains a `.tsx`,
- * `.css` or `.html` file, so the filter inherited from the rules above would
- * have covered their `.ts` files and silently skipped the other 20. It is
- * therefore widened to `.md` and `.json` — hand-authored files edited by
- * precisely the scripted tooling that wrote the original byte, so they carry
- * the same failure mode — and `.ndjson` is excluded, which the anchored
- * `\.(…|json)$` alternation already declines to match because the dot it
- * requires is not there.
+ * `.ndjson`, 3 `.ts`, 3 `.json` and 1 `.mjs`. Every figure here was taken on
+ * that date. Neither new root contains a `.tsx`, `.css` or `.html` file, so
+ * the filter inherited from the rules above would
+ * have covered their `.ts` files and silently skipped the other 21. It is
+ * therefore widened to `.md`, `.json` and `.mjs` — hand-authored files edited
+ * by precisely the scripted tooling that wrote the original byte, so they
+ * carry the same failure mode. `.mjs` in particular is a hand-authored script,
+ * written and edited exactly as a `.ts` file is, so it fails exactly as a
+ * `.ts` file does; until 2026-12-02 the filter stopped at `.json`, and
+ * `probe/`'s one `.mjs` sat outside the walk. `.ndjson` is excluded, which the
+ * anchored `\.(…|json|mjs)$` alternation already declines to match because
+ * the dot it requires is not there.
  *
  * THE `.ndjson` EXCLUSION IS A PROPERTY OF THOSE FILES, not of where the last
  * incident happened. All eleven — 7 under `tests/fixtures/protocol/` and 4
@@ -1046,17 +1047,18 @@ describe('panel token hygiene: border widths, tracking and weights (criterion 10
  * is the one repair a fixture must never invite.
  *
  * AND EVERY FILE UNDER BOTH ROOTS IS CLEAN TODAY, MEASURED WITH AN INSTRUMENT
- * THAT WAS WATCHED FINDING A PLANTED BYTE. 86 files — every path `find tests
- * probe -type f` returns, non-`.ndjson` and `.ndjson` alike — reported `86
- * swept []` from a Node sweep that reads each file as `latin1`, which is the
- * load-bearing detail: it maps every byte to its own code point, so no decoder
+ * THAT WAS WATCHED FINDING A PLANTED BYTE. Measured on 2026-12-02: 118 files —
+ * every path `find tests probe -type f` returns, non-`.ndjson` and `.ndjson`
+ * alike — reported `118 swept []` from a Node sweep that reads each file as
+ * `latin1`, which is the load-bearing detail: it maps every byte to its own code point, so no decoder
  * silently replaces the thing being looked for.
  *
  *   find tests probe -type f | node -e "const f=require('fs'),C=/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/,l=f.readFileSync(0,'utf8').split('\n').filter(Boolean);console.log(l.length+' swept',l.filter(p=>C.test(f.readFileSync(p,'latin1'))))"
  *
  * It takes its file list on stdin, and that is how it was proved able to
  * report rather than assumed to be: with one extra path appended carrying a
- * literal 0x08 it printed `87 swept` and named exactly that file.
+ * literal 0x08 it printed `119 swept` and named exactly that file, on the
+ * same date.
  *
  * THE INSTRUMENT IS NAMED BECAUSE THE PREVIOUS ONE DID NOT WORK HERE. This
  * paragraph used to cite `grep -lP` for the control class over the same
@@ -1098,24 +1100,24 @@ function controlByteReport(text: string): string | null {
   return null;
 }
 
-/** See the docblock above for why `.md` and `.json` are in and `.ndjson` is out. */
-const CONTROL_BYTE_EXTENSIONS = /\.(ts|tsx|css|html|md|json)$/;
+/** See the docblock above for why `.md`, `.json` and `.mjs` are in and `.ndjson` is out. */
+const CONTROL_BYTE_EXTENSIONS = /\.(ts|tsx|css|html|md|json|mjs)$/;
 
 /**
  * ONE ENTRY PER WALKED ROOT, EACH WITH ITS OWN FLOOR. Per-root rather than one
  * threshold over a merged list, on purpose: a single
  * `expect(files.length).toBeGreaterThan(100)` across three roots stays green
- * when `probe/` is renamed, because `src/`'s 268 matches absorb the eight that
+ * when `probe/` is renamed, because `src/`'s 309 matches absorb the eleven that
  * went missing, and the rule then reports `clean` over a tree it never opened.
  * That is the same vacuity shape the rest of this file exists to close, so the
  * roots are asserted one at a time and the failure names the one that came up
- * short. The counts in the comments were measured this session by
- * `find <root> -type f -regextype posix-extended -regex '.*\.(ts|tsx|css|html|md|json)$' | wc -l`.
+ * short. The counts in the comments were measured on 2026-12-02 by
+ * `find <root> -type f -regextype posix-extended -regex '.*\.(ts|tsx|css|html|md|json|mjs)$' | wc -l`.
  */
 const CONTROL_BYTE_ROOTS: readonly { path: string; label: string; floor: number }[] = [
-  { path: SRC_ROOT, label: 'src', floor: 200 }, // 268 matched
-  { path: TEST_TREE_ROOT, label: 'tests', floor: 50 }, // 68 matched
-  { path: PROBE_ROOT, label: 'probe', floor: 5 }, // 8 matched
+  { path: SRC_ROOT, label: 'src', floor: 200 }, // 309 matched, 2026-12-02
+  { path: TEST_TREE_ROOT, label: 'tests', floor: 50 }, // 96 matched, 2026-12-02
+  { path: PROBE_ROOT, label: 'probe', floor: 5 }, // 11 matched, 2026-12-02
 ];
 
 /**

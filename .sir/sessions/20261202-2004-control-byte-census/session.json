@@ -1,0 +1,58 @@
+{
+  "id": "20261202-2004-control-byte-census",
+  "name": "control-byte-census",
+  "scope": "small",
+  "status": "WRAPPED",
+  "branchType": "test",
+  "integration": "pr",
+  "started": "2026-12-02T20:04:06Z",
+  "ended": "2026-12-02T20:27:26Z",
+  "pushed": true,
+  "parent": null,
+  "children": [],
+  "runs": [
+    {
+      "phase": "small",
+      "cc": "abd48239-955b-4ab4-a3de-3939b32efe0c",
+      "sir": "1.0.62",
+      "started": "2026-12-02T20:04:06Z",
+      "ended": "2026-12-02T20:27:26Z",
+      "outcome": "complete"
+    }
+  ],
+  "escalations": [
+    {
+      "id": "E1",
+      "question": "`probe/capture-compact.mjs` (added in 6f36dad) is not matched by `CONTROL_BYTE_EXTENSIONS = /\\.(ts|tsx|css|html|md|json)$/` (hygiene.test.ts:1102), so the control-byte walk skips it while the docblock says every file under both roots is clean. Widen the filter to `.mjs`?",
+      "reason": "ambiguous",
+      "resolved": true,
+      "answer": "Widen to .mjs, and say why in the docblock (Gate 1).",
+      "options": [
+        {
+          "summary": "Widen CONTROL_BYTE_EXTENSIONS to include `.mjs` and say why in the docblock",
+          "rationale": "A hand-authored script carries the same failure mode as the `.ts` files the rule already walks; the docblock's own argument (scope by mechanism, not by last incident) covers it.",
+          "evidence": { "kind": "repo", "sources": ["src/renderer/src/__tests__/hygiene.test.ts", "probe/capture-compact.mjs"] }
+        },
+        {
+          "summary": "Leave the filter; state in the docblock that `.mjs` is not walked",
+          "rationale": "Keeps this session to prose; the docblock stops claiming coverage it does not have.",
+          "evidence": { "kind": "judgment" }
+        },
+        {
+          "summary": "Carry the `.mjs` gap to the backlog as its own row",
+          "rationale": "Defers the guard change to a session that decides it alone.",
+          "evidence": { "kind": "judgment" }
+        }
+      ]
+    }
+  ],
+  "criteria": [
+    "C1: `src/renderer/src/__tests__/hygiene.test.ts`, `WHICH EXTENSIONS` paragraph (:1022-1037 at 2793e44): every per-root extension tally and the \"the other 20\" figure is restated as measured by the paragraph's own `find <root> -type f | sed 's/.*\\.//' | sort | uniq -c`, and the paragraph says the date it was measured (2026-12-02). Today's measurement is src 160 ts / 127 tsx / 20 css / 1 md / 1 html; tests 94 ts / 7 ndjson / 1 md / 1 json; probe 3 ts / 4 ndjson / 4 md / 3 json / 1 mjs. The tally includes `probe/`'s `.mjs`, and no sentence in the paragraph still says a figure is \"the one taken when the rule was written\" unless that figure was in fact left unchanged.",
+    "C2: The `AND EVERY FILE UNDER BOTH ROOTS IS CLEAN TODAY` paragraph (:1048-1059 at 2793e44): `86 files`, `86 swept []` and `87 swept` are replaced by the output of the docblock's Node latin1 sweep, re-run this session over `find tests probe -type f` (118 paths at 2793e44), and the positive control is re-run by appending one file planted with a literal 0x08 in the implementer's scratch directory (never in the repository); both outputs are quoted in the report, and the paragraph says the date it was measured.",
+    "C3: `CONTROL_BYTE_EXTENSIONS` (:1102 at 2793e44) also matches `.mjs` and still declines `.ndjson`; the docblock says why `.mjs` is walked (a hand-authored script, the same failure mode as `.ts`) and the `WHICH EXTENSIONS` paragraph no longer reads as if the filter were `.md` and `.json` beyond the inherited set only. The `CONTROL_BYTE_ROOTS` comment (:1104-1119 at 2793e44) names the widened regex in its measuring command, and its per-root counts are re-measured with that command (309 / 96 / 11 expected at 2793e44) and dated; the floors 200 / 50 / 5 are unchanged.",
+    "C4: Injected defect: with a literal 0x08 byte temporarily written into `probe/capture-compact.mjs`, `npx vitest run src/renderer/src/__tests__/hygiene.test.ts` fails on the control-byte test naming that file; the injection is then reverted and `cmp` against a scratch copy taken before the injection reports the files identical. (The orchestrator confirms the revert with `git status --porcelain`.)",
+    "C5: `grep -n -e 'the other 20' -e '86 files' -e 'reported `86'` on the file prints nothing, or each line it prints carries the date its figure was measured.",
+    "C6: `npm test` and `npm run typecheck` both exit 0 from the repository root, and no file outside `src/renderer/src/__tests__/hygiene.test.ts` is left changed outside `.sir/` (the orchestrator runs `git status --porcelain`)."
+  ],
+  "metrics": { "userInteractions": 2, "escalationsRaised": 1, "reviewRounds": 0 }
+}
