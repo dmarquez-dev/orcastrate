@@ -231,13 +231,13 @@ describe('migration 3 does not rewrite an already-migrated database', () => {
     store.close();
 
     const after = appliedStamps(fixture.path);
-    expect(Object.keys(after).map(Number)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    expect(Object.keys(after).map(Number)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
     // The proof that migrations 1 and 2 were NOT re-run: re-running them would
     // insert (or replace) their schema_version rows with a fresh stamp.
     expect(after[1]).toBe(fixture.applied[1]);
     expect(after[2]).toBe(fixture.applied[2]);
     expect(after[3]).not.toBe(fixture.applied[2]);
-    expect(CURRENT_SCHEMA_VERSION).toBe(7);
+    expect(CURRENT_SCHEMA_VERSION).toBe(8);
   });
 
   it('carries every pod, lane and event across the rebuild byte-identically', () => {
@@ -296,8 +296,9 @@ describe('migration 3 does not rewrite an already-migrated database', () => {
     store.close();
     const after = ddl(fixture.path);
 
-    // Migration 5 adds the one new object: the index on pods.forked_from_pod_id.
-    expect(Object.keys(after)).toEqual([...Object.keys(before), 'idx_pods_forked_from'].sort());
+    // Migration 5's index on pods is dropped again by migration 8, so the set
+    // of objects at the head is the set the v2 fixture already had.
+    expect(Object.keys(after)).toEqual(Object.keys(before));
     for (const name of Object.keys(before)) {
       // `lanes` joins `pods` here: migration 4 rebuilds it. Its four indexes
       // are recreated verbatim, so they stay in the equality loop.
