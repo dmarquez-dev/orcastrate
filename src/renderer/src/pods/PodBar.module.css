@@ -28,14 +28,12 @@
 }
 
 /*
- * The tab as a WHOLE: the `<li>` enclosing the tab button, the run/stop
- * control, and the delete control when there is one.
+ * The tab as a WHOLE: the `<li>` enclosing the tab button, the fork control
+ * and the delete control.
  *
  * `padding-inline-end` is the TRAILING INSET, and it lives here rather than on
- * either control because the delete control unmounts the moment the Pod opens.
- * An inset declared on a control would disappear with it and the tab would
- * change shape at its trailing edge as a Pod starts; declared on the item it is
- * carried by both states.
+ * the trailing control, so the item's shape is the item's own and does not
+ * depend on which control happens to sit last.
  */
 .tabItem {
   display: flex;
@@ -229,56 +227,13 @@
 }
 
 /*
- * The run/stop control — ONE element in TWO MODES: PLAY when the Pod has no
- * process, PAUSE when it has one. Rendering it as one button is what keeps a
- * keyboard user's focus in place when the Pod starts or stops under them, so
- * the MODE selects the colour rather than a second element carrying it.
- *
- * `data-verb` is the mode. It is already on the button and `PodTab.test.tsx`
- * already asserts its three values (`open`, `reconnect`, `stop`), so keying
- * the colour to it adds no attribute and cannot drift from what the accessible
- * name says.
- *
- * COLOUR IS THE THIRD CARRIER, exactly as it is for delete below. Green and
- * yellow are redundant with the accessible name ("Open <title>" / "Reconnect
- * <title>, stopped with an error" / "Stop <title>") and with the glyph SHAPE
- * (`data-icon` play / pause). Nothing here is distinguished by hue alone.
- */
-.runControl {
-  display: flex;
-  align-items: center;
-  padding-block: var(--oc-space-1);
-  padding-inline: var(--oc-space-2);
-  border: var(--oc-border-hairline) solid var(--oc-border-strong);
-  border-radius: var(--oc-radius-sm);
-  background: var(--oc-bg-raised);
-  color: var(--oc-action-run);
-  cursor: pointer;
-  font-size: var(--oc-text-sm);
-}
-
-.runControl:hover {
-  background: var(--oc-action-run-bg);
-}
-
-/* STOP mode. Yellow: it interrupts, but it destroys nothing — the Pod row and
-   its transcript survive — so it must not read as the danger red the delete
-   control owns. */
-.runControl[data-verb='stop'] {
-  color: var(--oc-action-stop);
-}
-
-.runControl[data-verb='stop']:hover {
-  background: var(--oc-action-stop-bg);
-}
-
-/*
  * Delete. Red, but colour is the LAST of three carriers, not the only one: the
- * control has its own glyph shape (an x, against the run control's triangle or
- * bars) and its own accessible name ("Delete <title>"), and it is absent
- * entirely for a Pod with a live process.
+ * control has its own glyph shape (an x, against the fork control's branch)
+ * and its own accessible name ("Delete <title>"). It is present for every Pod;
+ * the confirmation dialog, not its absence, is what stands between a click
+ * and the delete.
  *
- * `margin-inline-start` separates it from the run/stop control; the tab item's
+ * `margin-inline-start` separates it from the fork control; the tab item's
  * own `padding-inline-end` separates it from the tab's trailing edge.
  */
 .deleteControl {
@@ -335,19 +290,18 @@
 /*
  * GLYPH SIZE PARITY, in ONE rule so the two cannot drift.
  *
- * These are TEXT GLYPHS, not SVG — `▶`, `❚❚` and `×` — and per-character
- * metrics differ wildly at one `font-size`: `×` is a small centred mark, `▶` a
- * full-height triangle, `❚❚` two heavy bars. An equal `font-size` alone
- * therefore does NOT produce equal-looking controls. Each glyph gets the same
- * explicit square box and is centred in it, so the two controls occupy the same
- * area whatever the font resolves the characters to.
+ * These are TEXT GLYPHS, not SVG — `×` and `⑂` — and per-character metrics
+ * differ at one `font-size`: `×` is a small centred mark, `⑂` a full-height
+ * branch. An equal `font-size` alone therefore does NOT produce equal-looking
+ * controls. Each glyph gets the same explicit square box and is centred in it,
+ * so the two controls occupy the same area whatever the font resolves the
+ * characters to.
  *
  * Hooked onto `data-icon` rather than a class of its own: that attribute is
  * what carries the icon SHAPE, it is on both spans already, and
  * `PodTab.test.tsx` asserts it inside each control — so the link this rule
  * depends on is covered by assertions that predate this rule.
  */
-.runControl [data-icon],
 .deleteControl [data-icon],
 .forkControl [data-icon] {
   display: inline-flex;

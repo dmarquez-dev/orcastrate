@@ -92,26 +92,14 @@ describe('PodBar.module.css', () => {
   });
 });
 
-describe('the run/stop control is ONE element whose MODE selects the colour', () => {
-  it('paints the run mode from the run token and the stop mode from the stop token', () => {
-    expect(ruleFor('.runControl')).toMatch(/color:\s*var\(--oc-action-run\)/);
-    expect(ruleFor(".runControl[data-verb='stop']")).toMatch(
-      /color:\s*var\(--oc-action-stop\)/,
-    );
-  });
-
-  it('gives each mode its own hover surface', () => {
-    expect(ruleFor('.runControl:hover')).toMatch(/background:\s*var\(--oc-action-run-bg\)/);
-    expect(ruleFor(".runControl[data-verb='stop']:hover")).toMatch(
-      /background:\s*var\(--oc-action-stop-bg\)/,
-    );
-  });
-
-  it('selects the colour by the MODE attribute, so no second button exists to carry it', () => {
-    // `data-verb` is the attribute `PodTab.test.tsx` already asserts on the one
-    // button. A colour keyed to it cannot be satisfied by splitting the control
-    // into two elements, which is what would strand keyboard focus.
-    expect(css).toContain("[data-verb='stop']");
+describe('the tab carries no start/stop control styling', () => {
+  it('declares no rule for the retired toggle and keys no colour to a verb', () => {
+    // Present-first: the delete rule is here, so the absences below are read
+    // from a sheet that was actually parsed.
+    expect(ruleFor('.deleteControl')).not.toBeNull();
+    expect(css).not.toMatch(/\.runControl\b/);
+    expect(css).not.toContain('[data-verb');
+    expect(css).not.toMatch(/--oc-action-(run|stop)/);
   });
 
   it('leaves the delete control on the danger pair, unchanged', () => {
@@ -120,26 +108,25 @@ describe('the run/stop control is ONE element whose MODE selects the colour', ()
   });
 });
 
-describe('the play/pause glyph and the delete cross are the same size', () => {
+describe('the fork glyph and the delete cross are the same size', () => {
   /*
    * They are TEXT GLYPHS, not SVG, so per-character metrics differ at equal
    * `font-size`. Equal size therefore needs an explicit square box as well as
    * an equal font-size, with the glyph centred inside it.
    *
    * ONE rule covers both, hooked onto `data-icon` — the attribute that already
-   * carries the icon SHAPE and that `PodTab.test.tsx` already asserts is
-   * present inside each control. So the stylesheet-to-DOM link this rule
-   * depends on is covered by assertions that predate this task.
+   * carries the icon SHAPE and that `PodTab.test.tsx` asserts is present inside
+   * each control.
    */
-  const RUN_GLYPH = '.runControl [data-icon]';
+  const FORK_GLYPH = '.forkControl [data-icon]';
   const DELETE_GLYPH = '.deleteControl [data-icon]';
 
   it('sizes both glyphs from one shared rule', () => {
-    expect(selectorsSharingRuleWith(RUN_GLYPH)).toContain(DELETE_GLYPH);
+    expect(selectorsSharingRuleWith(DELETE_GLYPH)).toEqual([DELETE_GLYPH, FORK_GLYPH]);
   });
 
   it('declares the same font-size token and the same explicit square box', () => {
-    const body = ruleFor(RUN_GLYPH);
+    const body = ruleFor(DELETE_GLYPH);
     expect(body).toMatch(/font-size:\s*var\(--oc-text-sm\)/);
     expect(body).toMatch(/width:\s*var\(--oc-space-3\)/);
     expect(body).toMatch(/height:\s*var\(--oc-space-3\)/);
@@ -147,25 +134,24 @@ describe('the play/pause glyph and the delete cross are the same size', () => {
   });
 
   it('centres the glyph in that box, so equal boxes mean equal optical size', () => {
-    const body = ruleFor(RUN_GLYPH) ?? '';
+    const body = ruleFor(DELETE_GLYPH) ?? '';
     expect(body).toMatch(/align-items:\s*center/);
     expect(body).toMatch(/justify-content:\s*center/);
   });
 
   it('states the box in tokens, with no bare length', () => {
-    expect(ruleFor(RUN_GLYPH)).not.toMatch(/\b\d+(?:\.\d+)?(px|rem|em|pt)\b/);
+    expect(ruleFor(DELETE_GLYPH)).not.toMatch(/\b\d+(?:\.\d+)?(px|rem|em|pt)\b/);
   });
 });
 
-describe('the trailing edge of the tab is inset equally in both states', () => {
-  it('insets the tab ITEM, so the inset survives the delete control unmounting', () => {
-    // The delete control is present only for a Pod with no process. An inset
-    // declared on the ITEM is carried by both states, so the tab does not
-    // change width perceptibly as the control mounts and unmounts.
+describe('the trailing edge of the tab is inset by the item', () => {
+  it('insets the tab ITEM, not the trailing control', () => {
+    // An inset declared on the ITEM belongs to the tab as a whole, whichever
+    // control happens to sit last in it.
     expect(ruleFor('.tabItem')).toMatch(/padding-inline-end:\s*var\(--oc-space-1\)/);
   });
 
-  it('separates the delete control from the run/stop control', () => {
+  it('separates the delete control from the fork control', () => {
     expect(ruleFor('.deleteControl')).toMatch(/margin-inline-start:\s*var\(--oc-space-1\)/);
   });
 
@@ -178,8 +164,8 @@ describe('the trailing edge of the tab is inset equally in both states', () => {
 
 describe('the WHOLE tab highlights on hover, not just the name', () => {
   it('declares the hover highlight on the tab item', () => {
-    // `.tabItem` is the `<li>` enclosing the tab button, the run/stop control
-    // and the delete control, so the gaps between them highlight too.
+    // `.tabItem` is the `<li>` enclosing the tab button, the fork control and
+    // the delete control, so the gaps between them highlight too.
     expect(ruleFor('.tabItem:hover')).toMatch(/background:\s*var\(--oc-bg-hover\)/);
   });
 

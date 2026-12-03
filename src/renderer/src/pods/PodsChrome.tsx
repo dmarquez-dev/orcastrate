@@ -9,11 +9,10 @@ import { testId } from '../shell/contract-runtime';
 import { DeletePodDialog } from './DeletePodDialog';
 import { NewPodDialog } from './NewPodDialog';
 import { PodBarPanel } from './PodBarPanel';
-import { runControlFor } from './run-control';
 import styles from './PodsChrome.module.css';
 
 /**
- * Local, like `POD_TAB_OPEN_TEST_ID`: it crosses no task boundary. The tests
+ * Local, like the Pod tab's control ids: it crosses no task boundary. The tests
  * use it to name where focus lands when a dialog's opener is gone.
  */
 export const PODS_CHROME_TEST_ID = 'pods-chrome';
@@ -33,13 +32,15 @@ export interface PodsChromeProps {
  * presentational and take data and callbacks. Nothing here reaches the preload
  * bridge — the state layer is its only caller (spec, definition-of-done 16).
  *
- * OUTCOMES GO TO THE NOTIFICATION REGION. Every Pod-header row of the frozen
- * `contracts/action-messages.md` (session 20261111-0156-message-alerting,
- * S1-S7 and E1-E6) is raised here through `useNotify()`, with that file's
- * wording and key. The region owns those messages; nothing here keeps a copy,
- * and the header renders no alert element of its own. Create and delete
- * FAILURES are the exception the contract names: they stay inline in their
- * dialogs, where the user acted.
+ * OUTCOMES GO TO THE NOTIFICATION REGION. The list, create, delete, fork and
+ * reorder outcomes are raised here through `useNotify()`. The region owns
+ * those messages; nothing here keeps a copy, and the header renders no alert
+ * element of its own. Create and delete FAILURES are the exception: they stay
+ * inline in their dialogs, where the user acted.
+ *
+ * Stopping and reconnecting a Pod are not the bar's: no tab control does
+ * either. Their outcomes are raised by `usePodStop` and `usePodReconnect`
+ * (`pod-lifecycle-actions.ts`), whichever control calls them.
  */
 export function PodsChrome({
   dialogOpen,
@@ -150,34 +151,6 @@ export function PodsChrome({
   }
 
   /**
-   * `closePod` resolves `void`, so the title is read from the row as the stop
-   * starts (S6). A failure is raised verbatim (E6) — it used to be discarded.
-   *
-   * A Pod that `pods.value` does not hold is still stopped: `closePod` is
-   * called for it, and a successful stop raises the untitled info
-   * `Pod stopped`, with the same key `pod-close`, because there is no title to
-   * name. The rendered Pod bar never delivers such an id — it renders only
-   * rows of `pods.value` — so this branch is defensive, not a user path.
-   */
-  function handleStop(podId: PodId): void {
-    notifier.dismiss('pod-close');
-    const title = pods.value.find((candidate) => candidate.pod.id === podId)?.pod.title;
-    void actions.closePod(podId).then((result) => {
-      if (!result.ok) {
-        notifier.notify({ kind: 'error', message: result.error.message, key: 'pod-close' });
-        return;
-      }
-      // An unlisted Pod has no title to name, but the stop happened: raise the
-      // untitled info `Pod stopped`, keyed `pod-close` like the titled one.
-      if (title === undefined) {
-        notifier.notify({ kind: 'info', message: 'Pod stopped', key: 'pod-close' });
-        return;
-      }
-      notifier.notify({ kind: 'info', message: `Pod stopped: ${title}`, key: 'pod-close' });
-    });
-  }
-
-  /**
    * Handed to `PodBarPanel`, which keeps the optimistic order and drops it when
    * this settles. The outcome is reported here (S7, E5), not in the panel.
    */
@@ -194,54 +167,6 @@ export function PodsChrome({
       notifier.notify({ kind: 'success', message: 'Pod order saved', key: 'pod-reorder' });
     });
     return reordered;
-  }
-
-  /**
-   * The only caller of `openPod`/`reconnectPod` in the renderer. The verb is
-   * `runControlFor`'s decision, so the control's NAME and the call it makes
-   * cannot drift apart.
-   *
-   * WHY THE SPLIT EXISTS. The comment that used to stand here claimed a beached
-   * Pod is REFUSED by `pods.open`. That was false, twice over. No guard
-   * anywhere in `src/main/ipc/**` refuses `pods.open` for a beached Pod — the
-   * routing is a renderer-side convention, not an enforced rule. And
-   * `PodManager.onBeached` deletes the session before marking the Pod beached,
-   * so `openPod` falls through its `#sessions.has` early return to the
-   * identical `#start(pod, true)` that `reconnectPod` reaches once `#dispose`
-   * no-ops on an absent session. The two calls would succeed identically.
-   *
-   * The split is kept for two reasons that ARE true:
-   *   - `reconnectPod` disposes before starting; `openPod` returns an already
-   *     live Pod untouched. Those differ for any Pod whose session entry
-   *     outlives its process — the failed-`stop()` path — and routing beached
-   *     to the verb that disposes first costs nothing when there is nothing to
-   *     dispose.
-   *   - Design section 8 requires a beached Pod to keep an affordance carrying
-   *     its cause, which a single collapsed verb cannot do.
-   *
-   * Both actions resolve and never reject (frozen `renderer-state.ts`), so
-   * this has no `catch` by design — the same shape as `handleCreate` below.
-   */
-  function handleRun(podId: PodId): void {
-    // E2/E3: a standing open outcome goes as the next activation STARTS.
-    notifier.dismiss('pod-open');
-    const tab = pods.value.find((candidate) => candidate.pod.id === podId);
-    if (tab === undefined) return;
-    const reconnecting = runControlFor(tab.status, tab.pod.title).verb === 'reconnect';
-    const started = reconnecting ? actions.reconnectPod(podId) : actions.openPod(podId);
-    void started.then((result) => {
-      // The row stays listed either way; only the notification is new.
-      if (!result.ok) {
-        notifier.notify({ kind: 'error', message: result.error.message, key: 'pod-open' });
-        return;
-      }
-      const title = result.value.title;
-      notifier.notify({
-        kind: 'info',
-        message: reconnecting ? `Pod reconnected: ${title}` : `Pod started: ${title}`,
-        key: 'pod-open',
-      });
-    });
   }
 
   /** Opens the confirmation. Nothing is deleted until it is confirmed. */
@@ -305,8 +230,8 @@ export function PodsChrome({
 
   /**
    * CREATE MAKES A ROW AND STOPS. There is no `pods.open` here and no "Create
-   * and open" option: the tab that just appeared carries a working run control,
-   * and the composer's not-opened sentence names the next step without a click.
+   * and open" option: the new Pod is selected, and the first message sent from
+   * its composer is what starts it.
    *
    * The error path is therefore create-failure ALONE. It used to fold in an
    * open failure too, which reported a spawn error as a failed create for a Pod
@@ -350,12 +275,10 @@ export function PodsChrome({
       tabIndex={-1}
     >
       <PodBarPanel
-        onClose={handleStop}
         forkingPodIds={forkingPodIds}
         onDelete={handleRequestDelete}
         onFork={handleFork}
         onNewPod={handleNewPod}
-        onOpen={handleRun}
         onSelect={handleSelect}
         reorderPods={handleReorder}
         tabs={pods.value}

@@ -5,7 +5,7 @@ import { useDialogFocus } from '../shell/use-dialog-focus';
 import styles from './DeletePodDialog.module.css';
 
 /**
- * Local `data-testid` bases, for the same reason `POD_TAB_OPEN_TEST_ID` is
+ * Local `data-testid` bases, for the same reason the Pod tab's control ids are
  * local: none of these crosses a task boundary, and the frozen `TEST_IDS` says
  * a component's internal ids stay out of it as long as they do not collide.
  */

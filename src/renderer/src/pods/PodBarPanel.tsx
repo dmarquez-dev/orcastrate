@@ -9,9 +9,6 @@ export interface PodBarPanelProps {
   /** Server order, straight from `PodListView.value`. */
   tabs: PodTabVm[];
   onSelect(podId: PodId): void;
-  onClose(podId: PodId): void;
-  /** Start the Pod's process; the connector picks open vs. reconnect. */
-  onOpen(podId: PodId): void;
   /** Ask for the delete confirmation; the connector owns the dialog. */
   onDelete(podId: PodId): void;
   /** Fork the Pod; the connector owns the call, its busy state and its error. */
@@ -42,8 +39,6 @@ export interface PodBarPanelProps {
 export function PodBarPanel({
   tabs,
   onSelect,
-  onClose,
-  onOpen,
   onDelete,
   onFork,
   forkingPodIds,
@@ -86,12 +81,10 @@ export function PodBarPanel({
   return (
     <div className={styles.panel}>
       <PodBar
-        onClose={onClose}
         forkingPodIds={forkingPodIds}
         onDelete={onDelete}
         onFork={onFork}
         onNewPod={onNewPod}
-        onOpen={onOpen}
         onReorder={handleReorder}
         onSelect={onSelect}
         tabs={ordered}

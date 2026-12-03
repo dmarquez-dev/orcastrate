@@ -106,7 +106,6 @@ export interface PodBarProps {
   /** Commits a drag. `orderedPodIds` is the FULL list in its new order. */
   onReorder(orderedPodIds: PodId[]): void;
   onNewPod(): void;
-  onClose(podId: PodId): void;
 }
 
 // ---------------------------------------------------------------------------
@@ -363,6 +362,12 @@ export interface ComposerProps {
    * list is open: Esc then closes the list instead.
    */
   onInterrupt(): void;
+  /**
+   * Called when the user activates the Reconnect control. The composer renders
+   * that control while `state.disabledReason === 'beached'`, and for no other
+   * state. Its `data-testid` is `COMPOSER_RECONNECT_TEST_ID`.
+   */
+  onReconnect(): void;
   /**
    * The active Pod's slash commands, in the order the Pod reported them. The
    * composer offers them as suggestions above the textarea, by these rules:

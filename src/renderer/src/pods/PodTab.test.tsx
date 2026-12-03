@@ -1,45 +1,39 @@
 // @vitest-environment jsdom
 /**
- * The tab's chrome: the `Closed` LABEL, the status dot's token, and the TWO
- * controls the tab now carries.
+ * The tab's chrome: the `Closed` LABEL, the status dot's token, and the
+ * controls the tab carries — Fork and Delete, for every Pod, and nothing that
+ * starts, stops or reconnects one.
  *
- * REWRITTEN, not extended, for the run control. This file used to describe one
- * always-present `x` whose meaning was "Close" for every Pod, beside a run
- * control labelled with a bare word. Both descriptions are of behaviour that no
- * longer exists: the tab now carries a run/stop control (PLAY when the Pod has
- * no process, PAUSE when it has one) and — only when there is no process — a
- * separate red delete control.
+ * Starting a Pod is sending it a message, stopping it is `/exit` in the
+ * composer, and a beached Pod's Reconnect lives in the composer's beached note.
+ * The tab carries none of those verbs, in any status, and the suite below
+ * asserts that for each of the five `PodStatus` values.
  *
  * `PodTab` is presentational. It takes a `PodTabVm` and callbacks, reaches
  * around its props into nothing, and re-derives openness from nothing —
- * `opened` arrives already computed by the state layer's single derivation, and
- * this component only decides WHICH controls to offer and what to call them.
+ * `opened` arrives already computed by the state layer's single derivation.
  * Every test below therefore drives it with data alone.
  */
 
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
+import type { PodStatus } from '@shared/contracts/events';
 import { statusToken } from '../shell/contract-runtime';
 import {
   PodTab,
   POD_TAB_DELETE_TEST_ID,
   POD_TAB_FORK_TEST_ID,
-  POD_TAB_OPEN_TEST_ID,
-  POD_TAB_STOP_TEST_ID,
   type PodTabProps,
 } from './PodTab';
-import { runControlFor } from './run-control';
 import { tabVm, type TabOverrides } from './test-fixtures';
 
 // Imported for its `afterEach(cleanup)` side effect.
 import '../test-utils';
 
 function renderTab(overrides: TabOverrides, props: Partial<PodTabProps> = {}) {
-  const onOpen = vi.fn();
   const onSelect = vi.fn();
-  const onClose = vi.fn();
   const onDelete = vi.fn();
   const onFork = vi.fn();
   const full: PodTabProps = {
@@ -52,8 +46,6 @@ function renderTab(overrides: TabOverrides, props: Partial<PodTabProps> = {}) {
     forking: false,
     onFork,
     onSelect,
-    onClose,
-    onOpen,
     onDelete,
     onMove: vi.fn(),
     onFocusSibling: vi.fn(),
@@ -69,16 +61,36 @@ function renderTab(overrides: TabOverrides, props: Partial<PodTabProps> = {}) {
       <PodTab {...full} />
     </ul>,
   );
-  return { ...result, onOpen, onSelect, onClose, onDelete, onFork, props: full };
+  return { ...result, onSelect, onDelete, onFork, props: full };
 }
 
 const CLOSED: TabOverrides = { id: 'a', title: 'Alpha', status: 'closed', opened: false };
 const BEACHED: TabOverrides = { id: 'a', title: 'Alpha', status: 'beached', opened: false };
 const OPEN: TabOverrides = { id: 'a', title: 'Alpha', status: 'idle', opened: true };
 
+/**
+ * Every `PodStatus` (`events.ts`), with the openness the state layer derives
+ * for it: a live process for `idle`, `running` and `waiting`, none for
+ * `closed` and `beached`.
+ */
+const ALL_STATUSES: readonly { status: PodStatus; opened: boolean }[] = [
+  { status: 'closed', opened: false },
+  { status: 'idle', opened: true },
+  { status: 'running', opened: true },
+  { status: 'waiting', opened: true },
+  { status: 'beached', opened: false },
+];
+
 /** The icon SHAPE, read from the glyph's own attribute rather than from CSS. */
 function iconOf(control: HTMLElement): string | null {
   return control.querySelector('[data-icon]')?.getAttribute('data-icon') ?? null;
+}
+
+/** The `<li>` that holds the tab button and its sibling controls. */
+function tabItem(): HTMLElement {
+  const item = screen.getByTestId('pod-tab:a').closest('li');
+  if (item === null) throw new Error('the tab button for pod a has no enclosing <li>');
+  return item;
 }
 
 describe('the `closed` status on a Pod tab', () => {
@@ -108,98 +120,85 @@ describe('the `closed` status on a Pod tab', () => {
   });
 });
 
-describe('the tab carries distinct controls', () => {
+describe('the tab offers no control that opens, stops or reconnects the Pod', () => {
   /*
-   * BOTH HALVES OF EACH NEGATIVE ARE ASSERTED IN THE SAME TEST. "No delete
-   * control for an opened Pod" passes trivially against a component that
-   * rendered nothing at all, so every `toBeNull` below sits beside the control
-   * that MUST be there in the same render.
+   * Present-first: each case finds the tab item and its tab button, and then
+   * asserts the full button set — tab, Fork, Delete — in the same render, so
+   * the absences cannot be satisfied by a tab that rendered nothing.
    */
-  it('offers run, fork and delete, and only those three, for a Pod with no process', () => {
-    renderTab(CLOSED);
+  it.each(ALL_STATUSES)('carries none, for a $status Pod', ({ status, opened }) => {
+    renderTab({ id: 'a', title: 'Alpha', status, opened });
+    const item = tabItem();
     const tab = screen.getByTestId('pod-tab:a');
-    const run = screen.getByTestId(`${POD_TAB_OPEN_TEST_ID}:a`);
+
+    expect(item.querySelectorAll('[data-testid^="pod-tab-open:"]')).toHaveLength(0);
+    expect(item.querySelectorAll('[data-testid^="pod-tab-stop:"]')).toHaveLength(0);
+    expect(
+      within(item).queryAllByRole('button', { name: /^(Open|Stop|Reconnect) / }),
+    ).toEqual([]);
+
+    // Exactly the tab button, Fork and Delete, and nothing else.
     const fork = screen.getByTestId(`${POD_TAB_FORK_TEST_ID}:a`);
     const del = screen.getByTestId(`${POD_TAB_DELETE_TEST_ID}:a`);
+    expect(within(item).getAllByRole('button')).toEqual([tab, fork, del]);
+  });
+});
 
-    expect(run.tagName).toBe('BUTTON');
-    expect(fork.tagName).toBe('BUTTON');
+describe('the Delete control is offered for every Pod', () => {
+  it.each(ALL_STATUSES)('holds exactly one, for a $status Pod', ({ status, opened }) => {
+    renderTab({ id: 'a', title: 'Alpha', status, opened });
+    const item = tabItem();
+
+    const byTestId = [...item.querySelectorAll<HTMLElement>('[data-testid^="pod-tab-delete:"]')];
+    expect(byTestId).toHaveLength(1);
+    const [del] = byTestId;
+    if (del === undefined) throw new Error(`no delete control for a ${status} Pod`);
+    expect(del.getAttribute('data-testid')).toBe(`${POD_TAB_DELETE_TEST_ID}:a`);
     expect(del.tagName).toBe('BUTTON');
-    // The stop control is the OTHER mode of the run control, so it is absent.
-    expect(screen.queryByTestId(`${POD_TAB_STOP_TEST_ID}:a`)).toBeNull();
-    // Exactly those three controls beside the tab button, and nothing else.
-    expect(screen.getAllByRole('button').filter((button) => button !== tab)).toEqual([
-      run,
-      fork,
-      del,
-    ]);
+    expect(within(item).getAllByRole('button', { name: 'Delete Alpha' })).toEqual([del]);
   });
 
-  it('offers stop and NO delete control at all for a Pod with a live process', () => {
-    renderTab(OPEN);
-    // Present first, so the two absences below cannot be satisfied by an empty
-    // render.
-    const stop = screen.getByTestId(`${POD_TAB_STOP_TEST_ID}:a`);
-    expect(stop.tagName).toBe('BUTTON');
-    expect(screen.getByTestId('pod-tab:a')).toBeDefined();
-
-    // ABSENT, not disabled. A running Pod must not be one click from deletion,
-    // and a disabled control is still a control the user can land on and read.
-    expect(screen.queryByTestId(`${POD_TAB_DELETE_TEST_ID}:a`)).toBeNull();
-    expect(screen.queryByLabelText('Delete Alpha')).toBeNull();
-    expect(screen.queryByTestId(`${POD_TAB_OPEN_TEST_ID}:a`)).toBeNull();
-  });
-
-  it('draws PLAY when the Pod has no process and PAUSE when it has one', () => {
-    renderTab(CLOSED);
-    expect(iconOf(screen.getByTestId(`${POD_TAB_OPEN_TEST_ID}:a`))).toBe('play');
-
-    renderTab(OPEN);
-    expect(iconOf(screen.getByTestId(`${POD_TAB_STOP_TEST_ID}:a`))).toBe('pause');
-  });
-
-  it('draws PLAY for a beached Pod too — the icon says "this will run"', () => {
-    renderTab(BEACHED);
-    expect(iconOf(screen.getByTestId(`${POD_TAB_OPEN_TEST_ID}:a`))).toBe('play');
-  });
-});
-
-describe('the stop control is honest about what it does', () => {
-  it('is named Stop, not Close, because the Pod row survives', () => {
-    renderTab(OPEN);
-    const stop = screen.getByTestId(`${POD_TAB_STOP_TEST_ID}:a`);
-    expect(stop.getAttribute('aria-label')).toBe('Stop Alpha');
-    // The old name described closing the TAB, which is not what happens.
-    expect(screen.queryByLabelText('Close Alpha')).toBeNull();
-  });
-
-  it('invokes the close action and nothing else', async () => {
+  it('asks for the confirmation, and nothing else, for a Pod with a live process', async () => {
     const user = userEvent.setup();
-    const { onClose, onOpen, onDelete, onSelect } = renderTab(OPEN);
-    await user.click(screen.getByTestId(`${POD_TAB_STOP_TEST_ID}:a`));
+    const { onDelete, onSelect, onFork } = renderTab(OPEN);
+    await user.click(screen.getByTestId(`${POD_TAB_DELETE_TEST_ID}:a`));
 
-    expect(onClose).toHaveBeenCalledTimes(1);
-    expect(onOpen).not.toHaveBeenCalled();
-    expect(onDelete).not.toHaveBeenCalled();
+    expect(onDelete).toHaveBeenCalledTimes(1);
     expect(onSelect).not.toHaveBeenCalled();
+    expect(onFork).not.toHaveBeenCalled();
+  });
+
+  it('keeps the same Delete element, and keyboard focus on it, when the Pod opens under the user', () => {
+    // Delete no longer depends on openness, so nothing unmounts when a Pod
+    // starts and focus has nowhere to be stranded.
+    const { rerender, props } = renderTab(CLOSED);
+    const del = screen.getByTestId(`${POD_TAB_DELETE_TEST_ID}:a`);
+    del.focus();
+
+    rerender(
+      <ul>
+        <PodTab {...props} tab={tabVm(OPEN)} />
+      </ul>,
+    );
+
+    expect(screen.getByTestId(`${POD_TAB_DELETE_TEST_ID}:a`)).toBe(del);
+    expect(document.activeElement).toBe(del);
   });
 });
 
-describe('neither control is distinguished by colour alone', () => {
+describe('no control is distinguished by colour alone', () => {
   it('names the delete control Delete <title> and gives it its own icon shape', () => {
     renderTab(CLOSED);
     const del = screen.getByTestId(`${POD_TAB_DELETE_TEST_ID}:a`);
-    const run = screen.getByTestId(`${POD_TAB_OPEN_TEST_ID}:a`);
+    const fork = screen.getByTestId(`${POD_TAB_FORK_TEST_ID}:a`);
 
     // The NAME, not a class and not a style: this is what survives for a user
     // who cannot see that the control is red.
     expect(del.getAttribute('aria-label')).toBe('Delete Alpha');
-    expect(run.getAttribute('aria-label')).toBe('Open Alpha');
 
     // And the shapes differ, so the two are told apart in greyscale as well.
     expect(iconOf(del)).toBe('delete');
-    expect(iconOf(run)).toBe('play');
-    expect(iconOf(del)).not.toBe(iconOf(run));
+    expect(iconOf(del)).not.toBe(iconOf(fork));
   });
 
   it('draws the fork glyph in an aria-hidden span with data-icon="fork", distinct from the other shapes', () => {
@@ -212,18 +211,16 @@ describe('neither control is distinguished by colour alone', () => {
     expect(glyph?.textContent).not.toBe('');
     // The name, not the glyph, is what assistive technology reads.
     expect(fork.getAttribute('aria-label')).toBe('Fork Alpha');
-    expect(iconOf(screen.getByTestId(`${POD_TAB_OPEN_TEST_ID}:a`))).not.toBe('fork');
     expect(iconOf(screen.getByTestId(`${POD_TAB_DELETE_TEST_ID}:a`))).not.toBe('fork');
   });
 
   it('asks for the confirmation rather than deleting anything', async () => {
     const user = userEvent.setup();
-    const { onDelete, onClose, onOpen } = renderTab(CLOSED);
+    const { onDelete, onSelect } = renderTab(CLOSED);
     await user.click(screen.getByTestId(`${POD_TAB_DELETE_TEST_ID}:a`));
 
     expect(onDelete).toHaveBeenCalledTimes(1);
-    expect(onClose).not.toHaveBeenCalled();
-    expect(onOpen).not.toHaveBeenCalled();
+    expect(onSelect).not.toHaveBeenCalled();
   });
 
   it('reaches the delete control by keyboard alone', async () => {
@@ -238,101 +235,6 @@ describe('neither control is distinguished by colour alone', () => {
   });
 });
 
-describe('the run control names the verb and, for a beached Pod, the cause', () => {
-  it('is named Open <title> for a closed Pod and calls the run action', async () => {
-    const user = userEvent.setup();
-    const { onOpen, onSelect } = renderTab(CLOSED);
-    const control = screen.getByTestId(`${POD_TAB_OPEN_TEST_ID}:a`);
-
-    expect(control.getAttribute('aria-label')).toBe('Open Alpha');
-    expect(control.getAttribute('data-verb')).toBe('open');
-
-    await user.click(control);
-    expect(onOpen).toHaveBeenCalledTimes(1);
-    // Starting the Pod is not selecting it; the tab's own handler is untouched.
-    expect(onSelect).not.toHaveBeenCalled();
-  });
-
-  it('carries the CAUSE in the name for a beached Pod, and asks for reconnect', async () => {
-    const user = userEvent.setup();
-    const { onOpen } = renderTab(BEACHED);
-    const control = screen.getByTestId(`${POD_TAB_OPEN_TEST_ID}:a`);
-
-    // The whole of design section 8's requirement, at the one affordance the
-    // user can act on. The name says which verb AND why, because the icon is
-    // the same PLAY triangle a closed Pod gets.
-    expect(control.getAttribute('aria-label')).toBe('Reconnect Alpha, stopped with an error');
-    expect(control.getAttribute('data-verb')).toBe('reconnect');
-
-    await user.click(control);
-    expect(onOpen).toHaveBeenCalledTimes(1);
-  });
-
-  it('takes both the name and the verb from runControlFor and derives nothing itself', () => {
-    for (const overrides of [CLOSED, BEACHED]) {
-      const { unmount } = renderTab(overrides);
-      const vm = runControlFor(overrides.status ?? 'idle', 'Alpha');
-      const control = screen.getByTestId(`${POD_TAB_OPEN_TEST_ID}:a`);
-      expect(control.getAttribute('aria-label')).toBe(vm.accessibleName);
-      expect(control.getAttribute('data-verb')).toBe(vm.verb);
-      unmount();
-    }
-  });
-
-  it('KEEPS focus on the run/stop control when the Pod opens under the user', () => {
-    // The accessibility floor: focus moves predictably after an action that
-    // changes what is on screen. Here it does not have to move at all — the
-    // run/stop control is ONE element whose mode changes, so the user who
-    // pressed Open is still on the same button, now named Stop.
-    const { rerender, props } = renderTab(CLOSED);
-    const control = screen.getByTestId(`${POD_TAB_OPEN_TEST_ID}:a`);
-    control.focus();
-
-    rerender(
-      <ul>
-        <PodTab {...props} tab={tabVm(OPEN)} />
-      </ul>,
-    );
-
-    const stop = screen.getByTestId(`${POD_TAB_STOP_TEST_ID}:a`);
-    expect(document.activeElement).toBe(stop);
-    expect(stop.getAttribute('aria-label')).toBe('Stop Alpha');
-    expect(screen.queryByTestId(`${POD_TAB_OPEN_TEST_ID}:a`)).toBeNull();
-  });
-
-  it('rescues focus to the run/stop control when the DELETE control unmounts', () => {
-    // The delete control does unmount when the Pod opens, which strands focus
-    // on `document.body`. It lands on the neighbouring control instead.
-    const { rerender, props } = renderTab(CLOSED);
-    screen.getByTestId(`${POD_TAB_DELETE_TEST_ID}:a`).focus();
-
-    rerender(
-      <ul>
-        <PodTab {...props} tab={tabVm(OPEN)} />
-      </ul>,
-    );
-
-    expect(screen.queryByTestId(`${POD_TAB_DELETE_TEST_ID}:a`)).toBeNull();
-    expect(document.activeElement).toBe(screen.getByTestId(`${POD_TAB_STOP_TEST_ID}:a`));
-  });
-
-  it('leaves focus alone when it had already moved somewhere else', () => {
-    const { rerender, props } = renderTab(CLOSED);
-    screen.getByTestId(`${POD_TAB_DELETE_TEST_ID}:a`).focus();
-    const elsewhere = screen.getByTestId('pod-tab:a').ownerDocument.createElement('button');
-    document.body.append(elsewhere);
-    elsewhere.focus();
-
-    rerender(
-      <ul>
-        <PodTab {...props} tab={tabVm(OPEN)} />
-      </ul>,
-    );
-
-    expect(document.activeElement).toBe(elsewhere);
-    elsewhere.remove();
-  });
-});
 /**
  * The status word each state puts in the tab's screen-reader sentence.
  * Duplicated on purpose from `POD_STATUS_LABEL`, which `pod-status.ts` exports
