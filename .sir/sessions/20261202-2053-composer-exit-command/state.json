@@ -1,0 +1,92 @@
+{
+  "session": "20261202-2053-composer-exit-command",
+  "updatedAt": "2026-12-03T01:54:07Z",
+  "worktree": "C:/Users/dmarq/Development/Repos/orcastrate/.claude-worktrees/20261202-2053-composer-exit-command",
+  "branch": "feat/composer-exit-command",
+  "verification": [
+    {
+      "command": "npm --prefix <worktree> run typecheck",
+      "runnable": true,
+      "probe": "ran tsc --noEmit -p tsconfig.node.json and -p tsconfig.web.json in the worktree (npm echoed both script headers), no diagnostics, exit=0; the worktree has no node_modules of its own and resolves the main checkout's by upward lookup"
+    },
+    {
+      "command": "npm --prefix <worktree> test",
+      "runnable": true,
+      "probe": "Test Files  192 passed (192) / Tests  3131 passed (3131), exit=0; git status --porcelain in the worktree printed nothing afterwards"
+    }
+  ],
+  "tasks": [
+    { "id": "T1", "status": "done", "model": "opus", "startRef": "0ef563119621285366422457ed6de7d820261d00", "revisionRounds": 0, "commit": "82f51f08553d19a0645bb77ecbd29b4148e3c58f" },
+    { "id": "T2", "status": "done", "model": "opus", "startRef": "82f51f08553d19a0645bb77ecbd29b4148e3c58f", "revisionRounds": 0, "commit": "174b26d1871d18bc7769a9e47d77e162b987d601" },
+    { "id": "T3", "status": "done", "model": "opus", "startRef": "0eac764906fb6001d1d5fbfd48c3313954d24cee", "revisionRounds": 0, "commit": "29896c9d4e0a3d650973f0afbc24227c4afbe745" },
+    { "id": "T4", "status": "done", "model": "opus", "startRef": "0ef563119621285366422457ed6de7d820261d00", "revisionRounds": 0, "commit": "0eac764906fb6001d1d5fbfd48c3313954d24cee" },
+    { "id": "T5", "status": "done", "model": "opus", "startRef": "29896c9d4e0a3d650973f0afbc24227c4afbe745", "revisionRounds": 0, "commit": "d25ebdde433a7e22f03575d905c11f03c0c6a463" },
+    { "id": "T6", "status": "done", "model": "opus", "startRef": "d25ebdde433a7e22f03575d905c11f03c0c6a463", "revisionRounds": 0, "commit": "d2ac931e2750b96a8c30e08a5d49857eca991b9c" }
+  ],
+  "escalations": [
+    {
+      "id": "E1",
+      "question": "What does /exit typed in the Composer do?",
+      "reason": "ambiguous",
+      "resolved": true,
+      "answer": "Answered at the first (Small) Gate 1 card: text exactly /exit once trimmed, case-sensitive, no alias, stops the Pod through closePod instead of sending, raises the Stop control's toast (Pod stopped: <title>, key pod-close), is listed in autocomplete as an Orcastrate-owned entry. 'Stop (maybe don't clear)' read as: the transcript is not cleared, the Composer text empties; stated as a default on the second card and approved."
+    },
+    {
+      "id": "E2",
+      "question": "How does a stopped Pod start again once the toggle is gone?",
+      "reason": "ambiguous",
+      "resolved": true,
+      "answer": "Sending a message starts it: the Composer stays enabled on a closed Pod, send runs pods.open (resuming the CC session) and then sends. A beached Pod keeps pods.reconnect."
+    },
+    {
+      "id": "E3",
+      "question": "Does /clear delete Orcastrate's visible chat or hide it?",
+      "reason": "expensive-to-reverse",
+      "resolved": true,
+      "answer": "Hide: the transcript shows only what follows the latest /clear, rows stay in the database; approved on condition disk use is not excessive, settled from a read-only measurement of the profile database (see discussion.md). Event retention deferred to a Gate 3 backlog row."
+    },
+    {
+      "id": "E4",
+      "question": "Is fork removed along with the toggle?",
+      "reason": "ambiguous",
+      "resolved": true,
+      "answer": "No: fork is out of scope; its UI, forkPod and migration 5 are left as they are. Backlog row :38 is rewritten at Gate 3 to name only fork removal and its schema decision."
+    },
+    {
+      "id": "E5",
+      "taskId": "T5",
+      "question": "T5 C8 says typing '/exit' and pressing Enter stops the Pod, but /exit is now always in the suggestion list and Enter accepts the selected row (renderer-view.ts ComposerProps.commands docblock; Composer.tsx:216-218), so the first Enter writes '/exit ' and a second Enter (or Esc then Enter) stops it. Is C8 met, and should a single Enter stop the Pod?",
+      "reason": "ambiguous",
+      "resolved": true,
+      "answer": "Amend C8's wording to name both tested routes (Esc then Enter; Enter to accept the row then Enter again); no code change. C8 is then met as reviewed.",
+      "options": [
+        {
+          "summary": "Amend C8's wording to name both routes (second Enter after accepting the row, or Esc then Enter); no code change",
+          "rationale": "Matches the existing accept-on-Enter rule; both routes are tested and shown to fail when broken",
+          "evidence": { "kind": "repo", "sources": ["src/renderer/src/contracts/renderer-view.ts", "src/renderer/src/composer/exit-command.app.test.tsx"] }
+        },
+        {
+          "summary": "Make Enter send when the draft already equals the selected argument-less row's '/name', so one Enter stops the Pod",
+          "rationale": "Matches C8's literal wording; changes Enter for every argument-less command, needs the commands docblock amended, a manifest owns amendment for renderer-view.ts, and T6's slash-command e2e tests to agree",
+          "evidence": { "kind": "judgment" }
+        },
+        {
+          "summary": "Leave it as built and record the two-keypress stop as a known UX property at Gate 3",
+          "rationale": "No change to code or criteria text; the gap is carried to the report",
+          "evidence": { "kind": "judgment" }
+        }
+      ]
+    }
+  ],
+  "amendments": [
+    {
+      "id": "A1",
+      "escalation": "E5",
+      "artifact": "manifest.json",
+      "before": "T5 C8: typing '/exit' and pressing Enter on an 'idle' Pod calls pods.close once and does not call pods.send",
+      "after": "T5 C8: typing '/exit' and submitting it by either route (Esc then Enter; Enter to accept the row then Enter again) calls pods.close once and does not call pods.send; a single Enter with the list open accepts the row (renderer-view.ts:387 at 29896c9)",
+      "inFlight": []
+    }
+  ],
+  "metrics": { "userInteractions": 5, "escalationsRaised": 5, "reviewRounds": 0 }
+}

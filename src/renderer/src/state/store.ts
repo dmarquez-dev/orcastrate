@@ -837,6 +837,17 @@ export class WorkspaceStateStore {
       /**
        * Empty or whitespace-only text is a LOCAL `INVALID_ARGUMENT` that never
        * reaches IPC — the one class of error this layer invents.
+       *
+       * SENDING OPENS A CLOSED POD. When the Pod's status in the Pod list is
+       * `'closed'` as the call starts, `pods.open` is issued first, under the
+       * same `sending` flag, and its resolved Pod applied to the list; only on
+       * its success is `pods.send` issued. An open failure issues no send,
+       * keeps the text, and records and resolves the open's very `IpcError`.
+       * Any other status — and a Pod the list does not hold — opens nothing
+       * and reconnects nothing. A Pod `deletePod` has removed is checked
+       * FIRST, before the status is read, so the tombstone holds ahead of the
+       * open this branch adds. The text is sent verbatim: this action does
+       * not know `/exit`.
        */
       async sendComposer(podId: PodId): Promise<ActionResult<void>> {
         const api = store.api;
@@ -853,12 +864,31 @@ export class WorkspaceStateStore {
         const inflight = store.inflightSend.get(podId);
         if (inflight !== undefined) return inflight;
 
+        const opensFirst =
+          !store.deletedPods.has(podId) &&
+          store.state.pods.find((pod) => pod.id === podId)?.status === 'closed';
+
         const promise = (async (): Promise<ActionResult<void>> => {
           store.patchRuntime(podId, (runtime) => ({
             ...runtime,
             composerSending: true,
             composerError: null,
           }));
+          if (opensFirst) {
+            const opened = await safeInvoke(() => api.pods.open(podId));
+            if (!opened.ok) {
+              const error = opened.error;
+              store.patchRuntime(podId, (runtime) => ({
+                ...runtime,
+                composerSending: false,
+                composerError: error,
+              }));
+              return { ok: false, error };
+            }
+            // A delete that landed while the open was in flight keeps the Pod
+            // off the list: `applyPod` would otherwise append it back.
+            if (!store.deletedPods.has(podId)) store.applyPod(opened.value);
+          }
           const result = await safeInvoke(() => api.pods.send(podId, text));
           store.patchRuntime(podId, (runtime) => ({
             ...runtime,
@@ -1023,7 +1053,7 @@ export class WorkspaceStateStore {
        * Pages FORWARD by `afterSeq` and stops on `hasMore === false`, never on
        * a short page — main clamps `limit`, so a page shorter than `pageSize`
        * proves nothing about exhaustion. Concurrent calls coalesce into the
-       * one in-flight request.
+       * one in-flight request. Every read carries `fromLatestClear: true`.
        */
       async loadMoreEvents(podId: PodId): Promise<ActionResult<void>> {
         const api = store.api;
@@ -1049,7 +1079,12 @@ export class WorkspaceStateStore {
             ...runtime,
             backfill: { ...runtime.backfill, phase: 'loading', error: null },
           }));
-          const result = await safeInvoke(() => api.events.read({ podId, afterSeq, limit }));
+          // `fromLatestClear` starts the first page at the Pod's latest `/clear`
+          // boundary; main ignores it once `afterSeq > 0`, so it rides on
+          // every page.
+          const result = await safeInvoke(() =>
+            api.events.read({ podId, afterSeq, limit, fromLatestClear: true }),
+          );
           if (!result.ok) {
             store.patchRuntime(podId, (runtime) => ({
               ...runtime,

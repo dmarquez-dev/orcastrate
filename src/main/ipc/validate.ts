@@ -195,6 +195,19 @@ export function requireReadEventsRequest(value: unknown): ReadEventsRequest {
     }
     req.limit = Math.min(limit, MAX_READ_LIMIT);
   }
+  // A real boolean or nothing: `'yes'` and `1` are refused rather than
+  // coerced, as a malformed `afterSeq` is. Copied explicitly because this
+  // function rebuilds the request from known keys; a flag left uncopied would
+  // never reach PodManager.
+  if (raw['fromLatestClear'] !== undefined) {
+    const fromLatestClear = raw['fromLatestClear'];
+    if (typeof fromLatestClear !== 'boolean') {
+      throw invalidArgument(
+        `fromLatestClear must be a boolean (received ${JSON.stringify(fromLatestClear)})`,
+      );
+    }
+    req.fromLatestClear = fromLatestClear;
+  }
   return req;
 }
 

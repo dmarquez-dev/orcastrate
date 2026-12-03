@@ -22,12 +22,10 @@ import { PodTab } from './PodTab';
  * `PodBarProps` plus one prop that does NOT cross a task boundary and is
  * therefore deliberately absent from the frozen `renderer-view.ts` ("a
  * component's internal props are its own business and must not be added to
- * this file"). It is required, not optional: a bar rendered without it would
- * silently drop the only affordance that starts a Pod.
+ * this file"). Each is required, not optional: a bar rendered without one
+ * would silently drop that tab control's affordance.
  */
 export interface PodBarInternalProps extends PodBarProps {
-  /** Start the Pod's process. The connector picks open vs. reconnect. */
-  onOpen(podId: PodId): void;
   /** Ask for the delete confirmation. Nothing here deletes anything. */
   onDelete(podId: PodId): void;
   /** Fork the Pod. The connector owns the call, its busy state and its error. */
@@ -41,8 +39,6 @@ export function PodBar({
   onSelect,
   onReorder,
   onNewPod,
-  onClose,
-  onOpen,
   onDelete,
   onFork,
   forkingPodIds,
@@ -98,9 +94,6 @@ export function PodBar({
             dropTarget={dropTargetId === tab.pod.id && draggingId !== tab.pod.id}
             index={index}
             key={tab.pod.id}
-            onClose={() => {
-              onClose(tab.pod.id);
-            }}
             onDelete={() => {
               onDelete(tab.pod.id);
             }}
@@ -130,9 +123,6 @@ export function PodBar({
               // Focus follows the tab the user just moved, so a second
               // keypress keeps moving the same Pod.
               if (to >= 0 && to < ids.length) window.requestAnimationFrame(() => { focusTabAt(to); });
-            }}
-            onOpen={() => {
-              onOpen(tab.pod.id);
             }}
             onSelect={() => {
               onSelect(tab.pod.id);

@@ -405,6 +405,16 @@ export interface LaneRowVm {
  * index i for the life of the pane). Backfilled pages and live pushes are
  * merged by `seq`, so a live event that arrives mid-backfill is not duplicated
  * when the page carrying it lands, and is not dropped either.
+ *
+ * THE `/clear` CUT. `events` starts at the Pod's latest LOADED `/clear`
+ * boundary: the greatest `seq`, across every lane of the Pod, of an event
+ * `conversationBoundaryOf` reads as `CONVERSATION_CLEARED_SUBTYPE`. Each lane
+ * keeps only its events at or after that `seq`, so the boundary event is the
+ * Matriarch lane's first element and a lane whose events all precede it is
+ * empty. Append-stability holds between boundaries; a `/clear` arriving live
+ * drops the earlier events from the front. A `/compact` boundary hides
+ * nothing. The cut is DERIVED on read and never stored, and with no `/clear`
+ * loaded `events` is the stored transcript unchanged.
  */
 export interface TranscriptView {
   laneId: LaneId;
@@ -496,17 +506,28 @@ export type PermissionOutcome = 'allow' | 'allow_always' | 'deny' | 'aborted';
 export interface ComposerState {
   podId: PodId;
   text: string;
-  /** A `pods.send` is in flight. The send button is disabled while true. */
+  /**
+   * A `pods.open` or `pods.send` issued by `sendComposer` is in flight. The
+   * send button is disabled while true.
+   */
   sending: boolean;
-  /** Last send failure, cleared on the next edit or send. */
+  /** Last send failure (an open failure included), cleared on the next edit or send. */
   error: IpcError | null;
   /**
-   * True when the Pod's process is not running, so the composer is disabled
-   * with an explanation rather than silently swallowing the message.
+   * True when the composer cannot accept a message, so it is disabled with an
+   * explanation rather than silently swallowing it. `disabledReason` says why.
    */
   disabled: boolean;
-  /** Why it is disabled, for the composer's own inline text. */
-  disabledReason: 'not-opened' | 'beached' | 'awaiting-permission' | null;
+  /**
+   * Why it is disabled, for the composer's own inline text. A `'closed'` Pod's
+   * composer is ENABLED (`disabled: false`, `disabledReason: null`): sending a
+   * message is what opens it (`sendComposer`).
+   *
+   *   status 'beached'                         -> 'beached'
+   *   open status with a pending permission    -> 'awaiting-permission'
+   *   anything else ('closed' included)        -> null
+   */
+  disabledReason: 'beached' | 'awaiting-permission' | null;
 }
 
 /**
@@ -630,7 +651,21 @@ export interface WorkspaceActions {
   /**
    * Sends `ComposerState.text` to the Pod and clears it on success. A send
    * with empty or whitespace-only text is a local `INVALID_ARGUMENT` and never
-   * reaches IPC. Resolves on ENQUEUE, not on turn completion (frozen `ipc.ts`).
+   * reaches IPC; a second call while one is in flight resolves the first.
+   * Resolves on ENQUEUE, not on turn completion (frozen `ipc.ts`).
+   *
+   * For a Pod whose status in the Pod list is `'closed'` when the call starts:
+   *   1. `sending` becomes true;
+   *   2. `pods.open(podId)` is issued and its resolved Pod applied to the list;
+   *   3. ONLY on its success, `pods.send(podId, text)` is issued, exactly as for
+   *      an open Pod (text cleared on success, kept on failure).
+   *   On an open FAILURE: no `pods.send`; `sending` false; `error` is the
+   *   open's `IpcError`; the text is kept; resolves `{ ok: false, error }`.
+   *
+   * Any other status issues NO `pods.open` and NO `pods.reconnect`.
+   *
+   * The text is sent verbatim whatever it says: `sendComposer` does not know
+   * `/exit`. Routing `/exit` to the stop path is the composer connector's job.
    */
   sendComposer(podId: PodId): Promise<ActionResult<void>>;
 
@@ -725,6 +760,10 @@ export interface WorkspaceActions {
    * call coalesces into it. The phase becomes `'loading'` with `error` `null`
    * before the call; a failure sets `'error'` with that very `IpcError`; a
    * success sets `'ready'`.
+   *
+   * Every `events.read` it issues carries `fromLatestClear: true`, so the
+   * first page starts at the Pod's latest `/clear` boundary; on later pages
+   * `afterSeq > 0` and main ignores the flag.
    */
   loadMoreEvents(podId: PodId): Promise<ActionResult<void>>;
 

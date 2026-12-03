@@ -94,6 +94,15 @@
   font-size: var(--oc-text-sm);
 }
 
+/*
+ * A beached Pod's Reconnect control. It takes `.send` for its look (the two
+ * classes are applied together) and adds only this: it is sized to its label
+ * rather than stretched across the column.
+ */
+.reconnect {
+  align-self: flex-start;
+}
+
 .error {
   display: flex;
   align-items: center;

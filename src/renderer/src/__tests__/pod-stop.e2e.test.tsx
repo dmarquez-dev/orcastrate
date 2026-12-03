@@ -23,8 +23,9 @@
  * same `IpcResult` envelopes and five of the preload bridge's push channels
  * (podStatus, podEvent, laneChanged, permissionRequested,
  * permissionResolved). NOTHING in this file writes `'stopped'` into a fixture:
- * every lane status the renderer sees was computed by `PodManager` from a
- * click on the Pod tab's stop control.
+ * every lane status the renderer sees was computed by `PodManager` from an
+ * `/exit` sent from the Pod's composer, the route to `pods.close` the UI
+ * offers.
  *
  * The ONE double is the `PodRunner`, standing in for the Claude Code child
  * process — a boundary this suite genuinely cannot cross, and the one thing
@@ -70,7 +71,7 @@ import { LANE_STATUS_LABEL } from '../lanes/lane-status';
 // words this file asserts before a stop come from the map the Pod tab uses
 // rather than being re-typed here.
 import { POD_STATUS_LABEL } from '../pods/pod-status';
-import { POD_TAB_DELETE_TEST_ID, POD_TAB_OPEN_TEST_ID, POD_TAB_STOP_TEST_ID } from '../pods/PodTab';
+import { POD_TAB_DELETE_TEST_ID } from '../pods/PodTab';
 import { testId } from '../shell/contract-runtime';
 import { PLUMBING_EVENT_TYPES } from '../transcript/transcript-filter';
 import { stubOrcastrateApi, type StubOrcastrateApi } from '../test-utils';
@@ -375,14 +376,29 @@ function laneRow(laneId: LaneId): HTMLElement {
   return screen.getByTestId(testId(TEST_IDS.laneRow, laneId));
 }
 
-/** The RUN mode of the run/stop control, or null while the Pod has a process. */
-function runControl(podId: PodId): HTMLElement | null {
-  return screen.queryByTestId(testId(POD_TAB_OPEN_TEST_ID, podId));
+/** The active Pod's composer textarea. */
+function composerInput(): HTMLTextAreaElement {
+  return screen.getByTestId(TEST_IDS.composerInput) as HTMLTextAreaElement;
 }
 
-/** The STOP mode of the same control. Present only while the Pod has a process. */
-function stopControl(podId: PodId): HTMLElement | null {
-  return screen.queryByTestId(testId(POD_TAB_STOP_TEST_ID, podId));
+/**
+ * Stops the ACTIVE Pod the way the UI offers: `/exit` sent from its composer.
+ * The textarea is focused first, because the suggestion list shows only while
+ * it has focus; Esc closes that list so the Enter that follows submits `/exit`
+ * rather than accepting its suggestion row.
+ */
+async function sendExit(user: ReturnType<typeof userEvent.setup>): Promise<void> {
+  await user.click(composerInput());
+  await user.keyboard('/exit');
+  await user.keyboard('{Escape}');
+  await user.keyboard('{Enter}');
+}
+
+/** Sends `text` from the ACTIVE Pod's composer. */
+async function sendMessage(user: ReturnType<typeof userEvent.setup>, text: string): Promise<void> {
+  await user.click(composerInput());
+  await user.keyboard(text);
+  await user.keyboard('{Enter}');
 }
 
 /**
@@ -478,7 +494,7 @@ afterEach(async () => {
 // The reproduction
 // ---------------------------------------------------------------------------
 
-describe('stopping a running Pod from its tab', () => {
+describe('stopping a running Pod with /exit', () => {
   it('turns the Matriarch row from Idle to Stopped and freezes its duration across two advances of the clock', async () => {
     const user = userEvent.setup();
     const { world, stoppedLaneId, keptLaneId } = await stopScenario();
@@ -505,12 +521,12 @@ describe('stopping a running Pod from its tab', () => {
       expect(live?.getAttribute('data-pod-status')).toBe('idle');
       expect(live?.textContent).toContain(POD_STATUS_LABEL.idle);
     });
-    expect(stopControl(stoppedPod)).not.toBeNull();
+    expect(world.calls.podClose).toEqual([]);
 
-    // THE GESTURE. A click on the tab's stop control, which is the only route
-    // to `pods.close` the UI offers.
+    // THE GESTURE. `/exit` from the Pod's composer, which is the only route to
+    // `pods.close` the UI offers.
     at(STOPPED_AT);
-    await user.click(screen.getByRole('button', { name: 'Stop Stopped' }));
+    await sendExit(user);
 
     // SYMPTOM 1, GONE — the rail read `Running` on a Pod with no process. It
     // now reads `Stopped`, pushed by `laneChanged` with no `pods.list` between.
@@ -579,7 +595,7 @@ describe('stopping a running Pod from its tab', () => {
     expect(matriarch?.endedAt).toBe(STOPPED_AT);
   });
 
-  it('offers Open and Delete on the stopped tab, and no longer offers Stop', async () => {
+  it('offers Delete and a writable composer on the stopped Pod, and no run or stop control on its tab', async () => {
     const user = userEvent.setup();
     const { world, stoppedLaneId } = await stopScenario();
     const [stoppedPod] = podIds(world);
@@ -590,18 +606,21 @@ describe('stopping a running Pod from its tab', () => {
     });
 
     at(STOPPED_AT);
-    await user.click(screen.getByRole('button', { name: 'Stop Stopped' }));
+    await sendExit(user);
 
-    // The run/stop control has two mutually exclusive modes, and a Pod with no
-    // process is never in the stop one.
+    // The Pod is closed now, and a closed Pod is started by a message: its
+    // composer stays writable, and the tab carries no run or stop control.
     await waitFor(() => {
-      expect(runControl(stoppedPod)?.getAttribute('data-verb')).toBe('open');
+      expect(podTab(stoppedPod).querySelector('[data-status]')?.getAttribute('data-status')).toBe(
+        'closed',
+      );
     });
-    expect(runControl(stoppedPod)?.getAttribute('aria-label')).toBe('Open Stopped');
-    expect(stopControl(stoppedPod)).toBeNull();
+    expect(composerInput().readOnly).toBe(false);
+    expect(document.querySelectorAll('[data-testid^="pod-tab-open:"]')).toHaveLength(0);
+    expect(document.querySelectorAll('[data-testid^="pod-tab-stop:"]')).toHaveLength(0);
     expect(screen.queryByRole('button', { name: 'Stop Stopped' })).toBeNull();
 
-    // Delete stands beside it, and its confirmation is the only route to
+    // Delete stands on the tab, and its confirmation is the only route to
     // `deletePod`.
     const del = screen.getByTestId(testId(POD_TAB_DELETE_TEST_ID, stoppedPod));
     expect(del.getAttribute('aria-label')).toBe('Delete Stopped');
@@ -627,7 +646,7 @@ describe('stopping a running Pod from its tab', () => {
     expect(before).toEqual([]);
 
     at(STOPPED_AT);
-    await user.click(screen.getByRole('button', { name: 'Stop Stopped' }));
+    await sendExit(user);
     await waitFor(() => {
       expect(laneRow(stoppedLaneId).textContent).toContain(LANE_STATUS_LABEL.stopped);
     });
@@ -676,16 +695,15 @@ describe('stopping a running Pod from its tab', () => {
     });
 
     at(STOPPED_AT);
-    await user.click(screen.getByRole('button', { name: 'Stop Stopped' }));
+    await sendExit(user);
     await waitFor(() => {
       expect(laneRow(stoppedLaneId).textContent).toContain(LANE_STATUS_LABEL.stopped);
     });
     const frozen = elapsedText(stoppedLaneId);
 
-    // A second close, from a clock twenty minutes on. The UI no longer offers
-    // Stop here, which is why this one goes through the same IPC surface the
-    // control uses rather than through the control: the guarantee is about the
-    // CHANNEL being idempotent, not about the button being hidden.
+    // A second close, from a clock twenty minutes on. It goes through the same
+    // IPC surface `/exit` uses rather than through the composer: the guarantee
+    // is about the CHANNEL being idempotent.
     at(ADVANCE_TWO);
     const second = await world.api.pods.close(stoppedPod);
     expect(second.ok).toBe(true);
@@ -762,7 +780,7 @@ describe('the transcript filter this session did not touch', () => {
  * row). Drop either and the test would pass on the broken build.
  */
 describe('the stop notice in the default transcript', () => {
-  it('shows a Lane closed / Stopped row in conversation mode after the stop click, with no transcript re-read', async () => {
+  it('shows a Lane closed / Stopped row in conversation mode after /exit, with no transcript re-read', async () => {
     const user = userEvent.setup();
     const { world, stoppedLaneId, keptLaneId } = await stopScenario();
     const [stoppedPod, keptPod] = podIds(world);
@@ -797,10 +815,9 @@ describe('the stop notice in the default transcript', () => {
     // the gesture, so any read the click provoked would move it.
     const readsBeforeClick = world.calls.eventsRead;
 
-    // THE GESTURE, by ACCESSIBLE NAME — the same string a screen-reader user
-    // would hear, not a test id the UI could rename out from under them.
+    // THE GESTURE: `/exit`, typed into the stopped Pod's composer.
     at(STOPPED_AT);
-    await user.click(screen.getByRole('button', { name: 'Stop Stopped' }));
+    await sendExit(user);
 
     // THE OUTCOME THE SESSION EXISTS FOR: words, in the default transcript.
     // Nothing in this file wrote `'stopped'` anywhere — the status in this row
@@ -889,7 +906,7 @@ const REOPENED_AT = '2026-08-27T09:01:30.000Z';
 /** Five seconds into the reopened run: when the rail is read. */
 const READ_AFTER_REOPEN_AT = '2026-08-27T09:01:35.000Z';
 
-describe('reopening a stopped Pod from its tab', () => {
+describe('reopening a stopped Pod by sending it a message', () => {
   it('restarts the Matriarch row from zero instead of counting the two days it spent stopped', async () => {
     const user = userEvent.setup();
     const { world, stoppedLaneId } = await stopScenario();
@@ -897,29 +914,32 @@ describe('reopening a stopped Pod from its tab', () => {
     mountWorkspace(world.api);
 
     await waitFor(() => {
-      expect(stopControl(stoppedPod)).not.toBeNull();
+      expect(laneRow(stoppedLaneId).querySelector('[data-pod-status]')).not.toBeNull();
     });
 
     at(STOPPED_AT);
-    await user.click(screen.getByRole('button', { name: 'Stop Stopped' }));
+    await sendExit(user);
     await waitFor(() => {
-      expect(runControl(stoppedPod)?.getAttribute('data-verb')).toBe('open');
+      expect(podTab(stoppedPod).querySelector('[data-status]')?.getAttribute('data-status')).toBe(
+        'closed',
+      );
     });
     await waitFor(() => {
       expect(laneRow(stoppedLaneId).textContent).toContain(LANE_STATUS_LABEL.stopped);
     });
+    // `/exit` succeeded, so its draft is gone before the next message is typed.
+    await waitFor(() => {
+      expect(composerInput().value).toBe('');
+    });
 
-    // THE GESTURE, two days later: the tab's Open control, the route to
-    // `pods.open` the UI offers a stopped Pod.
+    // THE GESTURE, two days later: a message sent from the stopped Pod's
+    // composer, the route to `pods.open` the UI offers a closed Pod.
     at(REOPENED_AT);
-    const open = runControl(stoppedPod);
-    if (open === null) throw new Error(`no Open control on the stopped Pod ${stoppedPod}`);
-    await user.click(open);
+    await sendMessage(user, 'hello');
 
     // The Matriarch is running again — governed by its Pod, so read on
-    // `data-pod-status` — and the Pod has a process to stop.
+    // `data-pod-status`.
     await waitFor(() => {
-      expect(stopControl(stoppedPod)).not.toBeNull();
       expect(laneRow(stoppedLaneId).querySelector('[data-pod-status]')).not.toBeNull();
     });
     expect(world.calls.podOpen).toEqual([stoppedPod]);

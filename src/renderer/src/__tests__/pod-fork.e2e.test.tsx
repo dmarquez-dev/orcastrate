@@ -20,7 +20,7 @@ import type { WorkspaceActions } from '../contracts/renderer-state';
 import { TEST_IDS } from '../contracts/renderer-view';
 import { NOTIFICATION_TEST_IDS } from '../notifications';
 import { PODS_CHROME_TEST_ID } from '../pods/PodsChrome';
-import { POD_TAB_FORK_TEST_ID, POD_TAB_OPEN_TEST_ID } from '../pods/PodTab';
+import { POD_TAB_FORK_TEST_ID } from '../pods/PodTab';
 import { renderedPodIds } from '../pods/test-fixtures';
 import { testId } from '../shell/contract-runtime';
 import { useWorkspaceActions } from '../state';
@@ -299,8 +299,8 @@ describe('a Pod that cannot be forked', () => {
     const control = forkControl(ALPHA);
     expect(control.hasAttribute('disabled')).toBe(false);
 
-    // From the run control, the very next Tab stop is the Fork control.
-    screen.getByTestId(testId(POD_TAB_OPEN_TEST_ID, ALPHA)).focus();
+    // From the tab button, the very next Tab stop is the Fork control.
+    screen.getByTestId(testId(TEST_IDS.podTab, ALPHA)).focus();
     await user.tab();
     expect(document.activeElement).toBe(control);
     expect(descriptionOf(control)).not.toBe('');

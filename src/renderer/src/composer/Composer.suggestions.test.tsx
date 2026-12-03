@@ -86,6 +86,7 @@ function Harness(props: {
       }}
       onSend={() => props.onSend?.()}
       onInterrupt={() => props.onInterrupt?.()}
+      onReconnect={() => undefined}
       commands={props.commands}
     />
   );
@@ -344,6 +345,7 @@ describe('Composer suggestions — an Esc dismissal lasts only while the draft i
         onChange={onChange}
         onSend={() => undefined}
         onInterrupt={() => undefined}
+        onReconnect={() => undefined}
         commands={THREE}
       />
     );

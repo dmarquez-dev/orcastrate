@@ -15,9 +15,8 @@
  *
  * NOTE, deliberately NOT copied from `lanes/LaneRow.source.test.ts`: that file
  * also forbids `useState|useEffect|useRef`. That assertion is specific to the
- * lane row. `PodTab.tsx` legitimately uses `useEffect` and `useRef` for the
- * delete-control focus rescue, which is an accessibility obligation, not a
- * clock.
+ * lane row. What this file guards is a CLOCK, and a hook a later accessibility
+ * obligation needs is not one.
  *
  * Default `node` environment: nothing here needs a DOM. A Vite `?raw` text
  * import rather than `node:fs` — no file under `src/renderer/**` may import a

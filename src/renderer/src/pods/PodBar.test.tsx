@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { BYPASS_PERMISSIONS_WARNING, TEST_IDS } from '../contracts/renderer-view';
 import { statusToken } from '../shell/contract-runtime';
 import { PodBar } from './PodBar';
-import { POD_TAB_DELETE_TEST_ID, POD_TAB_OPEN_TEST_ID, POD_TAB_STOP_TEST_ID } from './PodTab';
+import { POD_TAB_DELETE_TEST_ID } from './PodTab';
 import { renderedPodIds, tabVm } from './test-fixtures';
 
 // Imported for its `afterEach(cleanup)` side effect (`vitest.config.ts` sets
@@ -18,25 +18,21 @@ function renderBar(
 ) {
   const onReorder = vi.fn();
   const onSelect = vi.fn();
-  const onClose = vi.fn();
   const onNewPod = vi.fn();
-  const onOpen = vi.fn();
   const onDelete = vi.fn();
   const result = render(
     <PodBar
       forkingPodIds={new Set()}
-      onClose={onClose}
       onDelete={onDelete}
       onFork={vi.fn()}
       onNewPod={onNewPod}
-      onOpen={onOpen}
       onReorder={onReorder}
       onSelect={onSelect}
       tabs={tabs}
       {...overrides}
     />,
   );
-  return { ...result, onReorder, onSelect, onClose, onNewPod, onOpen, onDelete };
+  return { ...result, onReorder, onSelect, onNewPod, onDelete };
 }
 
 const THREE = [
@@ -148,50 +144,37 @@ describe('PodBar', () => {
     expect(screen.getByTestId(TEST_IDS.newPodButton)).toBeDefined();
   });
 
-  /*
-   * REWRITTEN. This used to click a control named "Close Charlie" that every
-   * tab carried. There is no such control: an OPENED Pod carries a Stop
-   * control, and a stopped one carries a run control and a delete control.
-   */
-  it('wires select, stop and new Pod', () => {
-    const { onSelect, onClose, onNewPod } = renderBar(THREE);
+  it('wires select and new Pod', () => {
+    const { onSelect, onNewPod } = renderBar(THREE);
     fireEvent.click(screen.getByTestId(`${TEST_IDS.podTab}:b`));
-    // Charlie is `waiting`, i.e. opened, so its run/stop control is Stop.
-    fireEvent.click(screen.getByRole('button', { name: 'Stop Charlie' }));
     fireEvent.click(screen.getByTestId(TEST_IDS.newPodButton));
     expect(onSelect).toHaveBeenCalledWith('b');
-    expect(onClose).toHaveBeenCalledWith('c');
     expect(onNewPod).toHaveBeenCalledTimes(1);
   });
 
-  it('wires the run control and the delete control to the right Pod', () => {
-    const { onOpen, onDelete, onClose } = renderBar([
+  it('wires the delete control on each row to its own Pod, a running one included', () => {
+    const { onDelete } = renderBar([
       tabVm({ id: 'a', title: 'Alpha', status: 'closed', opened: false }),
       tabVm({ id: 'b', title: 'Bravo', status: 'running' }),
     ]);
 
-    fireEvent.click(screen.getByTestId(`${POD_TAB_OPEN_TEST_ID}:a`));
+    fireEvent.click(screen.getByTestId(`${POD_TAB_DELETE_TEST_ID}:b`));
     fireEvent.click(screen.getByTestId(`${POD_TAB_DELETE_TEST_ID}:a`));
 
-    expect(onOpen).toHaveBeenCalledWith('a');
-    expect(onDelete).toHaveBeenCalledWith('a');
-    expect(onClose).not.toHaveBeenCalled();
+    expect(onDelete.mock.calls).toEqual([['b'], ['a']]);
   });
 
-  it('offers the delete control only on the row with no live process', () => {
+  it('offers no start, stop or reconnect control on any row', () => {
     renderBar([
       tabVm({ id: 'a', title: 'Alpha', status: 'closed', opened: false }),
       tabVm({ id: 'b', title: 'Bravo', status: 'running' }),
+      tabVm({ id: 'c', title: 'Charlie', status: 'beached', opened: false }),
     ]);
 
-    // Both halves in one render, so neither absence is satisfied by an empty
-    // bar: Alpha has run + delete, Bravo has stop and no delete.
-    expect(screen.getByTestId(`${POD_TAB_OPEN_TEST_ID}:a`)).toBeDefined();
-    expect(screen.getByTestId(`${POD_TAB_DELETE_TEST_ID}:a`)).toBeDefined();
-    expect(screen.getByTestId(`${POD_TAB_STOP_TEST_ID}:b`)).toBeDefined();
-
-    expect(screen.queryByTestId(`${POD_TAB_DELETE_TEST_ID}:b`)).toBeNull();
-    expect(screen.queryByLabelText('Delete Bravo')).toBeNull();
-    expect(screen.queryByTestId(`${POD_TAB_STOP_TEST_ID}:a`)).toBeNull();
+    // Present-first: every row's delete control is there.
+    for (const id of ['a', 'b', 'c']) {
+      expect(screen.getByTestId(`${POD_TAB_DELETE_TEST_ID}:${id}`)).toBeDefined();
+    }
+    expect(screen.queryAllByRole('button', { name: /^(Open|Stop|Reconnect) / })).toEqual([]);
   });
 });

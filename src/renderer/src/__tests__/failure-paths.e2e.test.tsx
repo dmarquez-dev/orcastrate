@@ -47,10 +47,11 @@
  *
  * THIS SESSION MOVED TWO NAMES OFF THE ALLOWLIST, and they are the two the
  * backlog recorded as invoke channels with no affordance calling them.
- * `pod:delete` gained the stopped tab's red control and its confirmation;
- * `pod:reconnect` gained the beached tab's run control. Both now surface their
- * failure — the confirmation renders it inline, `PodsChrome` renders the run
- * failure above the bar — so the split is fourteen and seven. NEITHER WAS
+ * `pod:delete` gained the tab's red control and its confirmation;
+ * `pod:reconnect` gained a beached Pod's control — today the composer's
+ * Reconnect. Both now surface their failure — the confirmation renders it
+ * inline, a failed reconnect is an error notification in the viewport — so
+ * the split is fourteen and seven. NEITHER WAS
  * REACHED BY CLICKING BUTTONS AT RANDOM: the confirmation's Cancel precedes
  * its Delete in DOM order, so the generic sweep closes the dialog before it
  * can confirm, and no Pod in the fixture is beached until this file makes one.
@@ -87,12 +88,8 @@ import { COPY } from '../helm/copy';
 import { HELM_SAFETY_TEST_IDS } from '../helm/test-ids';
 import { NOTIFICATION_TEST_IDS } from '../notifications';
 import { DELETE_POD_TEST_IDS } from '../pods/DeletePodDialog';
-import {
-  POD_TAB_DELETE_TEST_ID,
-  POD_TAB_FORK_TEST_ID,
-  POD_TAB_OPEN_TEST_ID,
-  POD_TAB_STOP_TEST_ID,
-} from '../pods/PodTab';
+import { POD_TAB_DELETE_TEST_ID, POD_TAB_FORK_TEST_ID } from '../pods/PodTab';
+import { COMPOSER_RECONNECT_TEST_ID } from '../composer';
 import {
   ipcError,
   makeStubBeachcomberEntries,
@@ -425,8 +422,7 @@ async function driveHelmPanel(user: UserEvent, watch: ScreenWatcher): Promise<vo
  *
  * The scripted steps come first and in this order because they depend on each
  * other: the permission card must be answered while Bravo is still active, and
- * creating a Pod is the ONLY path to an opened Pod, which the composer needs
- * before it will send.
+ * the send that opens a Pod is made from the Pod that create just produced.
  */
 async function driveEveryAffordance(
   user: UserEvent,
@@ -473,24 +469,13 @@ async function driveEveryAffordance(
   await clickIfPresent(user, watch, TEST_IDS.newPodSubmit);
 
   /*
-   * `pod:open`, FROM THE TAB THAT CREATE JUST PRODUCED.
+   * `pod:open` THEN `pod:send`, FROM THE POD THAT CREATE JUST PRODUCED.
    *
-   * Create no longer starts the process (`contracts/pod-verbs.ts` Part B), so
-   * the composer of a freshly created Pod is disabled and `pod:send` is
-   * unreachable until something opens it. This step is what keeps `podSend`
-   * classifiable at all; without it the channel is never invoked and
-   * misreports as one with no error surface.
-   *
-   * Reached by the control's ACCESSIBLE NAME rather than by the created Pod's
-   * id, which is the stub's to choose.
+   * Create does not start the process (`contracts/pod-verbs.ts` Part B); the
+   * created Pod is active and closed, and a message sent from its composer
+   * opens it first and then sends. This one step is what reaches both
+   * channels.
    */
-  const created = screen.queryByRole('button', { name: 'Open Charlie' });
-  if (created !== null) {
-    await user.click(created);
-    await settle(watch);
-  }
-
-  // A send from the Pod that was just opened: `pod:send`.
   await typeIfPresent(user, watch, TEST_IDS.composerInput, 'are you there');
   await clickIfPresent(user, watch, TEST_IDS.composerSend);
 
@@ -498,34 +483,37 @@ async function driveEveryAffordance(
   // a button, so the sweep below cannot reach it.
   await typeIfPresent(user, watch, TEST_IDS.composerInput, '{Escape}');
 
+  /*
+   * `pod:close`: `/exit` from the composer. It is typed, not clicked, so the
+   * sweep below cannot reach it. Esc closes the suggestion list `/exit`
+   * opens, so the Enter that follows submits it rather than accepting the
+   * row.
+   */
+  await typeIfPresent(user, watch, TEST_IDS.composerInput, '/exit{Escape}{Enter}');
+
   // Everything the shell offers that is not named above, MINUS the panel
   // strip: opening a panel replaces the body, and which panel is open must not
   // be decided by DOM order halfway through a sweep.
   await clickEveryEnabledButton(user, watch, isPanelStripOpenButton);
 
   /*
-   * `pod:reconnect`. No Pod in the fixture is beached, and the verb the run
-   * control offers is a pure function of status — so the status is pushed
-   * first, exactly as main would push it, and then the SAME control the sweep
-   * has already clicked once now routes to the other verb.
+   * `pod:reconnect`. No Pod in the fixture is beached, and the composer
+   * offers Reconnect only for a beached Pod — so the status is pushed first,
+   * exactly as main would push it, then Bravo is selected and its composer's
+   * Reconnect activated.
    */
   act(() => {
     api.emit.podStatus({ podId: BRAVO_ID, status: 'beached' });
   });
   await settle(watch);
-  await clickIfPresent(user, watch, testId(POD_TAB_OPEN_TEST_ID, BRAVO_ID));
+  await clickIfPresent(user, watch, testId(TEST_IDS.podTab, BRAVO_ID));
+  await clickIfPresent(user, watch, COMPOSER_RECONNECT_TEST_ID);
 
   /*
-   * `pod:delete`, driven deliberately for TWO reasons the generic sweep cannot
-   * overcome. The delete control exists only while the Pod has no process, and
-   * the sweep may well have opened this one; and inside the confirmation the
+   * `pod:delete`, driven deliberately because inside the confirmation the
    * Cancel button precedes Delete in DOM order, so a sweep that clicks every
    * button in order closes the dialog before it can confirm.
    */
-  act(() => {
-    api.emit.podStatus({ podId: ALPHA_ID, status: 'closed' });
-  });
-  await settle(watch);
   await clickIfPresent(user, watch, testId(POD_TAB_DELETE_TEST_ID, ALPHA_ID));
   await clickIfPresent(user, watch, DELETE_POD_TEST_IDS.confirm);
 
@@ -746,10 +734,11 @@ describe('the message main wrote is the message on screen', () => {
    * than repaired because there is nothing left to repair it into — the
    * surface it asserted on no longer exists.
    *
-   * `pod:open` still has an error surface, from the tab's run control, and the
-   * test that replaces it drives exactly that.
+   * `pod:open` still has an error surface: a send on a closed Pod opens it
+   * first, and a failed open is reported in the composer, where the user
+   * acted. The test that replaces it drives exactly that.
    */
-  it('shows the pods.open failure above the Pod bar when the run control cannot start the Pod', async () => {
+  it('shows the pods.open failure in the composer when a send cannot start the Pod, keeping the draft', async () => {
     const user = userEvent.setup();
     const api = stubOrcastrateApi({
       pods: { list: async () => ({ ok: true, value: [POD_ALPHA] }) },
@@ -758,15 +747,20 @@ describe('the message main wrote is the message on screen', () => {
 
     mountWorkspace(api);
 
-    await user.click(await screen.findByTestId(testId(POD_TAB_OPEN_TEST_ID, ALPHA_ID)));
+    const input = (await screen.findByTestId(TEST_IDS.composerInput)) as HTMLTextAreaElement;
+    await user.type(input, 'hello');
+    await user.click(screen.getByTestId(TEST_IDS.composerSend));
     await flushPendingWork();
 
-    // Whatever main wrote, word for word — no wrapper sentence around it.
-    const alert = await screen.findByRole('alert');
-    expect(alert.textContent).toBe('the CLI would not start');
-    // The row survives and the control survives: the app is still driveable.
+    // Whatever main wrote, word for word — in the composer's error.
+    const error = await screen.findByTestId('composer-error');
+    expect(error.getAttribute('role')).toBe('alert');
+    expect(error.textContent).toContain('the CLI would not start');
+    // The row survives, nothing was sent, and the draft is kept: the app is
+    // still driveable.
     expect(screen.getByTestId(testId(TEST_IDS.podTab, ALPHA_ID))).toBeDefined();
-    expect(screen.getByTestId(testId(POD_TAB_OPEN_TEST_ID, ALPHA_ID))).toBeDefined();
+    expect(api.calls.podSend).toEqual([]);
+    expect(input.value).toBe('hello');
   });
 
   it('shows the pods.reconnect failure above the Pod bar and leaves the beached Pod listed', async () => {
@@ -779,9 +773,7 @@ describe('the message main wrote is the message on screen', () => {
 
     mountWorkspace(api);
 
-    const control = await screen.findByTestId(testId(POD_TAB_OPEN_TEST_ID, beached.id));
-    expect(control.getAttribute('data-verb')).toBe('reconnect');
-    await user.click(control);
+    await user.click(await screen.findByTestId(COMPOSER_RECONNECT_TEST_ID));
     await flushPendingWork();
 
     const alert = await screen.findByRole('alert');
@@ -919,19 +911,18 @@ describe('the message main wrote is the message on screen', () => {
 
     mountWorkspace(api);
 
-    // CREATE MAKES A ROW AND STOPS, so this is two steps now: create the Pod,
-    // then start it from the run control on the tab that just appeared. The
-    // composer needs an opened Pod before it will send at all, and reaching it
-    // through the run control is what proves the two-step flow ends somewhere
-    // a message can leave from.
+    // CREATE MAKES A ROW AND STOPS, so the send below is what starts the Pod:
+    // it opens the created Pod first and then sends, and the send is what
+    // fails. That proves the create flow ends somewhere a message can leave
+    // from.
     await user.click(await screen.findByTestId(TEST_IDS.newPodButton));
     await user.type(screen.getByTestId(TEST_IDS.newPodTitleInput), 'Charlie');
     await user.click(screen.getByTestId(TEST_IDS.newPodBrowseButton));
     await user.click(await screen.findByTestId(TEST_IDS.newPodSubmit));
-    await user.click(await screen.findByRole('button', { name: 'Open Charlie' }));
     await waitFor(() => {
-      expect(screen.queryByTestId('composer-disabled-note')).toBeNull();
+      expect(screen.queryByTestId(TEST_IDS.newPodDialog)).toBeNull();
     });
+    expect(screen.queryByTestId('composer-disabled-note')).toBeNull();
 
     const input = await screen.findByTestId(TEST_IDS.composerInput);
     api.failInvoke('podSend', ipcError('NOT_RUNNING', 'the Pod stopped before that arrived'));
@@ -939,6 +930,7 @@ describe('the message main wrote is the message on screen', () => {
     await user.type(input, 'are you there');
     await user.click(screen.getByTestId(TEST_IDS.composerSend));
     await flushPendingWork();
+    expect(api.calls.podOpen).toHaveLength(1);
 
     expect(screen.getByTestId('composer-error').textContent).toContain(
       'the Pod stopped before that arrived',
@@ -996,7 +988,12 @@ describe('the message main wrote is the message on screen', () => {
 
     mountWorkspace(api);
 
-    await user.click(await screen.findByTestId(testId(POD_TAB_STOP_TEST_ID, ALPHA_ID)));
+    // `/exit` from the composer. Esc closes the suggestion list it opens, so
+    // the Enter that follows submits it rather than accepting the row.
+    await user.click(await screen.findByTestId(TEST_IDS.composerInput));
+    await user.keyboard('/exit');
+    await user.keyboard('{Escape}');
+    await user.keyboard('{Enter}');
     await flushPendingWork();
 
     await expectAlertInViewport('the Pod would not stop');

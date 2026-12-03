@@ -692,6 +692,39 @@ describe('backfill paging (criterion 7)', () => {
     expect(runtimeOf(store).transcripts['lane-matriarch']?.events).toHaveLength(14);
   });
 
+  it('asks main to start at the latest /clear on every page: fromLatestClear is true on the first and the second', async () => {
+    const pages: ReadEventsResponse[] = [
+      { events: range(1, 5), hasMore: true },
+      { events: range(6, 8), hasMore: false },
+    ];
+    const requests: Parameters<StubOrcastrateApi['events']['read']>[0][] = [];
+    let read = 0;
+    const api = stubOrcastrateApi({
+      events: {
+        read: async (req): Promise<IpcResult<ReadEventsResponse>> => {
+          requests.push(req);
+          const page = pages[read] ?? { events: [], hasMore: false };
+          read += 1;
+          return { ok: true, value: page };
+        },
+      },
+    });
+    const store = makeStore(api);
+
+    await store.actions.loadMoreEvents(POD);
+    await store.actions.loadMoreEvents(POD);
+
+    expect(requests).toHaveLength(2);
+    const [first, second] = requests;
+    if (first === undefined || second === undefined) throw new Error('expected two events.read requests');
+    expect(first.afterSeq).toBe(0);
+    expect(first.fromLatestClear).toBe(true);
+    // Page two pages forward from the cursor; the flag still rides along, and
+    // main ignores it there because `afterSeq > 0`.
+    expect(second.afterSeq).toBe(5);
+    expect(second.fromLatestClear).toBe(true);
+  });
+
   it('asks for the configured pageSize verbatim, even above 5000, and a shorter page is not the end', async () => {
     const limits: (number | undefined)[] = [];
     let read = 0;

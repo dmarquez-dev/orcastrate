@@ -1,0 +1,209 @@
+{
+  "session": "20261202-2053-composer-exit-command",
+  "createdAt": "2026-12-02T23:03:14Z",
+  "track": "standard",
+  "baseBranch": "main",
+  "contracts": [
+    "contracts/event-store-latest-clear.ts",
+    "contracts/read-events-from-latest-clear.ts",
+    "contracts/composer-state.ts",
+    "contracts/pod-lifecycle-actions.ts"
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "EventStore.latestClearSeq: find a Pod's latest /clear boundary",
+      "agent": "sir-database-engineer",
+      "domain": "database",
+      "owns": [
+        "src/shared/contracts/event-store.ts",
+        "src/main/store/sqlite-event-store.ts",
+        "tests/unit/store/latest-clear-seq.test.ts"
+      ],
+      "dependsOn": [],
+      "acceptance": [
+        "C1: Throughout, W is C:/Users/dmarq/Development/Repos/orcastrate/.claude-worktrees/20261202-2053-composer-exit-command. The `EventStore` interface in W/src/shared/contracts/event-store.ts declares `latestClearSeq(podId: PodId): Seq | null` with the semantics and error cases contract C1 (contracts/event-store-latest-clear.ts) states, and `SqliteEventStore` in W/src/main/store/sqlite-event-store.ts implements it as one SELECT wrapped in the store's existing `guard('latestClearSeq', ...)`.",
+        "C2: No table, column, index or migration is added: W/src/main/store/schema.ts is outside this task's ownership and `npx --prefix W vitest run --root W tests/unit/store/schema.test.ts tests/unit/store/migration-frozen.test.ts` exits 0 with a RUN line naming W (preserved). Encodes the database discipline rule 'An index is justified by a query that exists. Speculative indexes cost writes and buy nothing.'",
+        "C3: A new test file W/tests/unit/store/latest-clear-seq.test.ts, against a real in-memory `SqliteEventStore`, asserts `latestClearSeq` returns `null` for a Pod that has events but no /clear boundary.",
+        "C4: The same file asserts it returns the boundary's seq for a Pod with one /clear boundary carried in `payload.subtype`.",
+        "C5: The same file asserts it returns the boundary's seq when the marker is carried ONLY in `payload.data.subtypeMarker` (payload.subtype a non-marker string), and returns `null` for a Pod whose only boundary-carrying event has `payload.subtype` is `CONVERSATION_COMPACTED_SUBTYPE` while `payload.data.subtypeMarker` is `CONVERSATION_CLEARED_SUBTYPE` (the subtype carrier answers, as `conversationBoundaryOf` in src/renderer/src/transcript/transcript-filter.ts does).",
+        "C6: The same file asserts that with two /clear boundaries it returns the greater seq. Demonstrated by injecting `MIN(` in place of `MAX(` (or the equivalent ordering flip) at the one site in `latestClearSeq`'s SQL, running only this test file, reporting the failure, and reverting (revert verified by `cmp` against a scratch copy taken before the injection).",
+        "C7: The same file asserts that a /compact boundary (`CONVERSATION_COMPACTED_SUBTYPE`) with a higher seq than the latest /clear does not change the answer, and a Pod with only a /compact boundary returns `null`. Demonstrated by injecting `CONVERSATION_COMPACTED_SUBTYPE` in place of `CONVERSATION_CLEARED_SUBTYPE` at the one bound parameter in `latestClearSeq`, under the same one-injection-at-a-time protocol as C6.",
+        "C8: The same file asserts a /clear boundary in a different Pod never contributes, and an unknown podId returns `null` without throwing.",
+        "C9: Both markers are referenced only through imports from src/shared/conversation-boundary.ts, never as quoted literals (lesson .sir/lessons.md:50; guard tests/unit/shared/conversation-boundary-single-definition.test.ts). `npx --prefix W vitest run --root W tests/unit/shared/conversation-boundary-single-definition.test.ts` exits 0.",
+        "C10: `npx --prefix W vitest run --root W tests/unit/store` exits 0 and its RUN line names W (lesson .sir/lessons.md:30)."
+      ]
+    },
+    {
+      "id": "T2",
+      "title": "events.read fromLatestClear in main, and pin delete-of-open-Pod disposal",
+      "agent": "sir-backend-engineer",
+      "domain": "backend",
+      "owns": [
+        "src/shared/contracts/ipc.ts",
+        "src/main/ipc/validate.ts",
+        "src/main/pod-manager/pod-manager.ts",
+        "tests/unit/ipc/events-read-from-latest-clear.test.ts",
+        "tests/unit/pod-manager/delete-open-pod.test.ts"
+      ],
+      "dependsOn": ["T1"],
+      "acceptance": [
+        "C1: Throughout, W is C:/Users/dmarq/Development/Repos/orcastrate/.claude-worktrees/20261202-2053-composer-exit-command. `ReadEventsRequest` in W/src/shared/contracts/ipc.ts gains `fromLatestClear?: boolean` with the semantics and error cases of contract C2 (contracts/read-events-from-latest-clear.ts); `PodManager.readEvents` implements them by calling `EventStore.latestClearSeq` (contract C1).",
+        "C2: A new file W/tests/unit/ipc/events-read-from-latest-clear.test.ts drives the registered `events.read` handler (the tests/unit/ipc/helpers.ts harness, real `SqliteEventStore`) and asserts that a Pod whose stored events have seqs below and above a /clear boundary at seq k answers `{ podId, afterSeq: 0, fromLatestClear: true }` with a first event of seq k and no event below k. Demonstrated twice, one injection live at a time, each reverted and the revert verified by `cmp` against a scratch copy: (a) delete the line in `requireReadEventsRequest` (W/src/main/ipc/validate.ts) that copies `fromLatestClear`; (b) make `PodManager.readEvents` ignore the flag. Report the failing test and site for each.",
+        "C3: Regression pin beside C2 (it also holds at 0ef5631, where the validator drops the unknown key; C2 does not): the same file asserts that for a Pod with no /clear boundary the flagged request answers exactly what the unflagged request answers (events and hasMore deep-equal).",
+        "C4: Regression pin beside C2, holding at 0ef5631 for the same reason as C3: the same file asserts that with `afterSeq > 0` the flag is ignored (deep-equal to the unflagged read with the same afterSeq).",
+        "C5: The same file asserts that the unflagged read still returns the pre-clear events (seq < k): hiding is not deleting (preserved, newly tested).",
+        "C6: The same file asserts `hasMore` keeps its meaning under the flag: with `limit` smaller than the number of events from k on, the first page answers `hasMore: true` and the last page `false`.",
+        "C7: The same file asserts `fromLatestClear` values `'yes'` and `1` each answer `INVALID_ARGUMENT`, and `false` behaves as absent.",
+        "C8: A new file W/tests/unit/pod-manager/delete-open-pod.test.ts (tests/unit/pod-manager/helpers.ts harness) asserts that `deletePod` on a Pod that `openPod` opened stops its runner exactly once (`stopCalls === 1`) and leaves no Pod row (`getPod` null). This is preserved behaviour (pod-manager.ts:475-478 at 0ef5631 already calls `#dispose`), newly tested: no test at base deletes an OPEN Pod (tests/unit/pod-manager/lifecycle.test.ts:227 deletes a beached one). Demonstrated by removing `await this.#dispose(podId);` from `deletePod` (the one site), running only this file, reporting the failure, reverting and verifying the revert by `cmp`.",
+        "C9: The /clear and /compact markers are referenced only through imports from src/shared/conversation-boundary.ts (lesson .sir/lessons.md:50); `npx --prefix W vitest run --root W tests/unit/shared/conversation-boundary-single-definition.test.ts` exits 0.",
+        "C10: `forkPod` is untouched (E4). Reviewer-run, not implementer-run (lesson .sir/lessons.md:52): `git -C W diff 0ef5631 -- src/main/pod-manager/pod-manager.ts` shows no hunk inside `forkPod` (which starts at pod-manager.ts:570 at 0ef5631).",
+        "C11: `npx --prefix W vitest run --root W tests/unit/ipc tests/unit/pod-manager tests/unit/store tests/unit/shared` exits 0 and its RUN line names W."
+      ]
+    },
+    {
+      "id": "T3",
+      "title": "State layer: composer enabled on a closed Pod, send opens it, transcript cut at the latest /clear",
+      "agent": "sir-frontend-engineer",
+      "domain": "frontend",
+      "owns": [
+        "src/renderer/src/contracts/renderer-state.ts",
+        "src/renderer/src/state/store.ts",
+        "src/renderer/src/state/store.test.ts",
+        "src/renderer/src/state/workspace-provider.tsx",
+        "src/renderer/src/state/workspace-provider.test.tsx",
+        "src/renderer/src/state/composer-send-open.test.ts",
+        "src/renderer/src/state/transcript-clear-cut.test.tsx"
+      ],
+      "dependsOn": ["T2", "T4"],
+      "acceptance": [
+        "C1: Throughout, W is C:/Users/dmarq/Development/Repos/orcastrate/.claude-worktrees/20261202-2053-composer-exit-command. `ComposerState.disabledReason` and the `sendComposer` docblock in W/src/renderer/src/contracts/renderer-state.ts state exactly what contract C3 (contracts/composer-state.ts) states; the `'not-opened'` member is gone from the union.",
+        "C2: `deriveComposer` (workspace-provider.tsx) gives `disabled: false, disabledReason: null` for a `'closed'` Pod. A test in workspace-provider.test.tsx asserts the composer state for each of the five `PodStatus` values ('closed', 'idle', 'running', 'waiting', 'beached'; events.ts:99), with 'waiting' also covered with a pending permission giving 'awaiting-permission'. Red step: the 'closed' case run against the unchanged deriveComposer fails; report command and failure.",
+        "C3: A new file W/src/renderer/src/state/composer-send-open.test.ts asserts that `sendComposer` on a `'closed'` Pod issues `pods.open(podId)` and then `pods.send(podId, text)`, in that order (one call log recorded by the stub), and clears the text on success. Demonstrated by removing the open branch from `sendComposer` (one site, store.ts), running only this file, reporting the failure, reverting and verifying the revert by `cmp` against a scratch copy.",
+        "C4: The same file asserts that when `pods.open` fails on send: `pods.send` is not called, `ComposerState.error` is the open's `IpcError`, the text is kept, `sending` is false, and the action resolves `{ ok: false }`.",
+        "C5: The same file asserts that `sending` is true while the `pods.open` it issued is still pending (a deferred promise the test resolves), and false after.",
+        "C6: Preserved, newly tested (true at 0ef5631, where `sendComposer` never opens; pinned so the new branch cannot widen): the same file asserts that for each of 'idle', 'running', 'waiting' and 'beached' `sendComposer` issues no `pods.open` and no `pods.reconnect` (four cases).",
+        "C7: Preserved, newly tested (true at 0ef5631 because a deleted Pod's runtime text reads ''): the same file asserts that after `deletePod` succeeds for a Pod, `sendComposer` for that id issues no `pods.open` and no `pods.send` (lessons .sir/lessons.md:36 and :37: the `deletedPods` tombstone, store.ts:257, must hold before any IPC the new branch adds).",
+        "C8: Every `events.read` that `loadMoreEvents` issues carries `fromLatestClear: true` (contract C2). A test asserts it on the first page and on a second page. Demonstrated by deleting the field at its one site in store.ts, running only that test file, reporting the failure, reverting and verifying by `cmp`.",
+        "C9: The transcript cut is DERIVED in `deriveTranscripts` (workspace-provider.tsx) and stores no new field in the runtime state, per the frontend discipline rule 'Derived values are computed, never stored.' For the active Pod it takes the greatest seq of any loaded event, across all of that Pod's lanes, for which `conversationBoundaryOf(payload)` (imported from src/renderer/src/transcript/transcript-filter.ts; no second carrier predicate) returns `CONVERSATION_CLEARED_SUBTYPE`, and each lane's `TranscriptView.events` keeps only events with seq >= that value. With no /clear boundary loaded, `events` is unchanged.",
+        "C10: A new file W/src/renderer/src/state/transcript-clear-cut.test.tsx asserts that on the Matriarch lane the events before the boundary are absent from `TranscriptView.events` and the boundary event is its first element.",
+        "C11: The same file asserts that a Calf lane whose events all precede the boundary has an empty `events` array, and a Calf lane with events after it keeps those events.",
+        "C12: The same file asserts that with two /clear boundaries the cut is at the later one. Demonstrated by making the cut use the earliest boundary instead of the latest (one site), running only this file, reporting the failure, reverting and verifying by `cmp`.",
+        "C13: The same file asserts that a /compact boundary hides nothing: every event before a `CONVERSATION_COMPACTED_SUBTYPE` boundary stays in `events` (behaviour unchanged, newly tested). Demonstrated by making the cut accept the compacted marker too (one site), under the same protocol.",
+        "C14: The same file asserts that a /clear boundary arriving through the live event push, after earlier events were already loaded by backfill, removes those earlier events from `events`.",
+        "C15: Both markers are referenced only through imports (lesson .sir/lessons.md:50); `npx --prefix W vitest run --root W tests/unit/shared/conversation-boundary-single-definition.test.ts` exits 0.",
+        "C16: `npx --prefix W vitest run --root W src/renderer/src/state` exits 0 and its RUN line names W; it includes src/renderer/src/state/isolation.test.ts (state imports no node builtin and no routing-mode branch; preserved)."
+      ]
+    },
+    {
+      "id": "T4",
+      "title": "Pod tab: remove the play/pause toggle, offer Delete for every Pod, move stop/reconnect into hooks",
+      "agent": "sir-frontend-engineer",
+      "domain": "frontend",
+      "owns": [
+        "src/renderer/src/contracts/renderer-view.ts",
+        "src/renderer/src/pods/PodTab.tsx",
+        "src/renderer/src/pods/PodTab.test.tsx",
+        "src/renderer/src/pods/PodTab.source.test.ts",
+        "src/renderer/src/pods/PodBar.tsx",
+        "src/renderer/src/pods/PodBar.test.tsx",
+        "src/renderer/src/pods/PodBar.module.css",
+        "src/renderer/src/pods/PodBar.styles.test.ts",
+        "src/renderer/src/pods/PodBarPanel.tsx",
+        "src/renderer/src/pods/PodBarPanel.test.tsx",
+        "src/renderer/src/pods/PodsChrome.tsx",
+        "src/renderer/src/pods/PodsChrome.test.tsx",
+        "src/renderer/src/pods/DeletePodDialog.tsx",
+        "src/renderer/src/pods/run-control.ts",
+        "src/renderer/src/pods/run-control.test.ts",
+        "src/renderer/src/pods/pod-lifecycle-actions.ts",
+        "src/renderer/src/pods/pod-lifecycle-actions.test.tsx"
+      ],
+      "dependsOn": [],
+      "acceptance": [
+        "C1: Throughout, W is C:/Users/dmarq/Development/Repos/orcastrate/.claude-worktrees/20261202-2053-composer-exit-command. A test in PodTab.test.tsx renders a tab for each of the five `PodStatus` values (events.ts:99) and asserts, for each, that no element has a `data-testid` starting `pod-tab-open:` or `pod-tab-stop:` and no button in the tab item is named starting `Open `, `Stop ` or `Reconnect `. Red step: the test run against the unchanged PodTab.tsx fails; report command and failure.",
+        "C2: W/src/renderer/src/pods/run-control.ts and run-control.test.ts no longer exist. Census: `grep -rlE \"POD_TAB_(OPEN|STOP)_TEST_ID|runControlFor|run-control\" W/src --include=*.ts --include=*.tsx --exclude=*.test.ts --exclude=*.test.tsx` listed 4 files at 0ef5631 (DeletePodDialog.tsx, PodsChrome.tsx, PodTab.tsx, run-control.ts) and lists 0 at this task's tip. Control that must not move: the same command with the pattern `POD_TAB_(FORK|DELETE)_TEST_ID` listed 1 file (PodTab.tsx) at 0ef5631 and lists the same 1 at tip.",
+        "C3: The toggle's callbacks are gone from the prop chain: `PodBarProps` in renderer-view.ts declares no `onClose`, and `grep -cwE \"on(Close|Open)\" W/src/renderer/src/pods/PodTab.tsx W/src/renderer/src/pods/PodBar.tsx W/src/renderer/src/pods/PodBarPanel.tsx W/src/renderer/src/pods/PodsChrome.tsx W/src/renderer/src/contracts/renderer-view.ts` printed 5, 7, 6, 2, 1 at 0ef5631 and prints 0 for each at tip.",
+        "C4: No comment or style in the Pod bar still describes the removed control: `grep -cE \"run/stop|run control|runControl|POD_TAB_OPEN|POD_TAB_STOP|not-opened\" W/src/renderer/src/pods/PodTab.tsx W/src/renderer/src/pods/PodsChrome.tsx W/src/renderer/src/pods/PodBar.tsx W/src/renderer/src/pods/PodBarPanel.tsx W/src/renderer/src/pods/DeletePodDialog.tsx W/src/renderer/src/pods/PodBar.module.css` printed 16, 6, 0, 0, 1, 9 at 0ef5631 and prints 0 for each at tip.",
+        "C5: A test in PodTab.test.tsx asserts that for each of the five `PodStatus` values the tab item holds exactly one Delete control (`pod-tab-delete:<podId>`, named `Delete <title>`). Red step: run against the unchanged PodTab.tsx, the 'idle', 'running' and 'waiting' cases fail (`showDeleteControl = !opened`, PodTab.tsx:163 at 0ef5631); report command and failure.",
+        "C6: A test in PodsChrome.test.tsx renders an 'idle' Pod, activates its Delete control, and asserts the confirmation dialog (`DELETE_POD_TEST_IDS.dialog`) is shown and `pods.delete` has not been called.",
+        "C7: The same PodsChrome.test.tsx test (or its sibling) then confirms and asserts `pods.delete` is called exactly once with `{ podId, deleteSession: false }`. Delete a Pod the test does not go on to act on (lesson .sir/lessons.md:36).",
+        "C8: The fork control is kept unchanged (E4): the fork button block of PodTab.tsx (lines 351-368 at 0ef5631) has the same attributes and handler at tip, and the fork tests in PodTab.test.tsx (the test at :205 at 0ef5631 among them) still exist and pass. The reviewer checks the block against `git show 0ef5631:src/renderer/src/pods/PodTab.tsx` (reviewer-run git).",
+        "C9: Reorder is kept: the PodBar.test.tsx tests 'drags the third tab to first and commits the FULL list in its new order' (:77 at 0ef5631) and 'offers a keyboard path to reorder' (:93) still exist and pass.",
+        "C10: `usePodStop` and `usePodReconnect` exist in W/src/renderer/src/pods/pod-lifecycle-actions.ts as contract C4 states. A new file pod-lifecycle-actions.test.tsx asserts for `usePodStop`: success with a listed Pod titled 'Alpha' raises info `Pod stopped: Alpha` keyed `pod-close` and resolves true.",
+        "C11: The same file asserts `usePodStop` for an unlisted podId raises the untitled info `Pod stopped` keyed `pod-close`.",
+        "C12: The same file asserts `usePodStop` failure raises the `IpcError.message` verbatim as an error keyed `pod-close` and resolves false. Demonstrated for C10-C12 by changing the success message prefix at its one site (e.g. `Pod closed:`), running only this file, reporting the failure, reverting and verifying by `cmp` against a scratch copy.",
+        "C13: The same file asserts `usePodReconnect` calls `pods.reconnect` and never `pods.open`, and on success raises info `Pod reconnected: <title>` keyed `pod-open`. Demonstrated by calling the `openPod` action in place of `reconnectPod` at its one site, under the same protocol.",
+        "C14: The same file asserts `usePodReconnect` failure raises the message verbatim keyed `pod-open` and resolves false.",
+        "C15: The notification wording has one production site: `grep -rnE \"message: ['\\`]Pod stopped\" W/src --include=*.ts --include=*.tsx --exclude=*.test.ts --exclude=*.test.tsx` printed 2 lines at 0ef5631 (PodsChrome.tsx:173 and :176) and prints 2 lines at tip, both in pod-lifecycle-actions.ts.",
+        "C16: `ComposerProps` in renderer-view.ts declares `onReconnect(): void` as contract C4 states (the declaration only; T5 implements it).",
+        "C17: `npx --prefix W vitest run --root W src/renderer/src/pods/PodTab.test.tsx src/renderer/src/pods/PodTab.source.test.ts src/renderer/src/pods/PodBar.test.tsx src/renderer/src/pods/PodBar.styles.test.ts src/renderer/src/pods/PodBarPanel.test.tsx src/renderer/src/pods/PodsChrome.test.tsx src/renderer/src/pods/pod-lifecycle-actions.test.tsx src/renderer/src/pods/DeletePodDialog.test.tsx src/renderer/src/pods/wording.test.ts src/renderer/src/pods/pod-status.test.ts` exits 0 and its RUN line names W. (pod-lifecycle.test.tsx mounts App and belongs to T6.)"
+      ]
+    },
+    {
+      "id": "T5",
+      "title": "Composer: /exit stops the Pod, /exit in autocomplete, Reconnect on a beached Pod",
+      "agent": "sir-frontend-engineer",
+      "domain": "frontend",
+      "owns": [
+        "src/renderer/src/App.tsx",
+        "src/renderer/src/composer/Composer.tsx",
+        "src/renderer/src/composer/Composer.module.css",
+        "src/renderer/src/composer/Composer.test.tsx",
+        "src/renderer/src/composer/Composer.suggestions.test.tsx",
+        "src/renderer/src/composer/index.ts",
+        "src/renderer/src/composer/exit-command.ts",
+        "src/renderer/src/composer/exit-command.test.ts",
+        "src/renderer/src/composer/exit-command.app.test.tsx"
+      ],
+      "dependsOn": ["T3", "T4"],
+      "acceptance": [
+        "C1: Throughout, W is C:/Users/dmarq/Development/Repos/orcastrate/.claude-worktrees/20261202-2053-composer-exit-command. W/src/renderer/src/composer/exit-command.ts exports `isExitCommand(text: string): boolean`, true exactly when `text.trim() === '/exit'`. exit-command.test.ts asserts true for '/exit' and for '  /exit\\n'.",
+        "C2: The same file asserts false for '/Exit', '/EXIT', '/exit now', '/quit', 'exit', '/exi' and '/exit/'. Demonstrated twice, one injection live at a time, each reverted and verified by `cmp` against a scratch copy: drop the `.trim()` (the whitespace case fails); lower-case the text before comparing (the '/Exit' case fails).",
+        "C3: exit-command.ts exports `EXIT_SLASH_COMMAND: SlashCommandInfo` (name 'exit', a non-empty description, argumentHint '', aliases []) and `withOrcastrateCommands(commands)`, which returns `EXIT_SLASH_COMMAND` first followed by `commands` in their order minus any entry named 'exit'. exit-command.test.ts asserts: for [] the result is [EXIT_SLASH_COMMAND]; for a list holding an SDK entry named 'exit' the result holds exactly one entry named 'exit' and it is `EXIT_SLASH_COMMAND` (identity); the SDK entries keep their order.",
+        "C4: `Composer` renders a button with `data-testid` `COMPOSER_RECONNECT_TEST_ID` ('composer-reconnect', exported from Composer.tsx) and accessible name 'Reconnect' when `state.disabledReason === 'beached'`, and activating it calls `onReconnect` once. Composer.test.tsx asserts this.",
+        "C5: Composer.test.tsx asserts the Reconnect control is absent for `disabledReason` null and 'awaiting-permission' (every member of the union in contract C3 covered). Encodes the frontend discipline rule 'Every interactive element is reachable and operable by keyboard alone': the test reaches the control with the Tab key.",
+        "C6: `DISABLED_COPY` has no 'not-opened' entry. Census: `grep -rl \"not-opened\" W/src --include=*.ts --include=*.tsx --exclude=*.test.ts --exclude=*.test.tsx` listed 4 files at 0ef5631 (Composer.tsx, renderer-state.ts, PodsChrome.tsx, workspace-provider.tsx) and lists 0 at this task's tip. Control: the same command for `awaiting-permission` listed 3 files (Composer.tsx, renderer-state.ts, workspace-provider.tsx) at 0ef5631 and lists the same 3 at tip.",
+        "C7: A new App-mounted test W/src/renderer/src/composer/exit-command.app.test.tsx (WorkspaceProvider with a stub api, as src/renderer/src/__tests__/harness.tsx does) asserts that on an active 'idle' Pod whose SDK command list is empty, focusing the textarea and typing '/' shows a suggestion row for `/exit`. The test focuses the textarea before typing (lesson .sir/lessons.md:34). Demonstrated by passing the unmerged `useSlashCommands()` list to `Composer` in App.tsx (one site), running only this file, reporting the failure, reverting and verifying by `cmp`.",
+        "C8: The same file asserts that on an 'idle' Pod, typing '/exit' and submitting it by either route calls `pods.close` once with that podId and does not call `pods.send`: Esc (closing the suggestion list) then Enter, and Enter to accept the '/exit' row then Enter again. A single Enter with the list open accepts the row, per the `ComposerProps.commands` docblock (renderer-view.ts:387 at 29896c9, 'Tab or Enter ACCEPTS the selected row'). Demonstrated by routing '/exit' to `sendComposer` in App's `onSend` (one site), under the same protocol.",
+        "C9: The same file asserts that after that `/exit` the notification `Pod stopped: <title>` is shown (raised through `usePodStop`, contract C4).",
+        "C10: The same file asserts that after a successful `/exit` the composer textarea's value is ''.",
+        "C11: Preserved, newly tested (paired with C8; rows also survive at 0ef5631, where '/exit' is merely sent): the same file asserts that a transcript row seeded before the `/exit` is still rendered after it.",
+        "C12: The same file asserts that when `pods.close` fails, its message is shown as a notification and the composer text is still '/exit'.",
+        "C13: Preserved, newly tested (true at 0ef5631): the same file asserts that '/exit now' is sent through `pods.send` verbatim and `pods.close` is not called.",
+        "C14: The same file asserts that on an active 'beached' Pod, activating the composer's Reconnect control calls `pods.reconnect` once, never `pods.open`, and shows `Pod reconnected: <title>`.",
+        "C15: `npx --prefix W vitest run --root W src/renderer/src/composer` exits 0 and its RUN line names W."
+      ]
+    },
+    {
+      "id": "T6",
+      "title": "Integration suite: migrate toggle-driven tests, pin the inventory and /clear end to end, repo-wide gates",
+      "agent": "sir-test-engineer",
+      "domain": "test",
+      "owns": [
+        "src/renderer/src/__tests__/**",
+        "src/renderer/src/pods/pod-lifecycle.test.tsx"
+      ],
+      "dependsOn": ["T5"],
+      "acceptance": [
+        "C1: Throughout, W is C:/Users/dmarq/Development/Repos/orcastrate/.claude-worktrees/20261202-2053-composer-exit-command. Every test in this task's ownership that drove the removed run/stop control now drives its replacement: a send for open, '/exit' for stop, the composer's Reconnect control (`COMPOSER_RECONNECT_TEST_ID`, contract C4) for a beached Pod. The report lists every `it` removed or retitled, each with the behaviour it pinned and where that behaviour is now pinned; no assertion about a kept behaviour (toast wording, keys, delete confirmation, fork, reorder) is dropped.",
+        "C2: An App-level test asserts that a bar holding one Pod of each of the five `PodStatus` values renders no element with a `data-testid` starting `pod-tab-open:` or `pod-tab-stop:`. Reviewer-reproduced: inject a button with `data-testid={testId('pod-tab-stop', pod.id)}` into the tab item at W/src/renderer/src/pods/PodTab.tsx (T4's file) and see this test fail.",
+        "C3: An App-level test asserts that an active 'closed' Pod's composer textarea is not read-only and no `composer-disabled-note` is rendered.",
+        "C4: An App-level test asserts that typing 'hello' and pressing Enter on a 'closed' Pod calls `pods.open` and then `pods.send(podId, 'hello')`, in that order. Reviewer-reproduced: remove the open branch from `sendComposer` in W/src/renderer/src/state/store.ts (T3's file) and see this test fail.",
+        "C5: An App-level test asserts that when `pods.open` fails on that send, the composer error shows the open's message, the text is kept and `pods.send` is not called.",
+        "C6: An App-level test asserts that an active 'beached' Pod's composer is read-only, shows the beached note and the Reconnect control, and that activating the control calls `pods.reconnect`.",
+        "C7: An App-level test asserts that an 'idle' Pod's Delete control opens the confirmation and that `pods.delete` is called only after Confirm.",
+        "C8: The message-alerting suite still asserts the `Pod stopped: <title>` info keyed `pod-close`, now raised by '/exit' (preserved wording, new route).",
+        "C9: Fork is kept: src/renderer/src/__tests__/pod-fork.e2e.test.tsx still holds 24 tests by `grep -cE \"^ *it[(]\" W/src/renderer/src/__tests__/pod-fork.e2e.test.tsx` (24 at 0ef5631; the plain `it(` substring over-counts to 25 at 0ef5631 and is not the instrument), and the one test that focused the removed open control (around :303 at 0ef5631) starts its Tab traversal from the tab button instead, still asserting the next Tab stop is the Fork control.",
+        "C10: Fork code is untouched (E4). Reviewer-run (lesson .sir/lessons.md:52): `git -C W diff --name-only 0ef5631 -- src/renderer/src/pods/fork-control.ts src/shared/fork-eligibility.ts src/main/store/schema.ts` prints nothing; the positive control, the same command with src/renderer/src/pods/PodTab.tsx appended, prints that path (lesson .sir/lessons.md:49).",
+        "C11: An App-level /clear test feeds, through the stub's events.read, a user message 'before', a /clear boundary event (built with `CONVERSATION_CLEARED_SUBTYPE` imported, never quoted; lesson .sir/lessons.md:50) and a user message 'after', and asserts 'before' is not rendered.",
+        "C12: The same test asserts the 'Conversation cleared' divider and 'after' are rendered. Reviewer-reproduced for C11-C12: remove the cut from `deriveTranscripts` in W/src/renderer/src/state/workspace-provider.tsx (T3's file) and see C11 fail.",
+        "C13: An App-level test asserts that after switching the transcript filter to show everything, 'before' is still not rendered.",
+        "C14: An App-level test asserts that with a /compact boundary in place of the /clear one, 'before' is rendered (behaviour unchanged).",
+        "C15: An App-level test asserts the first `events.read` the app issues for a Pod carries `fromLatestClear: true`.",
+        "C16: `npm --prefix W run typecheck` exits 0 (both `typecheck:node` and `typecheck:web`).",
+        "C17: `npm --prefix W test` exits 0, run with W as the working directory per the script (lesson .sir/lessons.md:31), and its RUN line names W. A failure in a test file no task owns is reported as an escalation, not edited."
+      ]
+    }
+  ]
+}

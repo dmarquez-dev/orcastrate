@@ -23,9 +23,9 @@ import {
   TRANSCRIPT_FILTER_TEST_IDS,
 } from '../contracts/renderer-view';
 import { disabledMessage } from '../composer/Composer';
+import { COMPOSER_RECONNECT_TEST_ID } from '../composer';
 import { DELETE_POD_COPY, DELETE_POD_TEST_IDS } from '../pods/DeletePodDialog';
-import { POD_TAB_DELETE_TEST_ID, POD_TAB_OPEN_TEST_ID } from '../pods/PodTab';
-import { runControlFor } from '../pods/run-control';
+import { POD_TAB_DELETE_TEST_ID } from '../pods/PodTab';
 import { filterToggleLabel } from '../transcript';
 import { steerPrefill } from '../state';
 import { testId } from '../shell/contract-runtime';
@@ -228,33 +228,29 @@ describe('Steer on a Calf lane', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Symptom 2: the composer sentence for a closed Pod, pinned verbatim
+// The composer sentence for a beached Pod, pinned verbatim
 // ---------------------------------------------------------------------------
 
 /**
- * THE COPY IS NOT REWRITTEN BY THIS SESSION, AND THAT IS THE POINT.
+ * ONLY A BEACHED POD'S COMPOSER IS DISABLED BY ITS STATUS. A `'closed'` Pod is
+ * started by sending it a message, so its composer is enabled and shows no
+ * note; a `'beached'` Pod keeps its composer read-only with this sentence, and
+ * the Reconnect control beside it is the way out.
  *
- * "This Pod is not running. Open it before sending a message." is exactly true
- * of a Pod whose `status` is `'closed'`, and it already names the way out — the
- * `Open` control that `status: 'closed'` puts on the tab. What changed under
- * the widened union is where the answer COMES FROM: `not-opened` is computed
- * from main's `status` instead of from a renderer-local default, so an HMR
- * reload of a LIVE Pod no longer shows the sentence at all.
- *
- * Both halves are asserted, and the sentence is compared two ways: against the
- * literal, so the WORDS are pinned, and against `disabledMessage`, so the copy
- * the app renders and the copy the composer declares cannot drift apart while
- * agreeing with each other.
+ * The sentence is compared two ways: against the literal, so the WORDS are
+ * pinned, and against `disabledMessage`, so the copy the app renders and the
+ * copy the composer declares cannot drift apart while agreeing with each
+ * other.
  */
-const NOT_OPENED_SENTENCE = 'This Pod is not running. Open it before sending a message.';
+const BEACHED_SENTENCE = 'This Pod is beached. Reconnect it before sending a message.';
 
-/** The composer's own copy for the rung a closed Pod lands on. */
-function notOpenedCopy(): string | null {
+/** The composer's own copy for the rung a beached Pod lands on. */
+function beachedCopy(): string | null {
   const state: ComposerState = {
     podId: 'pod-1',
     text: '',
     disabled: true,
-    disabledReason: 'not-opened',
+    disabledReason: 'beached',
     sending: false,
     error: null,
   };
@@ -272,13 +268,13 @@ function apiWithStatus(status: PodStatus): StubOrcastrateApi {
   });
 }
 
-describe('the composer sentence for a Pod that is not running', () => {
+describe('the composer sentence for a Pod that is beached', () => {
   it('is the contract copy, word for word, and the composer agrees with it', () => {
-    expect(notOpenedCopy()).toBe(NOT_OPENED_SENTENCE);
+    expect(beachedCopy()).toBe(BEACHED_SENTENCE);
   });
 
-  it('is shown, verbatim, for a Pod main reported as closed', async () => {
-    const api = apiWithStatus('closed');
+  it('is shown, verbatim, for a Pod main reported as beached', async () => {
+    const api = apiWithStatus('beached');
     mountWorkspace(api);
 
     const note = await screen.findByTestId('composer-disabled-note');
@@ -287,8 +283,8 @@ describe('the composer sentence for a Pod that is not running', () => {
     // `getByText` with a string matches an element's OWN text nodes in full,
     // so this is the verbatim sentence and not a substring of a longer one —
     // the aria-hidden `[!]` marker beside it is an element and is not counted.
-    expect(within(note).getByText(NOT_OPENED_SENTENCE)).toBe(note);
-    expect(note.textContent).toContain(notOpenedCopy());
+    expect(within(note).getByText(BEACHED_SENTENCE)).toBe(note);
+    expect(note.textContent).toContain(beachedCopy());
 
     // Disabled, and the reason is stated in TEXT rather than by appearance.
     const input = screen.getByTestId(TEST_IDS.composerInput) as HTMLTextAreaElement;
@@ -296,11 +292,15 @@ describe('the composer sentence for a Pod that is not running', () => {
     expect(input.getAttribute('aria-describedby')).toContain(note.id);
     expect(screen.getByTestId(TEST_IDS.composerSend).hasAttribute('disabled')).toBe(true);
 
-    // Nothing was opened to learn this: the status came from the reply.
+    // Nothing was opened or reconnected to learn this: the status came from
+    // the reply.
     expect(api.calls.podOpen).toEqual([]);
+    expect(api.calls.podReconnect).toEqual([]);
   });
 
-  for (const status of ['idle', 'running', 'waiting'] as const) {
+  // Every other member of `PodStatus`: the closed Pod's composer is enabled
+  // too, because a message is what starts it.
+  for (const status of ['closed', 'idle', 'running', 'waiting'] as const) {
     it(`is absent, with an enabled composer, for a Pod main reported as ${status}`, async () => {
       const api = apiWithStatus(status);
       mountWorkspace(api);
@@ -309,12 +309,13 @@ describe('the composer sentence for a Pod that is not running', () => {
       await waitFor(() => {
         expect(screen.queryByTestId('composer-disabled-note')).toBeNull();
       });
-      expect(screen.queryByText(NOT_OPENED_SENTENCE)).toBeNull();
+      expect(screen.queryByText(BEACHED_SENTENCE)).toBeNull();
 
       const input = screen.getByTestId(TEST_IDS.composerInput) as HTMLTextAreaElement;
       expect(input.readOnly).toBe(false);
 
-      // The HMR case: a live Pod is never opened again to find out it is live.
+      // Nothing is opened just by showing the Pod — for a live Pod this is the
+      // HMR case, and a closed Pod is opened only by a send.
       expect(api.calls.podOpen).toEqual([]);
     });
   }
@@ -325,7 +326,7 @@ describe('the composer sentence for a Pod that is not running', () => {
 // ---------------------------------------------------------------------------
 
 /**
- * THREE NEW USER-VISIBLE STRINGS, AND WHY EACH IS PINNED AS WORDS.
+ * USER-VISIBLE STRINGS, AND WHY EACH IS PINNED AS WORDS.
  *
  * Each is asserted TWICE: once against a literal typed out here, so the WORDS
  * are fixed and a rewording is a test failure rather than silent drift; and
@@ -342,16 +343,11 @@ describe('the composer sentence for a Pod that is not running', () => {
 const DELETE_HISTORY_SENTENCE = "This Pod's transcript history is removed permanently.";
 
 /**
- * The beached run control's accessible name, INCLUDING THE CAUSE.
- *
- * Design section 8 requires a beached Pod to keep an affordance carrying its
- * cause. Both run verbs draw the same play glyph, so the icon cannot carry the
- * distinction and the name must — and a keyboard user hears only the name.
+ * The beached Pod's way back: the composer's Reconnect control, by its
+ * accessible name. A Pod that simply is not running has no such control —
+ * its way back is a message.
  */
-const BEACHED_RUN_NAME = 'Reconnect Beached, stopped with an error';
-
-/** The same control for a Pod that simply is not running. */
-const CLOSED_RUN_NAME = 'Open Closed';
+const RECONNECT_NAME = 'Reconnect';
 
 /**
  * The filter toggle's name, WITH THE COUNT IN WORDS.
@@ -417,20 +413,23 @@ describe('the delete confirmation', () => {
   });
 });
 
-describe('the run control on a Pod with no process', () => {
-  it('names the cause for a beached Pod and does not for a merely closed one', async () => {
+describe('the way back for a Pod with no process', () => {
+  it("offers Reconnect, by name, in a beached Pod's composer and nothing in a merely closed one's", async () => {
+    const user = userEvent.setup();
     mountWorkspace(listing([BEACHED_POD, CLOSED_POD]));
 
-    const beached = await screen.findByTestId(testId(POD_TAB_OPEN_TEST_ID, BEACHED_POD.id));
-    const closed = screen.getByTestId(testId(POD_TAB_OPEN_TEST_ID, CLOSED_POD.id));
+    // The beached Pod is leftmost and active first.
+    await screen.findByTestId(testId(TEST_IDS.podTab, BEACHED_POD.id));
+    const control = await screen.findByTestId(COMPOSER_RECONNECT_TEST_ID);
+    expect(screen.getByRole('button', { name: RECONNECT_NAME })).toBe(control);
+    expect(control.textContent).toBe(RECONNECT_NAME);
 
-    expect(beached.getAttribute('aria-label')).toBe(BEACHED_RUN_NAME);
-    expect(closed.getAttribute('aria-label')).toBe(CLOSED_RUN_NAME);
-    // And the producer agrees, so the name and the verb cannot drift apart.
-    expect(runControlFor('beached', 'Beached').accessibleName).toBe(BEACHED_RUN_NAME);
-    expect(runControlFor('closed', 'Closed').accessibleName).toBe(CLOSED_RUN_NAME);
-    // Two not-open Pods in ONE reply: neither name can come from a constant.
-    expect(beached.getAttribute('aria-label')).not.toBe(closed.getAttribute('aria-label'));
+    // Two not-open Pods in ONE reply: the closed one offers no Reconnect.
+    await user.click(screen.getByTestId(testId(TEST_IDS.podTab, CLOSED_POD.id)));
+    await waitFor(() => {
+      expect(screen.queryByTestId(COMPOSER_RECONNECT_TEST_ID)).toBeNull();
+    });
+    expect(screen.queryByRole('button', { name: RECONNECT_NAME })).toBeNull();
   });
 });
 
