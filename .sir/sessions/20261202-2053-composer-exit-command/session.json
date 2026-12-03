@@ -1,0 +1,49 @@
+{
+  "id": "20261202-2053-composer-exit-command",
+  "name": "composer-exit-command",
+  "scope": "standard",
+  "branchType": "feat",
+  "integration": "pr",
+  "status": "WRAPPED",
+  "brief": "Let Claude Code's own commands drive a Pod's lifecycle in Orcastrate. Typing exactly /exit in the Composer stops the Pod through the existing closePod path, raising the same Pod stopped toast the Stop control raised, clearing the Composer text and keeping the transcript; /exit is offered in autocomplete as an Orcastrate-owned entry. The Composer stays enabled on a closed Pod, and sending a message opens the Pod (resuming its Claude Code session) and then sends. The Pod tab's play/pause toggle is removed; a beached Pod reconnects from a button in the Composer's beached note, and Delete is offered for every Pod, open ones included, still behind its confirmation. After a /clear the transcript shows only what follows the latest /clear, in every lane and filter mode, while earlier events stay in the database; main's events.read gains a fromLatestClear flag so backfill starts at that boundary. /compact, fork and the schema are unchanged. Six tasks: store, IPC, state layer, Pod tab, Composer, and an integration suite carrying the repo-wide typecheck and test gates.",
+  "started": "2026-12-02T20:53:06Z",
+  "ended": "2026-12-03T02:40:28Z",
+  "parent": null,
+  "children": [],
+  "runs": [
+    {
+      "cc": "fba1e834-a789-4e12-b907-850eb112c197",
+      "phase": "discuss",
+      "sir": "1.0.62",
+      "started": "2026-12-02T20:53:06Z",
+      "ended": "2026-12-02T21:09:07Z",
+      "outcome": "complete"
+    },
+    {
+      "cc": "eb26ec71-4664-4e64-ae3b-9ac35ff6696d",
+      "phase": "spec",
+      "sir": "1.0.62",
+      "started": "2026-12-02T21:10:58Z",
+      "ended": "2026-12-02T23:21:28Z",
+      "outcome": "complete"
+    },
+    {
+      "cc": "3bf87c5b-9433-4d1e-af54-233ae2c5500d",
+      "phase": "implement",
+      "sir": "1.0.62",
+      "started": "2026-12-03T00:00:38Z",
+      "ended": "2026-12-03T01:46:48Z",
+      "outcome": "complete"
+    },
+    {
+      "cc": "ea3cef44-a7f7-4bd0-a73a-a65b78189f95",
+      "phase": "review",
+      "sir": "1.0.62",
+      "started": "2026-12-03T01:49:39Z",
+      "ended": "2026-12-03T02:40:28Z",
+      "outcome": "complete"
+    }
+  ],
+  "pushed": true,
+  "metrics": { "userInteractions": 5, "escalationsRaised": 5, "reviewRounds": 0 }
+}
