@@ -1240,9 +1240,27 @@ export class PodManager implements PodManagerApi, StartupReconciler {
     return this.#sessions.get(podId)?.commands.current() ?? [];
   }
 
+  /**
+   * `fromLatestClear: true` with `afterSeq` absent or `0` reads as though
+   * `afterSeq` were `latestClearSeq(podId) - 1`, so the page opens on the
+   * Pod's latest `/clear` boundary event itself. With no boundary, with
+   * `afterSeq > 0`, or with the flag `false`/absent, the read is exactly the
+   * unflagged one. Nothing below the boundary is deleted: an unflagged read
+   * still returns it.
+   */
   readEvents(req: ReadEventsRequest): ReadEventsResponse {
     this.#requirePod(req.podId);
-    const events = this.#store.readEvents(req);
+    let afterSeq = req.afterSeq;
+    if (req.fromLatestClear === true && (afterSeq === undefined || afterSeq === 0)) {
+      const clearSeq = this.#store.latestClearSeq(req.podId);
+      if (clearSeq !== null) afterSeq = clearSeq - 1;
+    }
+    const events = this.#store.readEvents({
+      podId: req.podId,
+      ...(req.laneId !== undefined ? { laneId: req.laneId } : {}),
+      ...(afterSeq !== undefined ? { afterSeq } : {}),
+      ...(req.limit !== undefined ? { limit: req.limit } : {}),
+    });
     const last = events[events.length - 1];
 
     // `hasMore` asks a question the row set cannot answer on its own: a page

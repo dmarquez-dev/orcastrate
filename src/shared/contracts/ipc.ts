@@ -254,6 +254,30 @@ export interface ReadEventsRequest {
   afterSeq?: Seq;
   /** Clamped to 5000 by main. */
   limit?: number;
+  /**
+   * When `true` AND `afterSeq` is absent or `0`, main reads as though
+   * `afterSeq` were `latestClearSeq(podId) - 1`, so the first returned event
+   * is the Pod's latest `/clear` boundary event itself (subject to `laneId`,
+   * which filters as it does without the flag).
+   *
+   *   - The Pod has no `/clear` boundary: identical to the same request
+   *     without the flag.
+   *   - `afterSeq > 0`: the flag is ignored; the read is exactly the read
+   *     without it.
+   *   - `false` or absent: the unflagged read, unchanged.
+   *   - `hasMore` keeps its meaning (more rows past the last returned `seq`,
+   *     under the same lane filter).
+   *
+   * Errors:
+   *   - a present value that is not a boolean answers `INVALID_ARGUMENT`
+   *     (`requireReadEventsRequest` in `src/main/ipc/validate.ts`), exactly as
+   *     a malformed `afterSeq` does.
+   *   - an unknown `podId` answers `NOT_FOUND`, unchanged.
+   *
+   * The validator rebuilds the request from known keys, so the flag reaches
+   * `PodManager.readEvents` only if `requireReadEventsRequest` copies it.
+   */
+  fromLatestClear?: boolean;
 }
 
 export interface ReadEventsResponse {
