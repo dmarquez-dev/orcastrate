@@ -60,7 +60,7 @@ const SUBTYPE = STARTUP_RECONCILIATION_SUBTYPE;
 const REASON =
   'Orcastrate restarted while this Pod was still open. No Claude Code process ' +
   'survives an application restart, so lanes left running were marked ' +
-  'Orphaned. Press Open to start this Pod again.';
+  'Orphaned. Send a message to start this Pod again.';
 
 function reconciliationEvent(): NormalizedEvent {
   return makeEvent(7, {

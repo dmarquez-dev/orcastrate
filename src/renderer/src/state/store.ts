@@ -846,8 +846,11 @@ export class WorkspaceStateStore {
        * Any other status — and a Pod the list does not hold — opens nothing
        * and reconnects nothing. A Pod `deletePod` has removed is checked
        * FIRST, before the status is read, so the tombstone holds ahead of the
-       * open this branch adds. The text is sent verbatim: this action does
-       * not know `/exit`.
+       * open this branch adds. A Pod deleted while the open it issued was in
+       * flight is sent nothing: once the open succeeds the tombstone is read
+       * again, and if it holds the Pod the call resolves without applying the
+       * opened Pod or issuing `pods.send`. The text is sent verbatim: this
+       * action does not know `/exit`.
        */
       async sendComposer(podId: PodId): Promise<ActionResult<void>> {
         const api = store.api;
@@ -886,8 +889,10 @@ export class WorkspaceStateStore {
               return { ok: false, error };
             }
             // A delete that landed while the open was in flight keeps the Pod
-            // off the list: `applyPod` would otherwise append it back.
+            // off the list (`applyPod` would otherwise append it back), and
+            // ends the call: nothing is sent to a deleted Pod.
             if (!store.deletedPods.has(podId)) store.applyPod(opened.value);
+            if (store.deletedPods.has(podId)) return { ok: true, value: undefined };
           }
           const result = await safeInvoke(() => api.pods.send(podId, text));
           store.patchRuntime(podId, (runtime) => ({

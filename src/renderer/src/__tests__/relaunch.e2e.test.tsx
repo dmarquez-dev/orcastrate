@@ -141,7 +141,7 @@ const BEACHED_NOTE = 'This Pod is beached. Reconnect it before sending a message
 const RECONCILIATION_REASON =
   'Orcastrate restarted while this Pod was still open. No Claude Code process ' +
   'survives an application restart, so lanes left running were marked ' +
-  'Orphaned. Press Open to start this Pod again.';
+  'Orphaned. Send a message to start this Pod again.';
 
 // ---------------------------------------------------------------------------
 // The runner double

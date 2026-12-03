@@ -1,0 +1,76 @@
+{
+  "session": "20261203-1751-exit-command-followups",
+  "track": "standard",
+  "baseBranch": "main",
+  "createdAt": "2026-12-03T18:19:22Z",
+  "contracts": [],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "sendComposer issues no pods.send for a Pod deleted while its pods.open was in flight",
+      "agent": "sir-frontend-engineer",
+      "domain": "frontend",
+      "owns": [
+        "src/renderer/src/state/store.ts",
+        "src/renderer/src/state/composer-send-open.test.ts"
+      ],
+      "dependsOn": [],
+      "acceptance": [
+        "C1: In `sendComposer` (`src/renderer/src/state/store.ts`, declared at :852 at base 0618657), when the `opensFirst` branch's `api.pods.open` resolves ok and `store.deletedPods` holds the Pod by then, the action returns before `api.pods.send` is invoked. Shown by a new test in `src/renderer/src/state/composer-send-open.test.ts`, inside its `describe('sendComposer for a deleted Pod', ...)` block: a store whose Pod list holds the Pod at `'closed'`, a draft set before the delete, `pods.open` answered by a test-controlled deferred promise (the file's own `deferred<T>()` helper), `store.actions.deletePod({ podId, deleteSession: false })` awaited and ok while the open is pending, then the open resolved ok; after the `sendComposer` promise settles, `api.calls.podSend` equals `[]`. At base this test fails (the base code sends: `podSend` is `[[POD, TEXT]]`).",
+        "C2: The same test asserts the `sendComposer` promise resolves (does not reject) and the Pod is still absent from `store.getState().pods` after it settles (preserved behaviour of the existing `applyPod` skip at store.ts:890 at base, newly asserted on this path).",
+        "C3: Demonstrated discrimination, reported with the window: with the C1 implementation in place, inject by deleting only the new post-open `deletedPods` check inside `sendComposer`'s `if (opensFirst)` branch (the early return C1 adds, not the pre-existing checks in `patchRuntime`, `setActivePod`, the `opensFirst` computation, or the `applyPod` guard; name the line you injected at), run `npx --prefix C:/Users/dmarq/Development/Repos/orcastrate/.claude-worktrees/20261203-1751-exit-command-followups vitest run --root C:/Users/dmarq/Development/Repos/orcastrate/.claude-worktrees/20261203-1751-exit-command-followups src/renderer/src/state/composer-send-open.test.ts`, report the C1 test failing on its `podSend` assertion, revert, and report a read-back of the reverted site before running anything else.",
+        "C4: The `sendComposer` docblock in `store.ts` (base :837-851) states that a Pod deleted while the open it issued was in flight is sent nothing, and the inline comment at base :888-889 no longer implies the send still follows; a reviewer reads both against the code.",
+        "C5: The new test's name states its condition and expected outcome (test discipline, Naming: 'A test name states the condition and the expected outcome'), e.g. that a delete landing while `pods.open` is pending issues no `pods.send`.",
+        "C6: `npx --prefix C:/Users/dmarq/Development/Repos/orcastrate/.claude-worktrees/20261203-1751-exit-command-followups vitest run --root C:/Users/dmarq/Development/Repos/orcastrate/.claude-worktrees/20261203-1751-exit-command-followups src/renderer/src/state/composer-send-open.test.ts src/renderer/src/state/store.test.ts` exits 0 and its `RUN` line names the worktree path; the passed-test total is the base total plus the tests this task added (report both numbers)."
+      ]
+    },
+    {
+      "id": "T2",
+      "title": "/exit ignores a second Enter while that Pod's stop is in flight, and clears the draft only if it is still an exit command",
+      "agent": "sir-frontend-engineer",
+      "domain": "frontend",
+      "owns": [
+        "src/renderer/src/App.tsx",
+        "src/renderer/src/composer/exit-command.app.test.tsx"
+      ],
+      "dependsOn": [],
+      "acceptance": [
+        "C1: In `App.tsx`'s `onSend` (`/exit` branch at :288-291 at base 0618657), a `/exit` for a Pod whose stop is still in flight issues no second stop. Shown by a new test in `src/renderer/src/composer/exit-command.app.test.tsx` that mounts the app with `pods.close` overridden to return a test-controlled deferred promise and records its own calls (an override replaces the stub's recording, per `stub-api.ts` :545-547), sends `/exit` (Esc then Enter, as the file's docblock describes), presses Enter again while the close is pending, then resolves it: the override was invoked exactly once. At base this test fails (two invocations).",
+        "C2: A new test in the same file: `/exit` sent with `pods.close` deferred, the draft replaced by the user with `keep me` while the close is pending, then the close resolved ok: the textarea's value is `keep me` after pending work flushes. At base this test fails (the base `.then` clears unconditionally, App.tsx:290).",
+        "C3: After a successful stop the draft is cleared when the Pod's draft at that moment is still an exit command (`isExitCommand`, `src/renderer/src/composer/exit-command.ts`): preserved behaviour, newly tested on the deferred path — a test sends `/exit` with `pods.close` deferred, changes nothing, resolves the close, and sees the textarea value `''`. The check reads the Pod's draft after the stop resolves, not `composer.text` as captured when `onSend` ran.",
+        "C4: The in-flight record is released when a stop succeeds: preserved behaviour, newly tested — after a deferred `/exit` stop has resolved ok, a further `/exit` for the same Pod invokes `pods.close` again (two invocations in total).",
+        "C5: The in-flight record is released when a stop fails: preserved behaviour, newly tested — with the first `pods.close` resolving `{ ok: false }`, a second `/exit` for the same Pod invokes `pods.close` again (two invocations in total), and the draft still reads `/exit` after the failure.",
+        "C6: The guard is per Pod, keyed by `podId`: preserved behaviour, newly tested — while Bravo's stop is pending, activating Alpha and sending `/exit` there invokes `pods.close` for Alpha (the recorder holds both ids).",
+        "C7: Demonstrated discrimination for C1, reported with the window: delete only the early return in `onSend`'s `/exit` branch that reads the per-Pod in-flight record (name its line), run the file-scoped command in C10, report the C1 test failing, revert, and report a read-back before the next injection.",
+        "C8: Demonstrated discrimination for C2, reported with the window: replace only the post-stop condition that tests the Pod's current draft with `isExitCommand` by the literal `true` (so `stopped` alone clears), run the C10 command, report the C2 test failing, revert, and report a read-back.",
+        "C9: Demonstrated discrimination for C4 and C5, each reported with its own window and read-back, one injection live at a time: (a) make the release run only on failure and show the C4 test failing; (b) make the release run only on success and show the C5 test failing.",
+        "C10: `npx --prefix C:/Users/dmarq/Development/Repos/orcastrate/.claude-worktrees/20261203-1751-exit-command-followups vitest run --root C:/Users/dmarq/Development/Repos/orcastrate/.claude-worktrees/20261203-1751-exit-command-followups src/renderer/src/composer/exit-command.app.test.tsx src/renderer/src/pods/pod-lifecycle.test.tsx src/renderer/src/__tests__/pod-stop.e2e.test.tsx src/renderer/src/__tests__/message-alerting.e2e.test.tsx` exits 0 with its `RUN` line naming the worktree; the existing `/exit` tests in those files (including message-alerting's S6, which sends `/exit` twice in sequence) still pass unmodified.",
+        "C11: The comment above `onSend`'s `/exit` branch (base :282-287) states the in-flight guard and that the clear checks the Pod's draft as it stands when the stop resolves; it makes no claim the code does not implement. Each new test's name states its condition and expected outcome (test discipline, Naming)."
+      ]
+    },
+    {
+      "id": "T3",
+      "title": "Orphaned-notice copy names sending a message, its pins follow, the S6 comment is corrected, and the repo-wide gates pass",
+      "agent": "sir-frontend-engineer",
+      "domain": "frontend",
+      "owns": [
+        "src/shared/startup-reconciliation-notice.ts",
+        "src/renderer/src/__tests__/relaunch.e2e.test.tsx",
+        "src/renderer/src/__tests__/message-alerting.e2e.test.tsx",
+        "src/renderer/src/transcript/startup-reconciliation.test.tsx",
+        "tests/unit/pod-manager/startup-reconciliation.test.ts"
+      ],
+      "dependsOn": ["T1", "T2"],
+      "acceptance": [
+        "C1: `STARTUP_RECONCILIATION_REASON` in `src/shared/startup-reconciliation-notice.ts` (:57-60 at base 0618657) equals exactly `Orcastrate restarted while this Pod was still open. No Claude Code process survives an application restart, so lanes left running were marked Orphaned. Send a message to start this Pod again.` — the first two sentences unchanged from base, the last changed from `Press Open to start this Pod again.`",
+        "C2: Each of the four verbatim pins — `src/renderer/src/__tests__/relaunch.e2e.test.tsx` (base :141-144), `src/renderer/src/__tests__/message-alerting.e2e.test.tsx` (base :593-596), `src/renderer/src/transcript/startup-reconciliation.test.tsx` (base :60-63), `tests/unit/pod-manager/startup-reconciliation.test.ts` (base :138-142) — spells the C1 sentence as a string literal, not an import of the constant (each file's own docblock requires the literal). Measured by `grep -c \"Send a message to start this Pod again\" <file>` printing at least 1 for each of the four files (0 for each at base); a count above 1 is allowed, since the rewritten comments C4 requires may repeat the phrase.",
+        "C3: `grep -rn \"Press Open\" C:/Users/dmarq/Development/Repos/orcastrate/.claude-worktrees/20261203-1751-exit-command-followups/src C:/Users/dmarq/Development/Repos/orcastrate/.claude-worktrees/20261203-1751-exit-command-followups/tests C:/Users/dmarq/Development/Repos/orcastrate/.claude-worktrees/20261203-1751-exit-command-followups/probe` prints nothing (5 lines at base: the declaration and the four pins). Control: `grep -rn \"start this Pod again\" <same three roots> | wc -l` prints at least 5 (5 at base: the declaration and the four pins); a count above 5 is allowed, since the rewritten comments C4 requires may repeat the phrase.",
+        "C4: Neither docblock that justified the old wording still claims it names the Open control: `grep -rn \"names .Open.\" <the three roots of C3>` prints nothing (the dots stand for the backticks around Open in the base text) (2 lines at base: `src/shared/startup-reconciliation-notice.ts:54` and `tests/unit/pod-manager/startup-reconciliation.test.ts:135`). Each rewritten passage states what the sentence now tells the user to do, and that this matches a `'closed'` Pod's composer, which is enabled and opens the Pod on send (`ComposerState.disabledReason` docblock, `src/renderer/src/contracts/renderer-state.ts:522-524` at base); a reviewer reads both.",
+        "C5: The S6 comment in `src/renderer/src/__tests__/message-alerting.e2e.test.tsx` (base :379-381) says the test pins that the stop notification's key is stable across stops, and names `pod-lifecycle-actions.test.tsx` as where the literal `pod-close` is pinned (true at base: `src/renderer/src/pods/pod-lifecycle-actions.test.tsx` :126, :129, :144, :156). Measured: `grep -rn \"under any other key\" C:/Users/dmarq/Development/Repos/orcastrate/.claude-worktrees/20261203-1751-exit-command-followups/src` prints nothing (1 line at base, :381), and `grep -c \"pod-lifecycle-actions.test.tsx\" C:/Users/dmarq/Development/Repos/orcastrate/.claude-worktrees/20261203-1751-exit-command-followups/src/renderer/src/__tests__/message-alerting.e2e.test.tsx` prints at least 1 (0 at base). The S6 test's code lines (base :369-378 and :382-388) are unchanged.",
+        "C6: Red step for the constant-to-literal pin, reported with the window: change C1's constant first, before touching `tests/unit/pod-manager/startup-reconciliation.test.ts`, run `npx --prefix C:/Users/dmarq/Development/Repos/orcastrate/.claude-worktrees/20261203-1751-exit-command-followups vitest run --root C:/Users/dmarq/Development/Repos/orcastrate/.claude-worktrees/20261203-1751-exit-command-followups tests/unit/pod-manager/startup-reconciliation.test.ts`, and report it failing on the verbatim-literal assertion (base :138-142) before updating that literal.",
+        "C7: `npm --prefix C:/Users/dmarq/Development/Repos/orcastrate/.claude-worktrees/20261203-1751-exit-command-followups run typecheck` exits 0 (both `typecheck:node` and `typecheck:web`).",
+        "C8: `npm --prefix C:/Users/dmarq/Development/Repos/orcastrate/.claude-worktrees/20261203-1751-exit-command-followups test` exits 0; report its `Test Files` and `Tests` totals: `Test Files` is 200, as at base, and `Tests` is the base 3199 plus exactly the tests T1 and T2 added (base totals measured by this command at 0618657: `Test Files  200 passed (200)`, `Tests  3199 passed (3199)`)."
+      ]
+    }
+  ]
+}

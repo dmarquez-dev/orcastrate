@@ -16,19 +16,27 @@
  * accepts that row (writing `/exit `) instead of sending. Esc closes the list
  * without editing, so the draft that reaches `onSend` is exactly `/exit`. The
  * accept-then-send route is covered on its own.
+ *
+ * A STOP HELD OPEN is a `pods.close` override that records its own calls and
+ * resolves only when the test settles it (`deferredClose`). An override
+ * replaces the stub's own recording, so those tests read the override's calls,
+ * never `api.calls.podClose`.
  */
 
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
+import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { Pod, PodId } from '@shared/contracts/events';
 import type { IpcResult } from '@shared/contracts/ipc';
 import { TEST_IDS } from '../contracts/renderer-view';
+import { testId } from '../shell/contract-runtime';
 import {
+  ALPHA_ID,
   BRAVO_ID,
   MATRIARCH,
   MATRIARCH_ID,
+  POD_ALPHA,
   POD_BRAVO,
   assistantEvent,
   flushPendingWork,
@@ -172,6 +180,167 @@ describe('/exit on an idle Pod', () => {
     });
     await flushPendingWork();
     expect(api.calls.podClose).toEqual([]);
+  });
+});
+
+/** A `pods.close` that records each call and resolves only when settled. */
+interface DeferredClose {
+  readonly close: (podId: PodId) => Promise<IpcResult<void>>;
+  /** The Pod ids `close` was invoked with, in call order. */
+  readonly calls: readonly PodId[];
+  /** Resolves the `index`th call with `result`, then lets pending work drain. */
+  settle(index: number, result: IpcResult<void>): Promise<void>;
+}
+
+function deferredClose(): DeferredClose {
+  const calls: PodId[] = [];
+  const resolvers: ((result: IpcResult<void>) => void)[] = [];
+  return {
+    calls,
+    close: (podId) => {
+      calls.push(podId);
+      return new Promise<IpcResult<void>>((resolve) => {
+        resolvers.push(resolve);
+      });
+    },
+    async settle(index, result) {
+      const resolve = resolvers[index];
+      if (resolve === undefined) throw new Error(`no pods.close call at index ${index} to settle`);
+      await act(async () => {
+        resolve(result);
+        await flushPendingWork();
+      });
+    },
+  };
+}
+
+const CLOSE_OK: IpcResult<void> = { ok: true, value: undefined };
+
+/** Types `/exit` into the focused textarea, dismisses the list, and sends. */
+async function sendExit(user: UserEvent): Promise<void> {
+  await user.keyboard('/exit');
+  await user.keyboard('{Escape}');
+  expect(textarea().value).toBe('/exit');
+  await user.keyboard('{Enter}');
+  await flushPendingWork();
+}
+
+describe('/exit while that Pod is still stopping', () => {
+  it('invokes pods.close once when Enter is pressed again before the first stop resolves', async () => {
+    const user = userEvent.setup();
+    const held = deferredClose();
+    const api = bravoApi('idle', { pods: { close: held.close } });
+    await mountActive(api);
+
+    await user.click(textarea());
+    await sendExit(user);
+    expect(held.calls).toEqual([BRAVO_ID]);
+
+    // The draft still reads `/exit` and the list stays dismissed, so this
+    // Enter reaches `onSend` again.
+    await user.keyboard('{Enter}');
+    await flushPendingWork();
+    await held.settle(0, CLOSE_OK);
+
+    expect(held.calls).toEqual([BRAVO_ID]);
+  });
+
+  it("keeps a draft replaced with 'keep me' while the stop was pending, after pods.close resolves ok", async () => {
+    const user = userEvent.setup();
+    const held = deferredClose();
+    const api = bravoApi('idle', { pods: { close: held.close } });
+    await mountActive(api);
+
+    await user.click(textarea());
+    await sendExit(user);
+    await user.clear(textarea());
+    await user.keyboard('keep me');
+    expect(textarea().value).toBe('keep me');
+
+    await held.settle(0, CLOSE_OK);
+    expect(await screen.findByText(`Pod stopped: ${POD_BRAVO.title}`)).toBeDefined();
+    await flushPendingWork();
+
+    expect(textarea().value).toBe('keep me');
+  });
+
+  it('empties a draft that still reads /exit when the held pods.close resolves ok', async () => {
+    const user = userEvent.setup();
+    const held = deferredClose();
+    const api = bravoApi('idle', { pods: { close: held.close } });
+    await mountActive(api);
+
+    await user.click(textarea());
+    await sendExit(user);
+    expect(textarea().value).toBe('/exit');
+
+    await held.settle(0, CLOSE_OK);
+    await flushPendingWork();
+
+    expect(textarea().value).toBe('');
+  });
+
+  it('invokes pods.close again for a further /exit once the first stop has resolved ok', async () => {
+    const user = userEvent.setup();
+    const held = deferredClose();
+    const api = bravoApi('idle', { pods: { close: held.close } });
+    await mountActive(api);
+
+    await user.click(textarea());
+    await sendExit(user);
+    await held.settle(0, CLOSE_OK);
+    expect(textarea().value).toBe('');
+
+    await sendExit(user);
+
+    expect(held.calls).toEqual([BRAVO_ID, BRAVO_ID]);
+  });
+
+  it('invokes pods.close again for a further /exit once the first stop has failed, and the draft reads /exit after the failure', async () => {
+    const user = userEvent.setup();
+    const held = deferredClose();
+    const message = 'the held stop failed for exit-command.app.test';
+    const api = bravoApi('idle', { pods: { close: held.close } });
+    await mountActive(api);
+
+    await user.click(textarea());
+    await sendExit(user);
+    await held.settle(0, { ok: false, error: ipcError('INTERNAL', message) });
+    expect(await screen.findByText(message)).toBeDefined();
+    expect(textarea().value).toBe('/exit');
+
+    // The list is still dismissed for this draft, so Enter sends it.
+    await user.keyboard('{Enter}');
+    await flushPendingWork();
+
+    expect(held.calls).toEqual([BRAVO_ID, BRAVO_ID]);
+  });
+
+  it("invokes pods.close for Alpha on /exit while Bravo's stop is still pending", async () => {
+    const user = userEvent.setup();
+    const held = deferredClose();
+    const api = bravoApi('idle', {
+      pods: {
+        list: async () => ({ ok: true, value: [POD_ALPHA, { ...POD_BRAVO, status: 'idle' }] }),
+        close: held.close,
+      },
+    });
+    await mountActive(api);
+
+    await user.click(screen.getByTestId(testId(TEST_IDS.podTab, BRAVO_ID)));
+    await flushPendingWork();
+    await user.click(textarea());
+    await sendExit(user);
+    expect(held.calls).toEqual([BRAVO_ID]);
+
+    await user.click(screen.getByTestId(testId(TEST_IDS.podTab, ALPHA_ID)));
+    await flushPendingWork();
+    await user.click(textarea());
+    await sendExit(user);
+
+    expect(held.calls).toEqual([BRAVO_ID, ALPHA_ID]);
+    await held.settle(0, CLOSE_OK);
+    await held.settle(1, CLOSE_OK);
   });
 });
 

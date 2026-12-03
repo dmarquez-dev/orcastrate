@@ -1,0 +1,49 @@
+{
+  "id": "20261203-1751-exit-command-followups",
+  "name": "exit-command-followups",
+  "scope": "standard",
+  "branchType": "fix",
+  "integration": "pr",
+  "brief": "Close the four follow-ups the composer-exit-command session left in the backlog. In the renderer store, sendComposer stops before pods.send when the Pod was deleted while its open was in flight. In App.tsx, a second /exit for a Pod whose stop is still in flight is ignored, and after a successful stop the draft is cleared only if it still reads as an exit command, so text typed during the stop survives. A false comment in message-alerting.e2e.test.tsx about notification keys is reworded to say the test pins a stable key. The startup-reconciliation notice, which still tells users to press an Open control that no longer exists, now ends 'Orphaned. Send a message to start this Pod again.', and its four verbatim test pins and its docblock follow. Each behavioural fix carries a test that fails without it, and the final task runs the repo-wide typecheck and full suite.",
+  "status": "WRAPPED",
+  "started": "2026-12-03T17:51:46Z",
+  "ended": "2026-12-03T19:13:47Z",
+  "parent": null,
+  "children": [],
+  "runs": [
+    {
+      "cc": "f739fce9-adf1-455f-abe6-8b2a2e0d0521",
+      "phase": "discuss",
+      "sir": "1.0.62",
+      "started": "2026-12-03T17:51:46Z",
+      "ended": "2026-12-03T18:02:30Z",
+      "outcome": "complete"
+    },
+    {
+      "cc": "e4e21d4d-f4e4-451c-bfca-e54e934d1b9e",
+      "phase": "spec",
+      "sir": "1.0.62",
+      "started": "2026-12-03T18:03:33Z",
+      "ended": "2026-12-03T18:37:59Z",
+      "outcome": "complete"
+    },
+    {
+      "cc": "66a61aad-5204-40a1-a959-e40be7414d1b",
+      "phase": "implement",
+      "sir": "1.0.62",
+      "started": "2026-12-03T18:40:40Z",
+      "ended": "2026-12-03T19:04:25Z",
+      "outcome": "complete"
+    },
+    {
+      "cc": "07d89261-9e30-49bd-8b6c-42d2deca4041",
+      "phase": "review",
+      "sir": "1.0.62",
+      "started": "2026-12-03T19:05:58Z",
+      "ended": "2026-12-03T19:13:47Z",
+      "outcome": "complete"
+    }
+  ],
+  "metrics": { "userInteractions": 3, "escalationsRaised": 0, "reviewRounds": 0 },
+  "pushed": true
+}

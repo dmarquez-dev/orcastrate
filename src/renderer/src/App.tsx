@@ -1,6 +1,6 @@
-import { useMemo, useState, type JSX, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
 
-import type { LaneId } from '@shared/contracts/events';
+import type { LaneId, PodId } from '@shared/contracts/events';
 import type { PanelKey } from './contracts/renderer-panels';
 import type { PermissionRespondArgs } from './contracts/renderer-view';
 import {
@@ -105,6 +105,22 @@ function Workspace(): JSX.Element {
   // control triggers them.
   const stopPod = usePodStop();
   const reconnectPod = usePodReconnect();
+
+  // THE `/exit` STOP PATH'S TWO REFS (see `onSend` below). Neither is rendered,
+  // so neither is state. `exitStopsInFlight` holds each Pod whose `/exit` stop
+  // has not resolved yet. `latestDrafts` holds each Pod's draft as it stood at
+  // its last commit while active: only the active Pod's draft can be edited, so
+  // a Pod's entry stays current after another Pod is activated, and a stop that
+  // resolves later reads the Pod's draft as it stands then rather than the text
+  // `onSend` saw.
+  const exitStopsInFlight = useRef(new Set<PodId>());
+  const latestDrafts = useRef(new Map<PodId, string>());
+  const draftPodId = session?.podId;
+  const draftText = composer?.text;
+  useEffect(() => {
+    if (draftPodId === undefined || draftText === undefined) return;
+    latestDrafts.current.set(draftPodId, draftText);
+  }, [draftPodId, draftText]);
 
   const podBar = (
     <PodsChrome
@@ -281,13 +297,22 @@ function Workspace(): JSX.Element {
           onSend={() => {
             // `/exit`, exact once trimmed, STOPS the Pod instead of being sent,
             // whatever the Pod's status: on a closed Pod main's stop is a no-op
-            // and the notification still shows. The draft is cleared only once
-            // the stop succeeded; a failed stop keeps it, and the failure is
-            // raised as a notification by `usePodStop`. Every other text goes
-            // to `sendComposer` verbatim.
+            // and the notification still shows. ONE STOP PER POD AT A TIME: an
+            // `/exit` for a Pod whose `/exit` stop has not resolved is ignored,
+            // and the Pod is released once that stop resolves, whether it
+            // succeeded or failed. The draft is cleared only when the stop
+            // succeeded AND the Pod's draft, as it stands when the stop
+            // resolves, is still an exit command; a draft the user replaced
+            // while the stop was pending is kept. A failed stop keeps the draft,
+            // and the failure is raised as a notification by `usePodStop`.
+            // Every other text goes to `sendComposer` verbatim.
             if (isExitCommand(composer.text)) {
+              if (exitStopsInFlight.current.has(podId)) return;
+              exitStopsInFlight.current.add(podId);
               void stopPod(podId).then((stopped) => {
-                if (stopped) actions.setComposerText(podId, '');
+                exitStopsInFlight.current.delete(podId);
+                const draftNow = latestDrafts.current.get(podId) ?? '';
+                if (stopped && isExitCommand(draftNow)) actions.setComposerText(podId, '');
               });
               return;
             }

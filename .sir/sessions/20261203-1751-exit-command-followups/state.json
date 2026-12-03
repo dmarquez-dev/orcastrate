@@ -1,0 +1,26 @@
+{
+  "session": "20261203-1751-exit-command-followups",
+  "updatedAt": "2026-12-03T19:13:47Z",
+  "worktree": "C:/Users/dmarq/Development/Repos/orcastrate/.claude-worktrees/20261203-1751-exit-command-followups",
+  "branch": "fix/exit-command-followups",
+  "verification": [
+    {
+      "command": "npm --prefix <worktree> run typecheck",
+      "runnable": true,
+      "probe": "npm echoed typecheck:node and typecheck:web headers, no diagnostics, exit=0; tsc --listFilesOnly -p tsconfig.web.json listed 225 files under the worktree's src/renderer; the worktree has no node_modules of its own and resolves the main checkout's by upward lookup"
+    },
+    {
+      "command": "npm --prefix <worktree> test",
+      "runnable": true,
+      "probe": "RUN line named the worktree; Test Files  200 passed (200) / Tests  3199 passed (3199), exit=0; git status --porcelain --ignored afterwards printed only '!! node_modules/' (the vitest cache), no tracked file changed"
+    }
+  ],
+  "tasks": [
+    { "id": "T1", "status": "done", "startRef": "0618657", "model": "opus", "revisionRounds": 0, "commit": "59e4c61" },
+    { "id": "T2", "status": "done", "startRef": "0618657", "model": "opus", "revisionRounds": 0, "commit": "935c80e" },
+    { "id": "T3", "status": "done", "startRef": "935c80e", "model": "opus", "revisionRounds": 0, "commit": "e4b3fc9" }
+  ],
+  "escalations": [],
+  "amendments": [],
+  "metrics": { "userInteractions": 3, "escalationsRaised": 0, "reviewRounds": 0 }
+}
