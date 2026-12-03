@@ -132,13 +132,15 @@ describe('step (b): the durable record', () => {
       subtype: STARTUP_RECONCILIATION_SUBTYPE,
     });
     // Verbatim, and spelled out: the one place the SENTENCE is pinned as words
-    // rather than as a reference. It already names `Open`, which is the
-    // affordance `'closed'` selects, and rewording it desyncs the transcript
-    // from the control.
+    // rather than as a reference. Its last sentence tells the user to send a
+    // message to start the Pod again, which matches a `'closed'` Pod's
+    // composer: it is enabled, and sending a message is what opens the Pod
+    // (`ComposerState.disabledReason`). Rewording it apart from that composer
+    // behaviour desyncs the transcript from the control.
     expect(systemData(notice).reason).toBe(
       'Orcastrate restarted while this Pod was still open. No Claude Code process ' +
         'survives an application restart, so lanes left running were marked ' +
-        'Orphaned. Press Open to start this Pod again.',
+        'Orphaned. Send a message to start this Pod again.',
     );
     expect(systemData(notice).reason).toBe(STARTUP_RECONCILIATION_REASON);
     expect(systemData(notice)).toMatchObject({

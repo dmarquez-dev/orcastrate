@@ -376,9 +376,11 @@ describe('a data-altering action that succeeds raises one transient notification
     await expectNotification('info', 'Pod stopped: Alpha');
     expect(api.calls.podSend).toEqual([]);
 
-    // KEYED `pod-close`. Each stop dismisses the `pod-close` item as it starts,
-    // so a second `/exit` leaves ONE `Pod stopped` item, not two; an info
-    // raised under any other key, or none, would stand beside the second.
+    // The stop notification's key is STABLE across stops: each stop dismisses
+    // the item the previous one raised, so a second `/exit` leaves ONE
+    // `Pod stopped` item, not two. This test pins that stability, not the key's
+    // spelling; the literal `pod-close` is pinned in
+    // `pods/pod-lifecycle-actions.test.tsx`.
     await sendExit(user);
     await waitFor(() => {
       expect(api.calls.podClose).toHaveLength(2);
@@ -593,7 +595,7 @@ const RECONCILIATION_EVENT: NormalizedEvent = {
       reason:
         'Orcastrate restarted while this Pod was still open. No Claude Code process ' +
         'survives an application restart, so lanes left running were marked ' +
-        'Orphaned. Press Open to start this Pod again.',
+        'Orphaned. Send a message to start this Pod again.',
       statusBefore: 'running',
       statusAfter: 'closed',
       orphanedLaneIds: [MATRIARCH_ID],
