@@ -11,6 +11,10 @@
  * It is a pure function of `ComposerProps`. It never touches
  * `window.orcastrate` and never imports from `../state`.
  *
+ * A BEACHED POD'S COMPOSER stays disabled with its note, and offers a
+ * Reconnect button below the note that calls `onReconnect`. No other state
+ * renders that button.
+ *
  * SLASH-COMMAND SUGGESTIONS. A draft that is a leading `/` with no whitespace
  * after it opens a list of at most five of `commands`, those whose name or an
  * alias starts with the text after `/` (`matchSlashCommands` holds that rule).
@@ -45,12 +49,17 @@ import { SlashCommandList, slashOptionId } from './SlashCommandList';
  * and the state layer has not attributed it.
  */
 const DISABLED_COPY: Record<NonNullable<ComposerState['disabledReason']>, string> = {
-  'not-opened': 'This Pod is not running. Open it before sending a message.',
   beached: 'This Pod is beached. Reconnect it before sending a message.',
   'awaiting-permission': 'Waiting on your permission decision below.',
 };
 
 const DISABLED_FALLBACK = 'This Pod is not accepting messages right now.';
+
+/**
+ * The `data-testid` of the Reconnect control. The composer renders that
+ * control while `state.disabledReason === 'beached'`, and for no other state.
+ */
+export const COMPOSER_RECONNECT_TEST_ID = 'composer-reconnect';
 
 export function disabledMessage(state: ComposerState): string | null {
   if (!state.disabled) return null;
@@ -72,7 +81,14 @@ function sameRows(a: readonly SlashCommandInfo[], b: readonly SlashCommandInfo[]
   return a.length === b.length && a.every((row, index) => row === b[index]);
 }
 
-export function Composer({ state, onChange, onSend, onInterrupt, commands }: ComposerProps): JSX.Element {
+export function Composer({
+  state,
+  onChange,
+  onSend,
+  onInterrupt,
+  onReconnect,
+  commands,
+}: ComposerProps): JSX.Element {
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const labelId = useId();
   const noteId = useId();
@@ -280,6 +296,23 @@ export function Composer({ state, onChange, onSend, onInterrupt, commands }: Com
           </span>
           {note}
         </p>
+      )}
+
+      {/*
+       * A beached Pod's way back. It sits after the note rather than inside
+       * it, so the note the textarea is described by stays the note alone. A
+       * plain button: reachable by Tab from the read-only textarea, and
+       * operated by Enter or Space.
+       */}
+      {state.disabledReason === 'beached' && (
+        <button
+          type="button"
+          className={`${styles.send} ${styles.reconnect}`}
+          data-testid={COMPOSER_RECONNECT_TEST_ID}
+          onClick={onReconnect}
+        >
+          Reconnect
+        </button>
       )}
 
       {error !== null && (

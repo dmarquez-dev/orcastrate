@@ -11,7 +11,8 @@ import {
   useTranscript,
   useWorkspace,
 } from './state';
-import { Composer } from './composer';
+import { Composer, isExitCommand, withOrcastrateCommands } from './composer';
+import { usePodReconnect, usePodStop } from './pods/pod-lifecycle-actions';
 import { LaneRail } from './lanes';
 import { PermissionCardList } from './permissions';
 import { TranscriptPane } from './transcript';
@@ -93,10 +94,17 @@ function Workspace(): JSX.Element {
   const splitCards = usePermissionCards(followerLaneId);
   const composer = useComposer();
   // The active Pod's latest command list (from its pushes, or from the store's
-  // one startup pull when no push beat it), passed through untouched: the
-  // renderer names no command of its own, so what the composer suggests is
-  // only ever what the Pod reported, in the order it reported it.
+  // one startup pull when no push beat it), in the order the Pod reported it,
+  // with ONE command of Orcastrate's own in front: `/exit`, which the SDK does
+  // not run and this shell does (see `onSend` below). An SDK entry of the same
+  // name is dropped, so `/exit` is suggested once.
   const slashCommands = useSlashCommands();
+  const commands = useMemo(() => withOrcastrateCommands(slashCommands), [slashCommands]);
+
+  // The same stop and reconnect paths, and so the same notifications, whichever
+  // control triggers them.
+  const stopPod = usePodStop();
+  const reconnectPod = usePodReconnect();
 
   const podBar = (
     <PodsChrome
@@ -250,7 +258,7 @@ function Workspace(): JSX.Element {
     composerNode =
       composer === undefined ? null : (
         <Composer
-          commands={slashCommands}
+          commands={commands}
           onChange={(text) => {
             actions.setComposerText(podId, text);
           }}
@@ -267,7 +275,22 @@ function Workspace(): JSX.Element {
               }
             });
           }}
+          onReconnect={() => {
+            void reconnectPod(podId);
+          }}
           onSend={() => {
+            // `/exit`, exact once trimmed, STOPS the Pod instead of being sent,
+            // whatever the Pod's status: on a closed Pod main's stop is a no-op
+            // and the notification still shows. The draft is cleared only once
+            // the stop succeeded; a failed stop keeps it, and the failure is
+            // raised as a notification by `usePodStop`. Every other text goes
+            // to `sendComposer` verbatim.
+            if (isExitCommand(composer.text)) {
+              void stopPod(podId).then((stopped) => {
+                if (stopped) actions.setComposerText(podId, '');
+              });
+              return;
+            }
             void actions.sendComposer(podId);
           }}
           state={composer}
