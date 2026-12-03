@@ -29,6 +29,7 @@ import type {
   Seq,
   ToolUseId,
 } from '../../shared/contracts/events';
+import { CONVERSATION_CLEARED_SUBTYPE, CONVERSATION_COMPACTED_SUBTYPE } from '../../shared/conversation-boundary';
 import { EventStoreError, guard } from './errors';
 import { encodeRaw, toEvent, toLane, toPod } from './rows';
 import type { EventRow, LaneRow, PodRow } from './rows';
@@ -532,6 +533,41 @@ class SqliteEventStore implements EventStore {
         'SELECT COALESCE(MAX(seq), 0) AS seq FROM events WHERE pod_id = ?',
       ).get(podId);
       return row?.seq ?? 0;
+    });
+  }
+
+  /**
+   * The greatest `seq` of the Pod's `/clear` boundaries, or `null` when it has
+   * none (an unknown Pod included: `MAX` over no rows is NULL).
+   *
+   * A row is a `/clear` boundary when `payload.type` is `'system'` and the
+   * marker it carries is `CONVERSATION_CLEARED_SUBTYPE`, read with the
+   * renderer's `conversationBoundaryOf` precedence: `payload.subtype` answers
+   * when it holds either boundary marker, and only otherwise does
+   * `payload.data.subtypeMarker`. A `/compact` boundary never contributes,
+   * including one whose `data.subtypeMarker` claims `/clear`.
+   *
+   * Both markers are bound as named parameters, each from its one import, so
+   * no marker is spelled in this SQL. No index serves the JSON predicate; the
+   * scan is bounded to one Pod's rows by the index behind the events table's
+   * `UNIQUE (pod_id, seq)` constraint.
+   */
+  latestClearSeq(podId: PodId): Seq | null {
+    return guard('latestClearSeq', () => {
+      const row = this.stmt<{ seq: number | null }>(
+        `SELECT MAX(seq) AS seq FROM events
+          WHERE pod_id = @podId
+            AND json_extract(payload, '$.type') = 'system'
+            AND CASE WHEN json_extract(payload, '$.subtype') IN (@clearedMarker, @compactedMarker)
+                     THEN json_extract(payload, '$.subtype')
+                     ELSE json_extract(payload, '$.data.subtypeMarker')
+                END = @clearedMarker`,
+      ).get({
+        podId,
+        clearedMarker: CONVERSATION_CLEARED_SUBTYPE,
+        compactedMarker: CONVERSATION_COMPACTED_SUBTYPE,
+      });
+      return row?.seq ?? null;
     });
   }
 
