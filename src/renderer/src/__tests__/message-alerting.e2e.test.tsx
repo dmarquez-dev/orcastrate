@@ -37,7 +37,7 @@ import { TEST_IDS } from '../contracts/renderer-view';
 import { NOTIFICATION_TEST_IDS, type NotificationKind } from '../notifications';
 import { PODS_CHROME_TEST_ID } from '../pods/PodsChrome';
 import { DELETE_POD_TEST_IDS } from '../pods/DeletePodDialog';
-import { POD_TAB_DELETE_TEST_ID, POD_TAB_FORK_TEST_ID } from '../pods/PodTab';
+import { POD_TAB_DELETE_TEST_ID } from '../pods/PodTab';
 import { COMPOSER_RECONNECT_TEST_ID } from '../composer';
 import { testId } from '../shell/contract-runtime';
 import {
@@ -133,20 +133,6 @@ function expectNoAlertInPodHeader(): void {
 /** One running Pod with a Matriarch, so its composer is mounted. */
 const RUNNING_BRAVO: Pod = { ...POD_BRAVO, status: 'running' };
 
-/** A closed Pod with a conversation: the one state the Fork control acts in. */
-const FORKABLE_ALPHA: Pod = { ...POD_ALPHA, ccSessionId: 'cc-alpha' };
-
-/** What a successful fork of Alpha resolves. Its title is S3's `{title}`. */
-const ALPHA_FORK: Pod = makeStubPod({
-  id: 'pod-alpha-fork',
-  title: 'Alpha (fork)',
-  ccSessionId: 'cc-alpha-fork',
-  tabOrder: 2,
-  status: 'closed',
-  forkedFromPodId: ALPHA_ID,
-  forkedFromCcSessionId: 'cc-alpha',
-});
-
 const BEACHED_ALPHA: Pod = { ...POD_ALPHA, status: 'beached' };
 
 function listing(...pods: Pod[]): { list: () => Promise<IpcResult<Pod[]>> } {
@@ -178,8 +164,8 @@ function updateKeeping(...pods: Pod[]): {
 
 /**
  * A channel whose FIRST call fails with `error` and whose second call stays
- * in flight until `release()`. That second, held call is what lets E2 and E4
- * look at the viewport after the next activation has STARTED but before it
+ * in flight until `release()`. That second, held call is what lets E2 look at
+ * the viewport after the next activation has STARTED but before it
  * has settled — the moment the contract says the standing error is cleared.
  */
 interface FailThenHold<T> {
@@ -296,26 +282,6 @@ describe('a data-altering action that succeeds raises one transient notification
 
     await expectInvoked(api, 'podDelete');
     await expectNotification('success', 'Pod deleted: Alpha');
-  });
-
-  it('S3 raises a success notification naming the NEW Pod when forkPod resolves ok', async () => {
-    let forks = 0;
-    const user = await mount(
-      stubOrcastrateApi({
-        pods: {
-          ...listing(FORKABLE_ALPHA),
-          fork: async () => {
-            forks += 1;
-            return { ok: true, value: ALPHA_FORK };
-          },
-        },
-      }),
-    );
-
-    await user.click(await screen.findByTestId(testId(POD_TAB_FORK_TEST_ID, ALPHA_ID)));
-
-    expect(forks).toBe(1);
-    await expectNotification('success', 'Pod forked: Alpha (fork)');
   });
 
   it('S4 raises no notification when a send opens a closed Pod: the message itself is the outcome', async () => {
@@ -478,25 +444,6 @@ describe('an unrecoverable failure raises an error notification carrying main\'s
     await expectInvoked(api, 'podReconnect');
     await expectNotification('error', message);
     expectNoAlertInPodHeader();
-  });
-
-  it('E4 raises the forkPod failure in the viewport, leaves no alert in the Pod header, and clears it once the next Fork activation starts', async () => {
-    const message = 'E4: the session could not be forked';
-    const fork = failThenHold<Pod>(ipcError('IO', message), ALPHA_FORK);
-    const user = await mount(
-      stubOrcastrateApi({ pods: { ...listing(FORKABLE_ALPHA), fork: fork.invoke } }),
-    );
-
-    await user.click(await screen.findByTestId(testId(POD_TAB_FORK_TEST_ID, ALPHA_ID)));
-    await expectNotification('error', message);
-    expectNoAlertInPodHeader();
-
-    await user.click(screen.getByTestId(testId(POD_TAB_FORK_TEST_ID, ALPHA_ID)));
-    expect(fork.calls).toBe(2);
-    await expectNoErrorNotification(message);
-
-    fork.release();
-    await flushPendingWork();
   });
 
   it('E5 raises the reorderPods failure in the viewport and leaves no alert in the Pod header', async () => {

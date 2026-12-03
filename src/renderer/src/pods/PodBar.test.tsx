@@ -22,9 +22,7 @@ function renderBar(
   const onDelete = vi.fn();
   const result = render(
     <PodBar
-      forkingPodIds={new Set()}
       onDelete={onDelete}
-      onFork={vi.fn()}
       onNewPod={onNewPod}
       onReorder={onReorder}
       onSelect={onSelect}
@@ -176,5 +174,18 @@ describe('PodBar', () => {
       expect(screen.getByTestId(`${POD_TAB_DELETE_TEST_ID}:${id}`)).toBeDefined();
     }
     expect(screen.queryAllByRole('button', { name: /^(Open|Stop|Reconnect) / })).toEqual([]);
+  });
+
+  it('offers no Fork control on any row', () => {
+    const { container } = renderBar([
+      tabVm({ id: 'a', title: 'Alpha', status: 'idle', ccSessionId: 'cc-a' }),
+      tabVm({ id: 'b', title: 'Bravo', status: 'running', ccSessionId: 'cc-b' }),
+      tabVm({ id: 'c', title: 'Charlie', status: 'closed', opened: false, ccSessionId: 'cc-c' }),
+    ]);
+
+    // Present-first: every row rendered.
+    expect(renderedPodIds(container)).toEqual(['a', 'b', 'c']);
+    expect(container.querySelectorAll('[data-testid^="pod-tab-fork"]')).toHaveLength(0);
+    expect(screen.queryAllByRole('button', { name: /^Fork / })).toEqual([]);
   });
 });

@@ -1,23 +1,21 @@
-import { useId, type CSSProperties, type DragEvent, type JSX, type KeyboardEvent } from 'react';
+import type { CSSProperties, DragEvent, JSX, KeyboardEvent } from 'react';
 
 import type { PodTabVm } from '../contracts/renderer-state';
 import { BYPASS_PERMISSIONS_WARNING, TEST_IDS } from '../contracts/renderer-view';
 import { statusToken, testId } from '../shell/contract-runtime';
 import a11y from '../shell/a11y.module.css';
-import { forkControlFor } from './fork-control';
 import { POD_STATUS_LABEL } from './pod-status';
 import styles from './PodBar.module.css';
 
 /*
- * The two icon glyphs. This app draws its icons as characters — `+` on New
- * Pod, `−` on a removed env row, `BYPASS` on the bypass chip — and has no SVG
- * anywhere, so a glyph is the convention rather than a shortcut. Each rides in
- * an `aria-hidden` span with a `data-icon` attribute: the name is what a screen
- * reader gets, `data-icon` is what a test asserts the SHAPE by, and neither is
- * a colour.
+ * The delete control's icon glyph. This app draws its icons as characters —
+ * `+` on New Pod, `−` on a removed env row, `BYPASS` on the bypass chip — and
+ * has no SVG anywhere, so a glyph is the convention rather than a shortcut. It
+ * rides in an `aria-hidden` span with a `data-icon` attribute: the name is
+ * what a screen reader gets, `data-icon` is what a test asserts the SHAPE by,
+ * and neither is a colour.
  */
 const CROSS = '×';
-const FORK = '⑂';
 
 /**
  * The DELETE control: `pod-tab-delete:<podId>`. Present for EVERY Pod, in
@@ -32,29 +30,12 @@ const FORK = '⑂';
  */
 export const POD_TAB_DELETE_TEST_ID = 'pod-tab-delete';
 
-/**
- * The FORK control: `pod-tab-fork:<podId>`. Present for EVERY Pod, in every
- * status. When the Pod cannot be forked it is `aria-disabled` — never
- * `disabled` — so a keyboard user can still land on it and hear why.
- */
-export const POD_TAB_FORK_TEST_ID = 'pod-tab-fork';
-
 export interface PodTabProps {
   tab: PodTabVm;
   index: number;
   total: number;
   dragging: boolean;
   dropTarget: boolean;
-  /**
-   * The tab's ancestry sentence (`forkAncestryFor`), or null for a Pod that
-   * was never forked. Computed by the bar from the current list, because the
-   * parent's title belongs to a different tab.
-   */
-  ancestry: string | null;
-  /** A fork of THIS Pod is in flight. The Fork control reports busy. */
-  forking: boolean;
-  /** Fork the Pod. Called only when the Pod is eligible and not already forking. */
-  onFork(): void;
   onSelect(): void;
   /**
    * Opens the DELETE CONFIRMATION. It does not delete anything — no component
@@ -76,13 +57,13 @@ export interface PodTabProps {
  * One Pod bar tab.
  *
  * The tab itself is the `<button>` that selects the Pod, so it is the element
- * that carries `pod-tab:<podId>`; the fork and delete controls are siblings
- * rather than buttons nested inside a button.
+ * that carries `pod-tab:<podId>`; the delete control is a sibling rather than
+ * a button nested inside a button.
  *
  * NO CONTROL HERE STARTS, STOPS OR RECONNECTS THE POD. Sending a message
  * starts a closed Pod, `/exit` in the composer stops an open one, and a
  * beached Pod's Reconnect sits in the composer's beached note. The tab offers
- * the same two controls in every status.
+ * the same control in every status.
  */
 export function PodTab({
   tab,
@@ -90,9 +71,6 @@ export function PodTab({
   total,
   dragging,
   dropTarget,
-  ancestry,
-  forking,
-  onFork,
   onSelect,
   onDelete,
   onMove,
@@ -105,12 +83,6 @@ export function PodTab({
   const { pod, active, opened, status, awaitingPermission, pendingPermissionCount, unreadEventCount } =
     tab;
   const bypass = pod.permissionMode === 'bypassPermissions';
-
-  const fork = forkControlFor(pod);
-  const forkAvailable = fork.eligibility === 'eligible' && !forking;
-
-  const ancestryId = useId();
-  const forkReasonId = useId();
 
   const itemClass = [
     styles.tabItem,
@@ -153,7 +125,6 @@ export function PodTab({
     <li className={itemClass}>
       <button
         aria-current={active ? 'true' : undefined}
-        aria-describedby={ancestry === null ? undefined : ancestryId}
         aria-keyshortcuts="Control+ArrowLeft Control+ArrowRight"
         className={tabClass}
         data-pod-tab-index={index}
@@ -166,9 +137,6 @@ export function PodTab({
         onDragStart={onDragStart}
         onDrop={onDrop}
         onKeyDown={handleKeyDown}
-        // The ancestry sentence, shown on hover as well as described: a fork's
-        // tab says where it came from to a pointer user and a screen reader.
-        title={ancestry ?? undefined}
         type="button"
       >
         {/*
@@ -233,49 +201,10 @@ export function PodTab({
         ) : null}
       </button>
 
-      {/*
-        THE FORK CONTROL, present for every Pod. When the Pod cannot be forked
-        it is `aria-disabled`, NOT `disabled`: a disabled button leaves the tab
-        order, and the reason it states would then be unreachable by keyboard.
-        It stays focusable and says why, and activating it does nothing.
-
-        Whether the Pod CAN be forked is `forkEligibility`'s verdict, read
-        through `forkControlFor` — the same function main answers CONFLICT
-        from — and never a status comparison here.
-      */}
-      <button
-        aria-busy={forking ? 'true' : undefined}
-        aria-describedby={fork.reason === null ? undefined : forkReasonId}
-        aria-disabled={fork.eligibility === 'eligible' ? undefined : 'true'}
-        aria-label={fork.accessibleName}
-        className={styles.forkControl}
-        data-eligibility={fork.eligibility}
-        data-testid={testId(POD_TAB_FORK_TEST_ID, pod.id)}
-        onClick={() => {
-          if (forkAvailable) onFork();
-        }}
-        title={fork.reason ?? undefined}
-        type="button"
-      >
-        <span aria-hidden="true" data-icon="fork">
-          {FORK}
-        </span>
-      </button>
-      {fork.reason === null ? null : (
-        <span hidden id={forkReasonId}>
-          {fork.reason}
-        </span>
-      )}
-      {ancestry === null ? null : (
-        <span hidden id={ancestryId}>
-          {ancestry}
-        </span>
-      )}
-
       <button
         // Red, AND its own icon shape, AND its own name. Colour is never the
         // only carrier: a user who cannot see that this is red still reads
-        // "Delete Alpha" and still sees a glyph that is not the fork control's.
+        // "Delete Alpha" and still sees the cross glyph.
         aria-label={`Delete ${pod.title}`}
         className={styles.deleteControl}
         data-testid={testId(POD_TAB_DELETE_TEST_ID, pod.id)}

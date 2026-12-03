@@ -108,24 +108,23 @@ describe('the tab carries no start/stop control styling', () => {
   });
 });
 
-describe('the fork glyph and the delete cross are the same size', () => {
+describe('the delete cross sits in an explicit glyph box', () => {
   /*
-   * They are TEXT GLYPHS, not SVG, so per-character metrics differ at equal
-   * `font-size`. Equal size therefore needs an explicit square box as well as
-   * an equal font-size, with the glyph centred inside it.
+   * The cross is a TEXT GLYPH, not SVG, so its metrics depend on the font it
+   * resolves to. Its size therefore comes from an explicit square box as well
+   * as a font-size, with the glyph centred inside it.
    *
-   * ONE rule covers both, hooked onto `data-icon` — the attribute that already
-   * carries the icon SHAPE and that `PodTab.test.tsx` asserts is present inside
-   * each control.
+   * The rule is hooked onto `data-icon` — the attribute that already carries
+   * the icon SHAPE and that `PodTab.test.tsx` asserts is present inside the
+   * control.
    */
-  const FORK_GLYPH = '.forkControl [data-icon]';
   const DELETE_GLYPH = '.deleteControl [data-icon]';
 
-  it('sizes both glyphs from one shared rule', () => {
-    expect(selectorsSharingRuleWith(DELETE_GLYPH)).toEqual([DELETE_GLYPH, FORK_GLYPH]);
+  it('sizes the glyph from a rule that selects the delete glyph alone', () => {
+    expect(selectorsSharingRuleWith(DELETE_GLYPH)).toEqual([DELETE_GLYPH]);
   });
 
-  it('declares the same font-size token and the same explicit square box', () => {
+  it('declares the small font-size token and an explicit square box', () => {
     const body = ruleFor(DELETE_GLYPH);
     expect(body).toMatch(/font-size:\s*var\(--oc-text-sm\)/);
     expect(body).toMatch(/width:\s*var\(--oc-space-3\)/);
@@ -133,7 +132,7 @@ describe('the fork glyph and the delete cross are the same size', () => {
     expect(body).toMatch(/line-height:\s*var\(--oc-space-3\)/);
   });
 
-  it('centres the glyph in that box, so equal boxes mean equal optical size', () => {
+  it('centres the glyph in that box', () => {
     const body = ruleFor(DELETE_GLYPH) ?? '';
     expect(body).toMatch(/align-items:\s*center/);
     expect(body).toMatch(/justify-content:\s*center/);
@@ -151,7 +150,7 @@ describe('the trailing edge of the tab is inset by the item', () => {
     expect(ruleFor('.tabItem')).toMatch(/padding-inline-end:\s*var\(--oc-space-1\)/);
   });
 
-  it('separates the delete control from the fork control', () => {
+  it('separates the delete control from the tab button', () => {
     expect(ruleFor('.deleteControl')).toMatch(/margin-inline-start:\s*var\(--oc-space-1\)/);
   });
 
@@ -164,8 +163,8 @@ describe('the trailing edge of the tab is inset by the item', () => {
 
 describe('the WHOLE tab highlights on hover, not just the name', () => {
   it('declares the hover highlight on the tab item', () => {
-    // `.tabItem` is the `<li>` enclosing the tab button, the fork control and
-    // the delete control, so the gaps between them highlight too.
+    // `.tabItem` is the `<li>` enclosing the tab button and the delete
+    // control, so the gap between them highlights too.
     expect(ruleFor('.tabItem:hover')).toMatch(/background:\s*var\(--oc-bg-hover\)/);
   });
 
