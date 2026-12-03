@@ -9,8 +9,8 @@
  * `pods.commands`. In this file no `podCommands` push is ever emitted and no
  * turn is sent, so every suggestion on screen came from that pull.
  *
- * A failed pull is silent: the list stays empty, nothing is suggested, and the
- * failure's message reaches no pixel.
+ * A failed pull is silent: the Pod's list stays empty, only Orcastrate's own
+ * `/exit` is suggested, and the failure's message reaches no pixel.
  *
  * Mounted through the shared harness, so the store, the provider, `App` and
  * the Composer are all the real ones and only the preload bridge is a stub.
@@ -79,15 +79,17 @@ describe('the startup pull fills a fresh renderer', () => {
     // for a focused composer.
     await user.type(input, '/');
 
+    // Orcastrate's own `/exit` leads; the pulled commands follow in order.
     const listbox = await screen.findByRole('listbox');
     const options = within(listbox).getAllByRole('option');
-    expect(options).toHaveLength(2);
-    expect(options[0]?.textContent ?? '').toContain(`/${FIRST.name}`);
-    expect(options[1]?.textContent ?? '').toContain(`/${SECOND.name}`);
+    expect(options).toHaveLength(3);
+    expect(options[0]?.textContent ?? '').toContain('/exit');
+    expect(options[1]?.textContent ?? '').toContain(`/${FIRST.name}`);
+    expect(options[2]?.textContent ?? '').toContain(`/${SECOND.name}`);
     expect(api.calls.podSend).toEqual([]);
   });
 
-  it('suggests nothing and shows nothing when the pull fails', async () => {
+  it('suggests only /exit and shows nothing when the pull fails', async () => {
     const user = userEvent.setup();
     const sentinel = 'orcastrate-sentinel-pod-commands-pull-failed';
     const api = reloadedApi();
@@ -101,7 +103,10 @@ describe('the startup pull fills a fresh renderer', () => {
     await flushPendingWork();
 
     expect(input.value).toBe('/');
-    expect(screen.queryByRole('listbox')).toBeNull();
+    // Nothing pulled, so the only row is Orcastrate's own `/exit`.
+    const options = within(screen.getByRole('listbox')).getAllByRole('option');
+    expect(options).toHaveLength(1);
+    expect(options[0]?.textContent ?? '').toContain('/exit');
     expect(document.body.textContent ?? '').not.toContain(sentinel);
   });
 });

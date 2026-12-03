@@ -2,12 +2,13 @@
 /**
  * SLASH-COMMAND SUGGESTIONS, END TO END: push, then list, then accept, then send.
  *
- * The rule under test: the commands the composer suggests are exactly the
- * active Pod's latest `podCommands` push, in push order. The renderer names
- * no command of its own, so every row on screen here was put there by a push
- * this file emitted. A push for a Pod that is not active changes nothing on
- * screen. Accepting a row writes `'/' + name + ' '` into the draft and sends
- * nothing; the next Enter sends the draft as it stands.
+ * The rule under test: the commands the composer suggests are Orcastrate's
+ * own `/exit`, first, followed by the active Pod's latest `podCommands` push,
+ * in push order. `/exit` is the one command the renderer names itself, so
+ * every other row on screen here was put there by a push this file emitted. A
+ * push for a Pod that is not active changes nothing on screen. Accepting a row
+ * writes `'/' + name + ' '` into the draft and sends nothing; the next Enter
+ * sends the draft as it stands.
  *
  * Mounted through the shared harness, so the store, the provider, `App` and
  * the Composer are all the real ones and only the preload bridge is a stub.
@@ -81,12 +82,14 @@ describe('slash-command suggestions for the active Pod', () => {
     });
     await user.type(input, '/');
 
-    // Exactly two options, in push order, each naming its own command.
+    // `/exit` first, then exactly the two pushed options, in push order, each
+    // naming its own command.
     const listbox = await screen.findByRole('listbox');
-    expect(within(listbox).getAllByRole('option')).toHaveLength(2);
+    expect(within(listbox).getAllByRole('option')).toHaveLength(3);
     const pushed = optionTexts();
-    expect(pushed[0]).toContain(`/${FIRST.name}`);
-    expect(pushed[1]).toContain(`/${SECOND.name}`);
+    expect(pushed[0]).toContain('/exit');
+    expect(pushed[1]).toContain(`/${FIRST.name}`);
+    expect(pushed[2]).toContain(`/${SECOND.name}`);
 
     // A push for a Pod that is not active leaves the active list as it was.
     act(() => {
@@ -95,7 +98,9 @@ describe('slash-command suggestions for the active Pod', () => {
     expect(optionTexts()).toEqual(pushed);
     expect(screen.queryByText(`/${FOREIGN.name}`)).toBeNull();
 
-    // Enter accepts the selected row (row 0) and sends nothing.
+    // ArrowDown moves past `/exit` to the first pushed row, and Enter accepts
+    // that row and sends nothing.
+    await user.keyboard('{ArrowDown}');
     await user.keyboard('{Enter}');
     await waitFor(() => {
       expect(input.value).toBe(`/${FIRST.name} `);
@@ -111,7 +116,7 @@ describe('slash-command suggestions for the active Pod', () => {
     expect(api.calls.podSend[0]).toEqual([ACTIVE_POD.id, atPress]);
   });
 
-  it('renders no listbox for an empty push, and Enter sends the bare slash', async () => {
+  it('lists only /exit for an empty push, and Enter after Esc sends the bare slash', async () => {
     const user = userEvent.setup();
     const api = workspaceApi();
     mountWorkspace(api);
@@ -122,8 +127,13 @@ describe('slash-command suggestions for the active Pod', () => {
     });
     await user.type(input, '/');
     expect(input.value).toBe('/');
-    expect(screen.queryByRole('listbox')).toBeNull();
+    await screen.findByRole('listbox');
+    expect(optionTexts()).toHaveLength(1);
+    expect(optionTexts()[0]).toContain('/exit');
 
+    // Esc closes the list without editing, so the Enter that follows sends.
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('listbox')).toBeNull();
     await user.keyboard('{Enter}');
     await waitFor(() => {
       expect(api.calls.podSend).toHaveLength(1);

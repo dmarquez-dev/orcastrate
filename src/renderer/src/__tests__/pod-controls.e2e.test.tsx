@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * THE POD TAB'S TWO CONTROLS, AND THE TWO INVOKE CHANNELS THAT NOW HAVE A
+ * THE POD TAB'S DELETE CONTROL, AND THE TWO INVOKE CHANNELS THAT NOW HAVE A
  * CALLER (`contracts/pod-deletion.ts`, `contracts/pod-verbs.ts`).
  *
  * Three claims, driven through the assembled app against the stub bridge:
@@ -8,18 +8,18 @@
  *   1. DELETING A STOPPED POD REMOVES IT, END TO END. The red control on a
  *      stopped Pod's tab opens the confirmation; confirming with the session
  *      box ticked sends `{ deleteSession: true }` over the bridge and the tab
- *      leaves the bar. The SAME test asserts the control is ABSENT on an
- *      opened Pod's tab and that a second Pod's tab survives — a delete that
- *      takes the wrong tab is the failure this dialog exists to prevent.
+ *      leaves the bar. The SAME test asserts that a second Pod's tab survives
+ *      — a delete that takes the wrong tab is the failure this dialog exists
+ *      to prevent. Delete is offered on every Pod, the running one included,
+ *      and no tab carries a run or stop control.
  *   2. `pods.delete` AND `pods.reconnect` ARE REACHABLE FROM RENDERED UI. The
  *      backlog's standing claim that both are invoke channels with no
  *      affordance calling them is falsified here, by driving each one from a
  *      button a user can see.
  *   3. CREATE IS A TWO-STEP FLOW. Creating a Pod records `pods.create` and no
- *      `pods.open`; the tab it produces carries a working play control named
- *      "Open <title>", and clicking that control records `pods.open`. BOTH
- *      HALVES IN ONE TEST, so the flow is proved to end somewhere usable
- *      rather than merely proved to stop.
+ *      `pods.open`; the first message sent from its composer records
+ *      `pods.open` and then the send. BOTH HALVES IN ONE TEST, so the flow is
+ *      proved to end somewhere usable rather than merely proved to stop.
  *
  * Every assertion is on `api.calls.*` — the IPC the actions issue — or on a
  * rendered `data-testid`. Nothing here spies on a component prop.
@@ -30,13 +30,10 @@ import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import type { Pod } from '@shared/contracts/events';
+import { COMPOSER_RECONNECT_TEST_ID } from '../composer';
 import { TEST_IDS } from '../contracts/renderer-view';
 import { DELETE_POD_TEST_IDS } from '../pods/DeletePodDialog';
-import {
-  POD_TAB_DELETE_TEST_ID,
-  POD_TAB_OPEN_TEST_ID,
-  POD_TAB_STOP_TEST_ID,
-} from '../pods/PodTab';
+import { POD_TAB_DELETE_TEST_ID } from '../pods/PodTab';
 import { testId } from '../shell/contract-runtime';
 import {
   makeStubPod,
@@ -54,9 +51,8 @@ installUnhandledRejectionGuard();
 // ---------------------------------------------------------------------------
 
 /**
- * The Pod that survives. `'running'` means main holds a live process for it,
- * so `opened` is true, the run control is in its STOP mode, and there is no
- * delete control on its tab at all.
+ * The Pod that survives. `'running'` means main holds a live process for it;
+ * its tab still offers Delete.
  */
 const KEEP: Pod = makeStubPod({ id: 'pod-keep', title: 'Keep', tabOrder: 0, status: 'running' });
 
@@ -86,8 +82,24 @@ function podApi(pods: Pod[]): StubOrcastrateApi {
 
 const podTab = (podId: string): string => testId(TEST_IDS.podTab, podId);
 const deleteControl = (podId: string): string => testId(POD_TAB_DELETE_TEST_ID, podId);
-const runControl = (podId: string): string => testId(POD_TAB_OPEN_TEST_ID, podId);
-const stopControl = (podId: string): string => testId(POD_TAB_STOP_TEST_ID, podId);
+
+/** Selects `podId`'s tab, focuses its composer, types `text` and presses Enter. */
+async function sendTo(user: UserEvent, podId: string, text: string): Promise<void> {
+  await user.click(screen.getByTestId(podTab(podId)));
+  const input = screen.getByTestId(TEST_IDS.composerInput);
+  await waitFor(() => {
+    expect((input as HTMLTextAreaElement).readOnly).toBe(false);
+  });
+  await user.click(input);
+  await user.keyboard(text);
+  await user.keyboard('{Enter}');
+}
+
+/** Selects the beached Pod's tab and activates its composer's Reconnect. */
+async function reconnectFromComposer(user: UserEvent, podId: string): Promise<void> {
+  await user.click(await screen.findByTestId(podTab(podId)));
+  await user.click(await screen.findByTestId(COMPOSER_RECONNECT_TEST_ID));
+}
 
 // ---------------------------------------------------------------------------
 // 1. Deleting a stopped Pod
@@ -102,17 +114,10 @@ describe('deleting a stopped Pod from its tab', () => {
     await screen.findByTestId(podTab(GONE.id));
 
     /*
-     * THE TWO-CONTROL SPLIT, PROVED END TO END rather than only in the unit
-     * suite. The opened Pod offers stop and NO delete — absent, not disabled,
-     * because a Pod with a live process must not be one click from deletion.
-     * The stopped Pod offers run and delete, and offers no stop at all.
+     * Delete is on every Pod, the running one included; the confirmation is
+     * what stands between a click and a deletion.
      */
-    expect(screen.getByTestId(stopControl(KEEP.id))).toBeDefined();
-    expect(screen.queryByTestId(deleteControl(KEEP.id))).toBeNull();
-    expect(screen.queryByTestId(runControl(KEEP.id))).toBeNull();
-
-    expect(screen.getByTestId(runControl(GONE.id))).toBeDefined();
-    expect(screen.queryByTestId(stopControl(GONE.id))).toBeNull();
+    expect(screen.getByTestId(deleteControl(KEEP.id))).toBeDefined();
 
     const red = screen.getByTestId(deleteControl(GONE.id));
     expect(red.getAttribute('aria-label')).toBe(`Delete ${GONE.title}`);
@@ -141,7 +146,7 @@ describe('deleting a stopped Pod from its tab', () => {
     expect(screen.queryByTestId(DELETE_POD_TEST_IDS.dialog)).toBeNull();
     // The other Pod is untouched — the failure this dialog exists to prevent.
     expect(screen.getByTestId(podTab(KEEP.id))).toBeDefined();
-    expect(screen.getByTestId(stopControl(KEEP.id))).toBeDefined();
+    expect(screen.getByTestId(deleteControl(KEEP.id))).toBeDefined();
   });
 
   it('leaves the checkbox off by default, so an unticked confirm sends deleteSession false', async () => {
@@ -221,9 +226,9 @@ const CLOSED_CHANNELS: readonly Affordance[] = [
   },
   {
     channel: 'podReconnect',
-    affordance: "the beached Pod tab's run control",
+    affordance: "the beached Pod composer's Reconnect control",
     async drive(user) {
-      await user.click(await screen.findByTestId(runControl(BEACHED.id)));
+      await reconnectFromComposer(user, BEACHED.id);
     },
   },
 ];
@@ -264,18 +269,13 @@ describe('the invoke channels with no affordance', () => {
     mountWorkspace(api);
 
     // Two not-open Pods in ONE reply, so neither verb can come from a constant.
-    const beached = await screen.findByTestId(runControl(BEACHED.id));
-    const stopped = screen.getByTestId(runControl(GONE.id));
-    expect(beached.getAttribute('data-verb')).toBe('reconnect');
-    expect(stopped.getAttribute('data-verb')).toBe('open');
-
-    await user.click(beached);
+    await reconnectFromComposer(user, BEACHED.id);
     await waitFor(() => {
       expect(api.calls.podReconnect).toEqual([[BEACHED.id]]);
     });
     expect(api.calls.podOpen).toEqual([]);
 
-    await user.click(stopped);
+    await sendTo(user, GONE.id, 'hello');
     await waitFor(() => {
       expect(api.calls.podOpen).toEqual([[GONE.id]]);
     });
@@ -343,7 +343,7 @@ function creatingApi(): CreatingWorld {
 }
 
 describe('creating a Pod', () => {
-  it('records pods.create and no pods.open, then opens from the tab’s own play control', async () => {
+  it('records pods.create and no pods.open, then opens on the first message sent', async () => {
     const user = userEvent.setup();
     const { api, createRequests, openRequests } = creatingApi();
     mountWorkspace(api);
@@ -361,29 +361,22 @@ describe('creating a Pod', () => {
     expect(screen.queryByTestId(TEST_IDS.newPodDialog)).toBeNull();
     expect(tab.getAttribute('aria-current')).toBe('true');
 
-    // The composer's not-opened sentence is the onboarding line for a freshly
-    // created Pod, and it renders without the user clicking anything.
-    expect(screen.getByTestId('composer-disabled-note').textContent).toContain(
-      'This Pod is not running. Open it before sending a message.',
-    );
+    // The freshly created Pod's composer is already writable: its first
+    // message is what starts it.
+    expect(screen.queryByTestId('composer-disabled-note')).toBeNull();
+    expect((screen.getByTestId(TEST_IDS.composerInput) as HTMLTextAreaElement).readOnly).toBe(false);
 
-    // HALF TWO: the way forward is on the tab that just appeared — a play
-    // glyph whose NAME says which verb it will perform.
-    const run = screen.getByTestId(runControl(CREATED_ID));
-    expect(run.tagName).toBe('BUTTON');
-    expect(run.getAttribute('aria-label')).toBe('Open Charlie');
-    expect(run.getAttribute('data-verb')).toBe('open');
-    expect(within(run).getByText('▶').getAttribute('data-icon')).toBe('play');
-
-    await user.click(run);
+    // HALF TWO: the way forward is the composer of the tab that just appeared.
+    await sendTo(user, CREATED_ID, 'hello');
 
     await waitFor(() => {
-      expect(openRequests).toEqual([CREATED_ID]);
+      expect(api.calls.podSend).toEqual([[CREATED_ID, 'hello']]);
     });
+    expect(openRequests).toEqual([CREATED_ID]);
     // ...and the flow ends somewhere usable: the composer is live.
+    expect(screen.queryByTestId('composer-disabled-note')).toBeNull();
     await waitFor(() => {
-      expect(screen.queryByTestId('composer-disabled-note')).toBeNull();
+      expect(screen.getByTestId(TEST_IDS.composerSend).hasAttribute('disabled')).toBe(false);
     });
-    expect(screen.getByTestId(TEST_IDS.composerSend).hasAttribute('disabled')).toBe(false);
   });
 });

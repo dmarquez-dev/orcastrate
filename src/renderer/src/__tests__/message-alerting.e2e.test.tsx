@@ -37,12 +37,8 @@ import { TEST_IDS } from '../contracts/renderer-view';
 import { NOTIFICATION_TEST_IDS, type NotificationKind } from '../notifications';
 import { PODS_CHROME_TEST_ID } from '../pods/PodsChrome';
 import { DELETE_POD_TEST_IDS } from '../pods/DeletePodDialog';
-import {
-  POD_TAB_DELETE_TEST_ID,
-  POD_TAB_FORK_TEST_ID,
-  POD_TAB_OPEN_TEST_ID,
-  POD_TAB_STOP_TEST_ID,
-} from '../pods/PodTab';
+import { POD_TAB_DELETE_TEST_ID, POD_TAB_FORK_TEST_ID } from '../pods/PodTab';
+import { COMPOSER_RECONNECT_TEST_ID } from '../composer';
 import { testId } from '../shell/contract-runtime';
 import {
   ipcError,
@@ -239,6 +235,33 @@ async function moveAlphaRight(user: UserEvent): Promise<void> {
   await flushPendingWork();
 }
 
+/**
+ * `/exit` from the active Pod's composer: the stop path. The textarea is
+ * focused first, because the suggestion list shows only while it has focus;
+ * Esc closes that list so the Enter that follows submits `/exit` rather than
+ * accepting its suggestion row.
+ */
+async function sendExit(user: UserEvent): Promise<void> {
+  await user.click(await screen.findByTestId(TEST_IDS.composerInput));
+  await user.keyboard('/exit');
+  await user.keyboard('{Escape}');
+  await user.keyboard('{Enter}');
+  await flushPendingWork();
+}
+
+/** The beached active Pod's composer Reconnect control: the reconnect path. */
+async function pressReconnect(user: UserEvent): Promise<void> {
+  await user.click(await screen.findByTestId(COMPOSER_RECONNECT_TEST_ID));
+}
+
+/** Every viewport item, of any kind, whose message reads exactly `message`. */
+function itemsReading(message: string): HTMLElement[] {
+  const viewport = screen.getByTestId(NOTIFICATION_TEST_IDS.viewport);
+  return (['error', 'info', 'success'] as const).flatMap((kind) =>
+    matchingItems(viewport, kind, message),
+  );
+}
+
 /** Esc in the active Pod's composer: the interrupt path. */
 async function pressEscapeInComposer(user: UserEvent): Promise<void> {
   await user.type(await screen.findByTestId(TEST_IDS.composerInput), '{Escape}');
@@ -295,24 +318,30 @@ describe('a data-altering action that succeeds raises one transient notification
     await expectNotification('success', 'Pod forked: Alpha (fork)');
   });
 
-  it('S4 raises an info notification naming the Pod when openPod resolves ok', async () => {
+  it('S4 raises no notification when a send opens a closed Pod: the message itself is the outcome', async () => {
     let opens = 0;
-    const user = await mount(
-      stubOrcastrateApi({
-        pods: {
-          ...listing(POD_ALPHA),
-          open: async () => {
-            opens += 1;
-            return { ok: true, value: { ...POD_ALPHA, status: 'running' } };
-          },
+    const api = stubOrcastrateApi({
+      pods: {
+        ...listing(POD_ALPHA),
+        open: async () => {
+          opens += 1;
+          return { ok: true, value: { ...POD_ALPHA, status: 'running' } };
         },
-      }),
-    );
+      },
+    });
+    const user = await mount(api);
 
-    await user.click(await screen.findByTestId(testId(POD_TAB_OPEN_TEST_ID, ALPHA_ID)));
+    await user.click(await screen.findByTestId(TEST_IDS.composerInput));
+    await user.keyboard('hello{Enter}');
+    await expectInvoked(api, 'podSend');
+    await flushPendingWork();
 
     expect(opens).toBe(1);
-    await expectNotification('info', 'Pod started: Alpha');
+    // The `Pod started:` notification went with the tab's play control.
+    const viewport = screen.getByTestId(NOTIFICATION_TEST_IDS.viewport);
+    expect(within(viewport).queryAllByTestId(NOTIFICATION_TEST_IDS.item), describeViewport(viewport)).toEqual(
+      [],
+    );
   });
 
   it('S5 raises an info notification naming the Pod when reconnectPod resolves ok', async () => {
@@ -329,11 +358,11 @@ describe('a data-altering action that succeeds raises one transient notification
       }),
     );
 
-    const control = await screen.findByTestId(testId(POD_TAB_OPEN_TEST_ID, ALPHA_ID));
-    expect(control.getAttribute('data-verb')).toBe('reconnect');
-    await user.click(control);
+    await pressReconnect(user);
 
-    expect(reconnects).toBe(1);
+    await waitFor(() => {
+      expect(reconnects).toBe(1);
+    });
     await expectNotification('info', 'Pod reconnected: Alpha');
   });
 
@@ -341,10 +370,21 @@ describe('a data-altering action that succeeds raises one transient notification
     const api = stubOrcastrateApi({ pods: listing({ ...POD_ALPHA, status: 'running' }) });
     const user = await mount(api);
 
-    await user.click(await screen.findByTestId(testId(POD_TAB_STOP_TEST_ID, ALPHA_ID)));
+    await sendExit(user);
 
     await expectInvoked(api, 'podClose');
     await expectNotification('info', 'Pod stopped: Alpha');
+    expect(api.calls.podSend).toEqual([]);
+
+    // KEYED `pod-close`. Each stop dismisses the `pod-close` item as it starts,
+    // so a second `/exit` leaves ONE `Pod stopped` item, not two; an info
+    // raised under any other key, or none, would stand beside the second.
+    await sendExit(user);
+    await waitFor(() => {
+      expect(api.calls.podClose).toHaveLength(2);
+    });
+    await expectNotification('info', 'Pod stopped: Alpha');
+    expect(itemsReading('Pod stopped: Alpha')).toHaveLength(1);
   });
 
   it('S7 raises a success notification when reorderPods resolves ok', async () => {
@@ -394,7 +434,7 @@ describe('an unrecoverable failure raises an error notification carrying main\'s
     expectNoAlertInPodHeader();
   });
 
-  it('E2 raises the openPod failure in the viewport, leaves no alert in the Pod header, and clears it once the next run-control activation starts', async () => {
+  it('E2 reports an open that fails on a send where the user acted — the composer, not the viewport — and clears it once the next send starts', async () => {
     const message = 'E2: the CLI would not start';
     const open = failThenHold<Pod>(ipcError('SPAWN_FAILED', message), {
       ...POD_ALPHA,
@@ -404,16 +444,22 @@ describe('an unrecoverable failure raises an error notification carrying main\'s
       stubOrcastrateApi({ pods: { ...listing(POD_ALPHA), open: open.invoke } }),
     );
 
-    const control = await screen.findByTestId(testId(POD_TAB_OPEN_TEST_ID, ALPHA_ID));
-    await user.click(control);
-    await expectNotification('error', message);
+    await user.click(await screen.findByTestId(TEST_IDS.composerInput));
+    await user.keyboard('hello{Enter}');
+    await waitFor(() => {
+      expect(screen.getByTestId('composer-error').textContent).toContain(message);
+    });
+    await expectNoErrorNotification(message);
     expectNoAlertInPodHeader();
 
-    // The next activation starts and is held in flight: the standing error
-    // must already be gone, before anything has settled.
-    await user.click(screen.getByTestId(testId(POD_TAB_OPEN_TEST_ID, ALPHA_ID)));
+    // The next send starts and is held in flight: the standing error must
+    // already be gone, before anything has settled.
+    await user.click(screen.getByTestId(TEST_IDS.composerInput));
+    await user.keyboard('{Enter}');
     expect(open.calls).toBe(2);
-    await expectNoErrorNotification(message);
+    await waitFor(() => {
+      expect(screen.queryByTestId('composer-error')).toBeNull();
+    });
 
     open.release();
     await flushPendingWork();
@@ -425,9 +471,7 @@ describe('an unrecoverable failure raises an error notification carrying main\'s
     api.failInvoke('podReconnect', ipcError('SPAWN_FAILED', message));
     const user = await mount(api);
 
-    const control = await screen.findByTestId(testId(POD_TAB_OPEN_TEST_ID, ALPHA_ID));
-    expect(control.getAttribute('data-verb')).toBe('reconnect');
-    await user.click(control);
+    await pressReconnect(user);
 
     await expectInvoked(api, 'podReconnect');
     await expectNotification('error', message);
@@ -472,7 +516,7 @@ describe('an unrecoverable failure raises an error notification carrying main\'s
     api.failInvoke('podClose', ipcError('IO', message));
     const user = await mount(api);
 
-    await user.click(await screen.findByTestId(testId(POD_TAB_STOP_TEST_ID, ALPHA_ID)));
+    await sendExit(user);
 
     await expectInvoked(api, 'podClose');
     await expectNotification('error', message);
