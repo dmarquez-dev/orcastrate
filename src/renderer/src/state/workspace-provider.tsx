@@ -24,9 +24,10 @@ import {
   type ReactNode,
 } from 'react';
 
-import type { Lane, LaneId, PodId, PodStatus } from '@shared/contracts/events';
+import type { Lane, LaneId, PodId, PodStatus, Seq } from '@shared/contracts/events';
 import type { OrcastrateApi, SlashCommandInfo } from '@shared/contracts/ipc';
 import type { RoutingMode } from '@shared/contracts/lane-router';
+import { CONVERSATION_CLEARED_SUBTYPE } from '@shared/conversation-boundary';
 
 import type {
   AutoModeSupport,
@@ -42,6 +43,7 @@ import type {
   WorkspaceProviderProps,
   WorkspaceStore,
 } from '../contracts/renderer-state';
+import { conversationBoundaryOf } from '../transcript/transcript-filter';
 
 import { isLaneWorking } from './lane-working';
 import { highWaterSeq } from './merge';
@@ -322,38 +324,72 @@ function elapsedMsOf(lane: Lane, nowMs: number): number {
   return Math.max(0, ended - started);
 }
 
+/**
+ * The `seq` of the Pod's latest LOADED `/clear` boundary, across every lane,
+ * or `null` when none is loaded. A boundary is whatever
+ * `conversationBoundaryOf` reads as `CONVERSATION_CLEARED_SUBTYPE` — the very
+ * predicate the transcript row draws its divider through, so the cut and the
+ * divider cannot disagree. A `/compact` boundary is not a cut.
+ */
+function latestClearSeqOf(runtime: PodRuntimeState): Seq | null {
+  let latest: Seq | null = null;
+  for (const transcript of Object.values(runtime.transcripts)) {
+    if (transcript === undefined) continue;
+    for (const event of transcript.events) {
+      if (conversationBoundaryOf(event.payload) !== CONVERSATION_CLEARED_SUBTYPE) continue;
+      if (latest === null || event.seq > latest) latest = event.seq;
+    }
+  }
+  return latest;
+}
+
+/**
+ * Each lane's view, CUT AT THE LATEST `/clear`: every lane keeps only its
+ * events with `seq` at or after the boundary's, so the boundary is the
+ * Matriarch's first row and a lane wholly before it reads empty. DERIVED here
+ * on every read and stored nowhere — the store keeps the full transcript, so
+ * a `/clear` arriving live by push hides the earlier rows with no write of its
+ * own. With no `/clear` loaded, each lane's `events` is the stored array.
+ */
 function deriveTranscripts(
   runtime: PodRuntimeState,
 ): Readonly<Record<LaneId, TranscriptView | undefined>> {
+  const cut = latestClearSeqOf(runtime);
   const out: Record<LaneId, TranscriptView | undefined> = {};
   for (const [laneId, transcript] of Object.entries(runtime.transcripts)) {
     if (transcript === undefined) continue;
+    const events =
+      cut === null ? transcript.events : transcript.events.filter((event) => event.seq >= cut);
     out[laneId] = {
       laneId,
-      events: transcript.events,
+      events,
       phase: transcript.phase,
       error: transcript.error,
-      highWaterSeq: highWaterSeq(transcript.events),
+      highWaterSeq: highWaterSeq(events),
     };
   }
   return out;
 }
 
+/**
+ * The composer's verdict. A `'closed'` Pod's composer is ENABLED, because
+ * sending a message is what opens it (`sendComposer`):
+ *
+ *   status 'beached'                         -> 'beached'
+ *   open status with a pending permission    -> 'awaiting-permission'
+ *   anything else ('closed' included)        -> null
+ */
 function deriveComposer(
   podId: PodId,
   runtime: PodRuntimeState,
   status: PodStatus,
 ): ComposerState {
-  // Most specific reason first: a beached Pod is also not opened, and saying
-  // "not opened" there would send the user to the wrong affordance.
   const disabledReason: ComposerState['disabledReason'] =
     status === 'beached'
       ? 'beached'
-      : !isPodOpen(status)
-        ? 'not-opened'
-        : runtime.pendingPermissions.length > 0
-          ? 'awaiting-permission'
-          : null;
+      : isPodOpen(status) && runtime.pendingPermissions.length > 0
+        ? 'awaiting-permission'
+        : null;
 
   return {
     podId,

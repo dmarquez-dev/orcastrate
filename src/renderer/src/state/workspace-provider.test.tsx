@@ -515,13 +515,8 @@ describe('derived views', () => {
   });
 
   it('disables the composer with the most specific reason', async () => {
-    // CHANGED FIXTURE, NOT A CHANGED ASSERTION. The ladder below is untouched:
-    // `not-opened`, then enabled, then `awaiting-permission`, then `beached`.
-    // What moved is where the first rung's answer comes from — it used to be a
-    // renderer-local `opened: false` default that said "not opened" about an
-    // `'idle'` Pod main was holding open, and it is now main's own `status`.
-    // So the fixture states the Pod is `'closed'`, which is what it had to
-    // have meant all along.
+    // The ladder: enabled while `'closed'` (sending is what opens the Pod),
+    // still enabled once open, then `awaiting-permission`, then `beached`.
     const api = podsApi([makeStubPod({ id: POD, status: 'closed' })]);
     function Probe(): ReactNode {
       const composer = useComposer();
@@ -539,7 +534,7 @@ describe('derived views', () => {
     await act(async () => {
       renderWithWorkspace(<Probe />, { api });
     });
-    expect(screen.getByTestId('composer').textContent).toBe('true/not-opened');
+    expect(screen.getByTestId('composer').textContent).toBe('false/null');
 
     await act(async () => {
       screen.getByTestId('composer').click();
@@ -709,10 +704,11 @@ describe('openness is derived from status (renderer-lifecycle section 6)', () =>
     });
 
     expect(tabsText()).toBe(`${POD}/closed/false,pod-live/running/true`);
-    expect(composerText()).toBe('true/not-opened');
+    // Not open, yet its composer is enabled: sending is what opens it.
+    expect(composerText()).toBe('false/null');
   });
 
-  it('I4: beached yields beached and closed yields not-opened, never confused', async () => {
+  it('I4: beached yields beached and closed yields an enabled composer, never confused', async () => {
     const api = podsApi([
       makeStubPod({ id: POD, tabOrder: 0, status: 'beached' }),
       makeStubPod({ id: 'pod-closed', tabOrder: 1, status: 'closed' }),
@@ -726,18 +722,18 @@ describe('openness is derived from status (renderer-lifecycle section 6)', () =>
       renderWithWorkspace(<Probe />, { api });
     });
 
-    // Both are not-open; the LADDER's order is what separates them, because a
-    // beached Pod sent to "not opened" would be sent to the wrong affordance.
+    // Both are not-open, and only the beached one disables the composer: a
+    // beached Pod needs a reconnect, a closed one opens on the next send.
     expect(tabsText()).toBe(`${POD}/beached/false,pod-closed/closed/false`);
     expect(composerText()).toBe('true/beached');
 
     await act(async () => {
       actions?.setActivePod('pod-closed');
     });
-    expect(composerText()).toBe('true/not-opened');
+    expect(composerText()).toBe('false/null');
   });
 
-  it('I5: a podStatus push carrying closed disables the composer with no pods.list in between', async () => {
+  it('I5: a podStatus push carrying closed closes the tab, composer still enabled, with no pods.list in between', async () => {
     // Counted here rather than read off `api.calls`, because an override
     // replaces the recording wrapper the default channel installs.
     let lists = 0;
@@ -760,7 +756,7 @@ describe('openness is derived from status (renderer-lifecycle section 6)', () =>
     });
 
     expect(tabsText()).toBe(`${POD}/closed/false`);
-    expect(composerText()).toBe('true/not-opened');
+    expect(composerText()).toBe('false/null');
     // No refetch: the push alone carried the whole answer.
     expect(lists).toBe(1);
   });
@@ -810,11 +806,10 @@ describe('openness is derived from status (renderer-lifecycle section 6)', () =>
     expect(tabsText()).toBe(`${POD}/waiting/true,pod-shut/closed/false`);
   });
 
-  it('does not enable the composer until main answers the open, and enables when it does', async () => {
-    // THE ACCEPTED TRADE. The three optimistic `opened: true` patches used to
-    // enable the composer on click, before main answered. Openness is now
-    // main's answer, so the composer enables when the reply lands instead — an
-    // enabled composer over a process that failed to start is the worse error.
+  it('does not open the tab until main answers the open, and opens it when it does', async () => {
+    // Openness is main's answer, never an optimistic patch on click: the tab
+    // reads open only once the reply lands. The composer is enabled throughout
+    // — a closed Pod's composer is what opens it.
     let answer: ((pod: Pod) => void) | null = null;
     // Counted here rather than read off `api.calls`, because an override
     // replaces the recording wrapper the default channel installs.
@@ -836,33 +831,92 @@ describe('openness is derived from status (renderer-lifecycle section 6)', () =>
     await act(async () => {
       renderWithWorkspace(<LifecycleProbe />, { api });
     });
-    expect(composerText()).toBe('true/not-opened');
+    expect(tabsText()).toBe(`${POD}/closed/false`);
+    expect(composerText()).toBe('false/null');
 
     await act(async () => {
       screen.getByTestId('composer').click();
     });
-    // The call is out; main has not answered; the composer is still disabled.
+    // The call is out; main has not answered; the tab is still not open.
     expect(opens).toBe(1);
-    expect(composerText()).toBe('true/not-opened');
+    expect(tabsText()).toBe(`${POD}/closed/false`);
 
     await act(async () => {
       answer?.(makeStubPod({ id: POD, tabOrder: 0, status: 'idle' }));
     });
+    expect(tabsText()).toBe(`${POD}/idle/true`);
     expect(composerText()).toBe('false/null');
   });
 
-  it('enables the composer from a podStatus push alone, with no reply at all', async () => {
+  it('opens the tab from a podStatus push alone, with no reply at all', async () => {
     const api = podsApi([makeStubPod({ id: POD, tabOrder: 0, status: 'closed' })]);
     await act(async () => {
       renderWithWorkspace(<LifecycleProbe />, { api });
     });
-    expect(composerText()).toBe('true/not-opened');
+    expect(tabsText()).toBe(`${POD}/closed/false`);
 
     act(() => {
       api.emit.podStatus({ podId: POD, status: 'idle' });
     });
+    expect(tabsText()).toBe(`${POD}/idle/true`);
     expect(composerText()).toBe('false/null');
     expect(api.calls.podOpen).toHaveLength(0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The composer's verdict for every PodStatus
+//
+// A `'closed'` Pod's composer is ENABLED: sending a message is what opens it
+// (`sendComposer`). Only a beached Pod, or an open Pod holding a pending
+// permission, disables it.
+// ---------------------------------------------------------------------------
+
+/**
+ * `disabled/disabledReason` for each status with no pending permission, as an
+ * exhaustive `Record<PodStatus, string>` so a sixth status fails to compile
+ * here. Data rather than an import of the implementation, so it is an oracle.
+ */
+const COMPOSER_BY_STATUS: Readonly<Record<PodStatus, string>> = {
+  closed: 'false/null',
+  idle: 'false/null',
+  running: 'false/null',
+  waiting: 'false/null',
+  beached: 'true/beached',
+};
+
+describe('composer state for every PodStatus', () => {
+  it.each(Object.keys(COMPOSER_BY_STATUS) as PodStatus[])(
+    'a Pod listed as %s derives the composer state the contract states',
+    async (status) => {
+      const api = podsApi([makeStubPod({ id: POD, tabOrder: 0, status })]);
+      await act(async () => {
+        renderWithWorkspace(<LifecycleProbe />, { api });
+      });
+
+      expect(composerText()).toBe(COMPOSER_BY_STATUS[status]);
+      // Deriving the verdict issues no IPC of its own.
+      expect(api.calls.podOpen).toHaveLength(0);
+    },
+  );
+
+  it('a waiting Pod with a pending permission is disabled as awaiting-permission', async () => {
+    const api = podsApi([makeStubPod({ id: POD, tabOrder: 0, status: 'waiting' })]);
+    await act(async () => {
+      renderWithWorkspace(<LifecycleProbe />, { api });
+    });
+    expect(composerText()).toBe('false/null');
+
+    act(() => {
+      api.emit.permissionRequested({
+        podId: POD,
+        laneId: 'lane-matriarch',
+        requestId: 'r1',
+        toolName: 'Bash',
+        input: null,
+      });
+    });
+    expect(composerText()).toBe('true/awaiting-permission');
   });
 });
 
