@@ -57,8 +57,8 @@ import { MIGRATIONS, sqlIn } from '../../../src/main/store/schema';
  * live union — but nothing in this file recorded that an entry was owed here,
  * so nothing was watching that it stayed pinned. A correct migration is not a
  * checked one. Migrations 5 and 6 shipped without entries here and were
- * given theirs afterwards; this paragraph is what makes migration 8 a
- * checked one.
+ * given theirs afterwards; this paragraph is what
+ * makes migration 9 a checked one.
  *
  * And when a row here goes red, the fix is NEVER to update the expectation.
  * Red means a shipped migration's rendered text changed, which is the bug, not
