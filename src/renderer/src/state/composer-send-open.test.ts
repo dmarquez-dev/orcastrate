@@ -189,4 +189,30 @@ describe('sendComposer for a deleted Pod', () => {
     expect(store.getState().pods.some((pod) => pod.id === POD)).toBe(false);
     expect(store.getState().runtimes[POD]).toBeUndefined();
   });
+
+  it('a delete that lands while pods.open is pending issues no pods.send once the open succeeds', async () => {
+    const answer = deferred<IpcResult<Pod>>();
+    const { api, store } = await storeWithPod('closed', {
+      open: (): Promise<IpcResult<Pod>> => answer.promise,
+    });
+    // Typed BEFORE the delete: the send already holds this text when the
+    // tombstone lands, so only a check after the open can stop it.
+    store.actions.setComposerText(POD, TEXT);
+
+    const pending = store.actions.sendComposer(POD);
+    await flush();
+    // The open is pending: the send is waiting on it.
+    expect(runtimeOf(store).composerSending).toBe(true);
+
+    const deleted = await store.actions.deletePod({ podId: POD, deleteSession: false });
+    expect(deleted.ok).toBe(true);
+
+    answer.resolve({ ok: true, value: makeStubPod({ id: POD, status: 'idle' }) });
+    // Resolves rather than rejects.
+    await expect(pending).resolves.toBeDefined();
+
+    expect(api.calls.podSend).toEqual([]);
+    // The open's resolved Pod is not applied: the delete stays a delete.
+    expect(store.getState().pods.some((pod) => pod.id === POD)).toBe(false);
+  });
 });
