@@ -377,7 +377,7 @@ describe('migration 4 does not cascade the store away', () => {
     expect(rawDb(fixture.path).pragma('foreign_key_check')).toEqual([]);
   });
 
-  it('appends only version 4', () => {
+  it('migrating a v3 database leaves schema_version reading every version up to the current one', () => {
     const fixture = makeV3Database();
     const store = fileStore(fixture.path);
     store.migrate();

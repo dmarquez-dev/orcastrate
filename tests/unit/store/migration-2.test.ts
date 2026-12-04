@@ -50,7 +50,7 @@ describe('migration 1 is frozen (criterion 4)', () => {
     expect(migration(1)).not.toContain('acceptEdits');
   });
 
-  it('widening happens in migration 2, which is the head of the list', () => {
+  it('migration 2 widens the permission_mode CHECK to the four modes', () => {
     expect(MIGRATIONS.map((m) => m.version)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
     expect(CURRENT_SCHEMA_VERSION).toBe(8);
     expect(migration(2)).toContain(
