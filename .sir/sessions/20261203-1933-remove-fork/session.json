@@ -1,0 +1,49 @@
+{
+  "id": "20261203-1933-remove-fork",
+  "name": "remove-fork",
+  "scope": "standard",
+  "branchType": "chore",
+  "integration": "pr",
+  "status": "WRAPPED",
+  "brief": "Remove Pod forking end to end from Orcastrate, which the user does not expect to use. Per Gate 1's E1, a new migration 8 rebuilds the pods table without forked_from_pod_id and forked_from_cc_session_id (and so without idx_pods_forked_from and the self-referencing foreign key), copying every other column value unchanged; migrations 1-7 stay frozen. The Pod contract and rows mapper lose the ancestry fields; the store, the PodManager, the SDK ForkSession port, the pod:fork IPC channel and preload method, the renderer forkPod action, fork eligibility, and the Fork control on the Pod tab and bar are all removed, each with an absence test. The fork probe and its evidence are deleted. Four chained tasks (database, backend, frontend, test); the last records migration 8 in the frozen-migration guard and holds the repo-wide typecheck, the full suite, and the done check that git grep -nw forkPod over src prints nothing. Gate 3 asks the user to confirm in the dev app that no fork control shows and that opening, sending to and stopping a Pod still work, warning that launching it applies migration 8 to the real profile database.",
+  "started": "2026-12-03T19:33:53Z",
+  "ended": "2026-12-04T00:09:13Z",
+  "parent": null,
+  "children": [],
+  "runs": [
+    {
+      "cc": "cb7a5083-790c-41bd-bb39-5ae6ca7ec3f4",
+      "phase": "discuss",
+      "sir": "1.0.62",
+      "started": "2026-12-03T19:33:53Z",
+      "ended": "2026-12-03T21:13:22Z",
+      "outcome": "complete"
+    },
+    {
+      "cc": "fb8f0590-0732-4b5f-b6c0-64df6331d8ef",
+      "phase": "spec",
+      "sir": "1.0.62",
+      "started": "2026-12-03T21:15:23Z",
+      "ended": "2026-12-03T21:55:41Z",
+      "outcome": "complete"
+    },
+    {
+      "cc": "ae3cfc87-0ab4-435f-b1c7-c771ec5ddb07",
+      "phase": "implement",
+      "sir": "1.0.62",
+      "started": "2026-12-03T22:01:44Z",
+      "ended": "2026-12-03T23:33:06Z",
+      "outcome": "complete"
+    },
+    {
+      "cc": "5cb255f2-840b-49c7-a55b-d9747e96f5d1",
+      "phase": "review",
+      "sir": "1.0.62",
+      "started": "2026-12-03T23:36:40Z",
+      "ended": "2026-12-04T00:09:13Z",
+      "outcome": "complete"
+    }
+  ],
+  "pushed": true,
+  "metrics": { "userInteractions": 5, "escalationsRaised": 4, "reviewRounds": 1 }
+}
