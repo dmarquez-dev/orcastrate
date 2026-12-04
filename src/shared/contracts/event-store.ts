@@ -194,7 +194,10 @@ export interface EventStore {
 
   /**
    * Appends one event, assigning the next per-Pod `seq` (previous max + 1,
-   * starting at 1) and the row `id`. Returns the stored event.
+   * starting at 1) and the row `id`. Returns the event as given with `id` and
+   * `seq` assigned, carrying the very `raw` it was given; that `raw` is not
+   * stored, so the same event read back through `readEvents` carries no `raw`.
+   * `appendMany` returns its events the same way.
    *
    * ORDERING GUARANTEE consumers may rely on: within a single Pod, `seq` is
    * strictly increasing, gap-free, and assigned in call order. Assignment and
@@ -212,7 +215,10 @@ export interface EventStore {
    */
   appendMany(events: NewEvent[]): NormalizedEvent[];
 
-  /** Ascending by `seq`. Returns [] for an unknown Pod rather than throwing. */
+  /**
+   * Ascending by `seq`. Returns [] for an unknown Pod rather than throwing.
+   * No event it returns carries `raw`: the store does not store it.
+   */
   readEvents(query: ReadEventsQuery): NormalizedEvent[];
 
   /** Highest `seq` for the Pod, or 0 when the Pod has no events. */

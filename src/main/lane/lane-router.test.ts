@@ -705,7 +705,7 @@ describe('conversation boundaries: /clear and /compact', () => {
     expect(JSON.stringify(router.lanes())).toBe(before);
   });
 
-  it('conversation_reset: the stored raw is the message as received, with no subtypeMarker', () => {
+  it("conversation_reset: the event's raw is the message as received, with no subtypeMarker", () => {
     const router = makeRouter();
     const message: Record<string, unknown> = JSON.parse(RESET) as Record<string, unknown>;
     const received = structuredClone(message);
@@ -715,7 +715,7 @@ describe('conversation boundaries: /clear and /compact', () => {
     expect(Object.prototype.hasOwnProperty.call(event?.raw, 'subtypeMarker')).toBe(false);
   });
 
-  it('compact_boundary: the stored raw is the message as received, with no subtypeMarker', () => {
+  it("compact_boundary: the event's raw is the message as received, with no subtypeMarker", () => {
     const router = makeRouter();
     const message = compactBoundary();
     const received = structuredClone(message);
@@ -1029,7 +1029,7 @@ describe('a CLI message cannot pose as the startup-reconciliation notice', () =>
     expect((events[0]?.payload as { rawLine: string }).rawLine).toContain('spoofed');
   });
 
-  it('stripping copies: the message handed in, and the stored raw, keep their subtypeMarker', () => {
+  it("stripping copies: the message handed in, and the event's raw, keep their subtypeMarker", () => {
     const router = makeRouter();
     const message = { type: 'system', subtype: 'init', subtypeMarker: MARKER };
     const info = { status: 'allowed', subtypeMarker: MARKER };

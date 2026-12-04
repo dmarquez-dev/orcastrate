@@ -1,0 +1,32 @@
+{
+  "session": "20261204-0036-event-raw-retention",
+  "updatedAt": "2026-12-04T17:45:57Z",
+  "worktree": "C:/Users/dmarq/Development/Repos/orcastrate/.claude-worktrees/20261204-0036-event-raw-retention",
+  "branch": "chore/event-raw-retention",
+  "verification": [
+    {
+      "command": "npm --prefix <worktree> test",
+      "runnable": true,
+      "probe": "Test Files  195 passed (195) / Tests  3094 passed (3094); RUN line names the worktree"
+    },
+    {
+      "command": "npm --prefix <worktree> run typecheck",
+      "runnable": true,
+      "probe": "tsc --noEmit -p tsconfig.node.json and -p tsconfig.web.json printed no diagnostics, exit=0"
+    }
+  ],
+  "tasks": [
+    { "id": "T1", "status": "done", "revisionRounds": 0, "startRef": "5fe4e189a7c8a185fe2b975e890b8bf57b15a99b", "model": "opus", "commit": "a38c9340e58c4c0859cc94266922d99f4177d072" },
+    { "id": "T2", "status": "done", "revisionRounds": 0, "startRef": "a38c9340e58c4c0859cc94266922d99f4177d072", "model": "opus", "commit": "d751f516d3899012c480fc5092d43e5333d4f6c0" }
+  ],
+  "escalations": [
+    {
+      "id": "E1",
+      "question": "Stop persisting events.raw and clear the raw already stored on the user's profile in migration 9, which cannot be undone?",
+      "reason": "expensive-to-reverse",
+      "resolved": true,
+      "answer": "Answered at Gate 1: stop writing raw, and migration 9 sets raw to NULL on every existing row."
+    }
+  ],
+  "metrics": { "userInteractions": 3, "escalationsRaised": 1, "reviewRounds": 0 }
+}

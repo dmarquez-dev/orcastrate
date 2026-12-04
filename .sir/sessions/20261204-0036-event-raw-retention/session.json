@@ -1,0 +1,49 @@
+{
+  "id": "20261204-0036-event-raw-retention",
+  "name": "event-raw-retention",
+  "scope": "standard",
+  "branchType": "chore",
+  "status": "WRAPPED",
+  "brief": "Stop the profile database's events table from keeping a second copy of every stream message. The SQLite store stops persisting events.raw: append and appendMany write NULL into the column but still return the raw they were given, so the live push is unchanged, and readEvents no longer decodes raw. A new data-only migration 9 (UPDATE events SET raw = NULL WHERE raw IS NOT NULL) clears every existing row irreversibly, as Gate 1 decided (E1). The column stays, with no rebuild and no VACUUM. Docblocks that call raw stored are corrected, the store tests move their schema-head pins to 9, and the frozen-migration guard records migration 9 at the commit that ships it. Two tasks: T1 (database) does the store, migration and tests; T2 (test) adds the guard entry and runs the repo-wide typecheck and suite. Backlog row :38 is closed at Gate 3.",
+  "started": "2026-12-04T00:36:58Z",
+  "ended": "2026-12-04T17:49:29Z",
+  "parent": null,
+  "children": [],
+  "runs": [
+    {
+      "cc": "44a72bfc-0595-4fcc-8c58-34d9c6f1984f",
+      "phase": "discuss",
+      "sir": "1.0.62",
+      "started": "2026-12-04T00:36:58Z",
+      "ended": "2026-12-04T00:39:22Z",
+      "outcome": "complete"
+    },
+    {
+      "cc": "ee7a4588-6ae2-49da-a96b-201fbd9af367",
+      "phase": "spec",
+      "sir": "1.0.62",
+      "started": "2026-12-04T00:40:35Z",
+      "ended": "2026-12-04T01:09:10Z",
+      "outcome": "complete"
+    },
+    {
+      "cc": "5732cb43-f4da-4cc7-ba3f-9c53c58d74da",
+      "phase": "implement",
+      "sir": "1.0.62",
+      "started": "2026-12-04T01:10:32Z",
+      "ended": "2026-12-04T03:39:43Z",
+      "outcome": "complete"
+    },
+    {
+      "cc": "735c1c20-48cc-467d-8ad4-efc7cecd6126",
+      "phase": "review",
+      "sir": "1.0.62",
+      "started": "2026-12-04T17:43:57Z",
+      "ended": "2026-12-04T17:49:29Z",
+      "outcome": "complete"
+    }
+  ],
+  "integration": "pr",
+  "pushed": true,
+  "metrics": { "userInteractions": 3, "escalationsRaised": 1, "reviewRounds": 0 }
+}

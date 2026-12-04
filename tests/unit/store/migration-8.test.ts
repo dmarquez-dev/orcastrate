@@ -293,11 +293,11 @@ describe('the rebuilt CHECK constraints', () => {
 });
 
 describe('migration 8 is appended, not edited in', () => {
-  it('adds exactly one schema_version row, version 8, keeps the applied_at of 1-7, and a second migrate() adds none', () => {
+  it('adds schema_version rows 8 and 9, keeps the applied_at of 1-7, and a second migrate() adds none', () => {
     const path = makeV7Database();
     migrate(path);
     const after = versions(path);
-    expect(after.map((r) => r.version)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(after.map((r) => r.version)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
     for (const v of [1, 2, 3, 4, 5, 6, 7]) {
       expect(after.find((r) => r.version === v)?.applied_at, `version ${v}`).toBe(V7_APPLIED_AT[v]);
     }
@@ -305,9 +305,9 @@ describe('migration 8 is appended, not edited in', () => {
     expect(versions(path)).toEqual(after);
   });
 
-  it('is the last entry: versions read 1 to 8 and CURRENT_SCHEMA_VERSION is 8', () => {
-    expect(MIGRATIONS.map((m) => m.version)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
-    expect(CURRENT_SCHEMA_VERSION).toBe(8);
+  it('is followed only by migration 9: versions read 1 to 9 and CURRENT_SCHEMA_VERSION is 9', () => {
+    expect(MIGRATIONS.map((m) => m.version)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    expect(CURRENT_SCHEMA_VERSION).toBe(9);
   });
 });
 

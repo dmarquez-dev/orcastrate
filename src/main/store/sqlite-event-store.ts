@@ -30,7 +30,7 @@ import type {
 } from '../../shared/contracts/events';
 import { CONVERSATION_CLEARED_SUBTYPE, CONVERSATION_COMPACTED_SUBTYPE } from '../../shared/conversation-boundary';
 import { EventStoreError, guard } from './errors';
-import { encodeRaw, toEvent, toLane, toPod } from './rows';
+import { toEvent, toLane, toPod } from './rows';
 import type { EventRow, LaneRow, PodRow } from './rows';
 import { CURRENT_SCHEMA_VERSION, MIGRATIONS, SCHEMA_VERSION_DDL } from './schema';
 
@@ -45,7 +45,12 @@ const LANE_COLUMNS = `
   id, pod_id, kind, tool_use_id, agent_id, parent_lane_id, depth,
   subagent_type, description, status, started_at, ended_at, resumed_at
 `;
-const EVENT_COLUMNS = `id, pod_id, lane_id, seq, type, payload, raw, created_at`;
+/*
+ * `raw` is deliberately absent here and from the INSERT in `insertOne`: the
+ * store neither writes nor reads `events.raw`. The column stays in the schema
+ * and every row the store inserts leaves it NULL.
+ */
+const EVENT_COLUMNS = `id, pod_id, lane_id, seq, type, payload, created_at`;
 
 /** ISO-8601 UTC with milliseconds, as the contract's `Timestamp` requires. */
 function now(): string {
@@ -349,11 +354,17 @@ class SqliteEventStore implements EventStore {
    * is evaluated by SQLite inside the insert, so no read-modify-write window
    * exists in which a concurrent writer could claim the same number. The
    * UNIQUE (pod_id, seq) index is the backstop.
+   *
+   * The event's `raw` is not stored: the INSERT names no `raw` column, so the
+   * row's `raw` is NULL whatever the event carries. The returned event is the
+   * one given, with `id` and `seq` assigned, so it still carries the very `raw`
+   * it was given — the live push to the renderer sends it as the router
+   * produced it.
    */
   private insertOne(event: NewEvent): NormalizedEvent {
     const row = this.stmt<{ id: number; seq: number }>(
-      `INSERT INTO events (pod_id, lane_id, seq, type, payload, raw, created_at)
-       VALUES (?, ?, (SELECT COALESCE(MAX(seq), 0) + 1 FROM events WHERE pod_id = ?), ?, ?, ?, ?)
+      `INSERT INTO events (pod_id, lane_id, seq, type, payload, created_at)
+       VALUES (?, ?, (SELECT COALESCE(MAX(seq), 0) + 1 FROM events WHERE pod_id = ?), ?, ?, ?)
        RETURNING id, seq`,
     ).get(
       event.podId,
@@ -361,7 +372,6 @@ class SqliteEventStore implements EventStore {
       event.podId,
       event.type,
       JSON.stringify(event.payload),
-      encodeRaw(event),
       event.createdAt,
     );
     if (row === undefined) throw new EventStoreError('IO', 'append: insert returned no row');
