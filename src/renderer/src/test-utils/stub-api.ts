@@ -89,7 +89,6 @@ export const INVOKE_CHANNEL_METHODS = {
   podInterrupt: ['pods', 'interrupt'],
   podSetPermissionMode: ['pods', 'setPermissionMode'],
   podReconnect: ['pods', 'reconnect'],
-  podFork: ['pods', 'fork'],
   podCommands: ['pods', 'commands'],
   laneList: ['lanes', 'list'],
   eventsRead: ['events', 'read'],
@@ -139,9 +138,6 @@ export function makeStubPod(overrides: Partial<Pod> = {}): Pod {
     status: 'closed',
     createdAt: '2026-01-01T00:00:00.000Z',
     lastActiveAt: '2026-01-01T00:00:00.000Z',
-    // A stub Pod was never forked.
-    forkedFromPodId: null,
-    forkedFromCcSessionId: null,
     ...overrides,
   };
 }
@@ -654,22 +650,6 @@ export function stubOrcastrateApi(overrides: StubApiOverrides = {}): StubOrcastr
       close: channel('podClose', (_podId: PodId): void => undefined),
       reconnect: channel('podReconnect', (podId: PodId): Pod =>
         makeStubPod({ id: podId, status: 'running' }),
-      ),
-      /**
-       * A fork is born `'closed'`, with its own session id and both ancestry
-       * fields naming where it came from — the shape main resolves. Its id is
-       * derived from the parent's so two forks of different Pods never collide
-       * in a suite; a test that cares about the exact Pod overrides this.
-       */
-      fork: channel('podFork', (podId: PodId): Pod =>
-        makeStubPod({
-          id: `${podId}-fork`,
-          title: 'Stub Pod (fork)',
-          ccSessionId: 'cc-stub-fork',
-          status: 'closed',
-          forkedFromPodId: podId,
-          forkedFromCcSessionId: 'cc-stub-parent',
-        }),
       ),
       /**
        * The pull of one Pod's current slash-command list. Empty by default,

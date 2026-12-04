@@ -18,9 +18,7 @@ const TABS = [
 function renderPanel(reorderPods: (ids: PodId[]) => Promise<ActionResult<void>>) {
   return render(
     <PodBarPanel
-      forkingPodIds={new Set()}
       onDelete={vi.fn()}
-      onFork={vi.fn()}
       onNewPod={vi.fn()}
       onSelect={vi.fn()}
       reorderPods={reorderPods}

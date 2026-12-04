@@ -44,6 +44,36 @@ describe('createPod / getPod', () => {
     store.createPod(podInput({ id: 'dupe' }));
     expect(catchStoreError(() => store.createPod(podInput({ id: 'dupe' }))).code).toBe('CONFLICT');
   });
+
+  it('returns a Pod whose own keys are exactly the ten Pod members, from createPod and from getPod', () => {
+    const store = memoryStore();
+    const podMembers = [
+      'id',
+      'title',
+      'cwd',
+      'ccSessionId',
+      'permissionMode',
+      'envOverrides',
+      'tabOrder',
+      'status',
+      'createdAt',
+      'lastActiveAt',
+    ].sort();
+
+    const created = store.createPod(podInput({ id: 'keys' }));
+    const readBack = store.getPod('keys');
+
+    expect(Object.keys(created).sort()).toEqual(podMembers);
+    expect(readBack).not.toBeNull();
+    expect(Object.keys(readBack ?? {}).sort()).toEqual(podMembers);
+  });
+});
+
+describe('the store has no fork operation', () => {
+  it('exposes no forkPod method on a migrated store', () => {
+    const store = memoryStore();
+    expect('forkPod' in store).toBe(false);
+  });
 });
 
 describe('listPods', () => {

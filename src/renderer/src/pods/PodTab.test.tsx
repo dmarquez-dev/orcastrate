@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 /**
  * The tab's chrome: the `Closed` LABEL, the status dot's token, and the
- * controls the tab carries — Fork and Delete, for every Pod, and nothing that
- * starts, stops or reconnects one.
+ * control the tab carries — Delete, for every Pod, and nothing that starts,
+ * stops, reconnects or forks one.
  *
  * Starting a Pod is sending it a message, stopping it is `/exit` in the
  * composer, and a beached Pod's Reconnect lives in the composer's beached note.
@@ -21,12 +21,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { PodStatus } from '@shared/contracts/events';
 import { statusToken } from '../shell/contract-runtime';
-import {
-  PodTab,
-  POD_TAB_DELETE_TEST_ID,
-  POD_TAB_FORK_TEST_ID,
-  type PodTabProps,
-} from './PodTab';
+import { PodTab, POD_TAB_DELETE_TEST_ID, type PodTabProps } from './PodTab';
 import { tabVm, type TabOverrides } from './test-fixtures';
 
 // Imported for its `afterEach(cleanup)` side effect.
@@ -35,16 +30,12 @@ import '../test-utils';
 function renderTab(overrides: TabOverrides, props: Partial<PodTabProps> = {}) {
   const onSelect = vi.fn();
   const onDelete = vi.fn();
-  const onFork = vi.fn();
   const full: PodTabProps = {
     tab: tabVm(overrides),
     index: 0,
     total: 1,
     dragging: false,
     dropTarget: false,
-    ancestry: null,
-    forking: false,
-    onFork,
     onSelect,
     onDelete,
     onMove: vi.fn(),
@@ -61,7 +52,7 @@ function renderTab(overrides: TabOverrides, props: Partial<PodTabProps> = {}) {
       <PodTab {...full} />
     </ul>,
   );
-  return { ...result, onSelect, onDelete, onFork, props: full };
+  return { ...result, onSelect, onDelete, props: full };
 }
 
 const CLOSED: TabOverrides = { id: 'a', title: 'Alpha', status: 'closed', opened: false };
@@ -123,7 +114,7 @@ describe('the `closed` status on a Pod tab', () => {
 describe('the tab offers no control that opens, stops or reconnects the Pod', () => {
   /*
    * Present-first: each case finds the tab item and its tab button, and then
-   * asserts the full button set — tab, Fork, Delete — in the same render, so
+   * asserts the full button set — tab, Delete — in the same render, so
    * the absences cannot be satisfied by a tab that rendered nothing.
    */
   it.each(ALL_STATUSES)('carries none, for a $status Pod', ({ status, opened }) => {
@@ -137,10 +128,34 @@ describe('the tab offers no control that opens, stops or reconnects the Pod', ()
       within(item).queryAllByRole('button', { name: /^(Open|Stop|Reconnect) / }),
     ).toEqual([]);
 
-    // Exactly the tab button, Fork and Delete, and nothing else.
-    const fork = screen.getByTestId(`${POD_TAB_FORK_TEST_ID}:a`);
+    // Exactly the tab button and Delete, and nothing else.
     const del = screen.getByTestId(`${POD_TAB_DELETE_TEST_ID}:a`);
-    expect(within(item).getAllByRole('button')).toEqual([tab, fork, del]);
+    expect(within(item).getAllByRole('button')).toEqual([tab, del]);
+  });
+});
+
+describe('the tab offers no Fork control', () => {
+  /*
+   * A Pod with a Claude Code session id is the case most likely to grow a Fork
+   * control back, so every status is rendered with one. Present-first: the tab
+   * button is found before the absences are asserted, so a tab that rendered
+   * nothing cannot pass.
+   */
+  it('renders no Fork control for a Pod with a session id, in each of the five statuses', () => {
+    for (const { status, opened } of ALL_STATUSES) {
+      const { unmount } = renderTab({ id: 'a', title: 'Alpha', status, opened, ccSessionId: 'cc-1' });
+      expect(screen.getByTestId('pod-tab:a'), `no tab rendered for a ${status} Pod`).toBeDefined();
+
+      expect(
+        document.querySelectorAll('[data-testid^="pod-tab-fork"]'),
+        `a ${status} Pod rendered a pod-tab-fork element`,
+      ).toHaveLength(0);
+      expect(
+        screen.queryAllByRole('button', { name: /^Fork / }),
+        `a ${status} Pod rendered a button named Fork`,
+      ).toEqual([]);
+      unmount();
+    }
   });
 });
 
@@ -160,12 +175,11 @@ describe('the Delete control is offered for every Pod', () => {
 
   it('asks for the confirmation, and nothing else, for a Pod with a live process', async () => {
     const user = userEvent.setup();
-    const { onDelete, onSelect, onFork } = renderTab(OPEN);
+    const { onDelete, onSelect } = renderTab(OPEN);
     await user.click(screen.getByTestId(`${POD_TAB_DELETE_TEST_ID}:a`));
 
     expect(onDelete).toHaveBeenCalledTimes(1);
     expect(onSelect).not.toHaveBeenCalled();
-    expect(onFork).not.toHaveBeenCalled();
   });
 
   it('keeps the same Delete element, and keyboard focus on it, when the Pod opens under the user', () => {
@@ -190,28 +204,13 @@ describe('no control is distinguished by colour alone', () => {
   it('names the delete control Delete <title> and gives it its own icon shape', () => {
     renderTab(CLOSED);
     const del = screen.getByTestId(`${POD_TAB_DELETE_TEST_ID}:a`);
-    const fork = screen.getByTestId(`${POD_TAB_FORK_TEST_ID}:a`);
 
     // The NAME, not a class and not a style: this is what survives for a user
     // who cannot see that the control is red.
     expect(del.getAttribute('aria-label')).toBe('Delete Alpha');
 
-    // And the shapes differ, so the two are told apart in greyscale as well.
+    // And its own shape, so it is told apart in greyscale as well.
     expect(iconOf(del)).toBe('delete');
-    expect(iconOf(del)).not.toBe(iconOf(fork));
-  });
-
-  it('draws the fork glyph in an aria-hidden span with data-icon="fork", distinct from the other shapes', () => {
-    renderTab(CLOSED);
-    const fork = screen.getByTestId(`${POD_TAB_FORK_TEST_ID}:a`);
-    const glyph = fork.querySelector('[data-icon]');
-
-    expect(glyph?.getAttribute('data-icon')).toBe('fork');
-    expect(glyph?.getAttribute('aria-hidden')).toBe('true');
-    expect(glyph?.textContent).not.toBe('');
-    // The name, not the glyph, is what assistive technology reads.
-    expect(fork.getAttribute('aria-label')).toBe('Fork Alpha');
-    expect(iconOf(screen.getByTestId(`${POD_TAB_DELETE_TEST_ID}:a`))).not.toBe('fork');
   });
 
   it('asks for the confirmation rather than deleting anything', async () => {

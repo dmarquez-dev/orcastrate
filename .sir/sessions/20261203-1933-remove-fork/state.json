@@ -1,0 +1,152 @@
+{
+  "session": "20261203-1933-remove-fork",
+  "updatedAt": "2026-12-04T00:09:13Z",
+  "worktree": "C:/Users/dmarq/Development/Repos/orcastrate/.claude-worktrees/20261203-1933-remove-fork",
+  "branch": "chore/remove-fork",
+  "verification": [
+    {
+      "command": "npm --prefix <worktree> run typecheck",
+      "runnable": true,
+      "probe": "typecheck:node and typecheck:web each ran tsc --noEmit with no diagnostics, exit=0"
+    },
+    {
+      "command": "npm --prefix <worktree> test",
+      "runnable": true,
+      "probe": "Test Files  200 passed (200) / Tests  3206 passed (3206), exit=0; a scoped run's RUN line named C:/Users/dmarq/Development/Repos/orcastrate/.claude-worktrees/20261203-1933-remove-fork"
+    }
+  ],
+  "tasks": [
+    { "id": "T1", "status": "done", "revisionRounds": 0, "startRef": "b76ddf41b020387801807a3b5db5804ebe3af466", "commit": "ae8764270874565d3fedabc9e517b08163cc4aac", "model": "opus" },
+    { "id": "T2", "status": "done", "revisionRounds": 0, "startRef": "ae8764270874565d3fedabc9e517b08163cc4aac", "commit": "1d9f0ae797b4ce2472f16ef08b9c35d1ddb96ed0", "model": "opus" },
+    { "id": "T3", "status": "done", "revisionRounds": 0, "startRef": "1d9f0ae797b4ce2472f16ef08b9c35d1ddb96ed0", "commit": "54538f53bf0d962eeff9f68264b98b0b73e1786d", "model": "opus" },
+    { "id": "T4", "status": "done", "revisionRounds": 1, "startRef": "54538f53bf0d962eeff9f68264b98b0b73e1786d", "commit": "55d08f12c8253321537cd2b3e0088ab3d3c5a5d5", "model": "opus" }
+  ],
+  "escalations": [
+    {
+      "id": "E1",
+      "question": "Migration 5 added pods.forked_from_pod_id and pods.forked_from_cc_session_id (schema.ts:816-823); with fork removed, what happens to them?",
+      "reason": "expensive-to-reverse",
+      "resolved": true,
+      "answer": "Option 3: add migration 8 that rebuilds pods without the two ancestry columns (and so without idx_pods_forked_from and the self-referencing FK).",
+      "options": [
+        {
+          "summary": "Keep the columns, stop reading and writing them, and drop the forkedFrom fields from the Pod contract",
+          "rationale": "No schema change; migrations stay untouched and nothing irreversible touches the user's profile db.",
+          "evidence": { "kind": "repo", "sources": ["src/main/store/schema.ts", "src/shared/contracts/events.ts"] }
+        },
+        {
+          "summary": "Keep the columns and keep the forkedFrom fields on Pod read-only",
+          "rationale": "Preserves existing ancestry data for display while removing the ability to create new forks.",
+          "evidence": { "kind": "repo", "sources": ["src/shared/contracts/events.ts", "src/main/store/rows.ts"] }
+        },
+        {
+          "summary": "Add migration 8 that rebuilds pods without them",
+          "rationale": "Removes the feature's storage entirely; MIGRATION_6 is the in-repo precedent for a pods rebuild.",
+          "evidence": { "kind": "repo", "sources": ["src/main/store/schema.ts"] }
+        }
+      ]
+    },
+    {
+      "id": "E2",
+      "taskId": "T3",
+      "question": "T3 C3's red step names the test 'exports exactly the contract members, none added and none removed' (workspace-provider.test.tsx:135 at b76ddf4), which compares Object.keys(state) with surface and never reads ACTION_NAMES, so it cannot fail when ACTION_NAMES drops 'forkPod'; the test that reads ACTION_NAMES is 'exposes every WorkspaceActions method and nothing else' (:139, :148). How should C3 read?",
+      "reason": "expensive-to-reverse",
+      "resolved": true,
+      "answer": "Name the sibling test: amend C3 to name 'exposes every WorkspaceActions method and nothing else' (amendment A1); no code change.",
+      "options": [
+        {
+          "summary": "Amend C3 to name 'exposes every WorkspaceActions method and nothing else' as the test that passes in C21 and whose red step is shown",
+          "rationale": "That is the test that actually checks ACTION_NAMES against the live actions; T3's red step on it is already recorded (expected [...(20)] to deeply equal [...(19)], diff line +\"forkPod\") and it passes in C21's run.",
+          "evidence": { "kind": "repo", "sources": ["src/renderer/src/state/workspace-provider.test.tsx"] }
+        },
+        {
+          "summary": "Keep C3's named test and require only that it passes in C21, dropping the red-step half",
+          "rationale": "No test changes; the named test passes, but C3 then demonstrates nothing about ACTION_NAMES.",
+          "evidence": { "kind": "repo", "sources": ["src/renderer/src/state/workspace-provider.test.tsx"] }
+        },
+        {
+          "summary": "Have T3 rewrite the named test so it also checks ACTION_NAMES",
+          "rationale": "Keeps C3's letter but duplicates the sibling test's assertion and costs a revision.",
+          "evidence": { "kind": "judgment" }
+        }
+      ]
+    },
+    {
+      "id": "E3",
+      "taskId": "T4",
+      "question": "T4 C10 requires every census hit in an absence-test file to sit 'inside an assertion of absence'. Of 11 hits, 6 are inside expect() absence calls; 4 are absence it() titles (channels.test.ts:96, no-fork.test.ts:24 and :29, pods.test.ts:73) and 1 is the docblock above the channels absence test (channels.test.ts:91-94, naming 'pod:fork' at :92). Does 'assertion of absence' cover an absence test's title and its docblock?",
+      "reason": "ambiguous",
+      "resolved": true,
+      "answer": "Count the whole test: amend C10 to read 'inside an absence test (its it() title, its expect calls, or the docblock directly above it)' (amendment A2); no code change.",
+      "options": [
+        {
+          "summary": "Amend C10 to read 'sits inside an absence test (its it() title, its expect calls, or the docblock directly above it)'; C10 is then met as measured",
+          "rationale": "Every hit belongs to an absence test and none asserts presence; the census's purpose (no live fork reference survives) holds, and no code changes.",
+          "evidence": { "kind": "repo", "sources": ["tests/unit/ipc/channels.test.ts", "tests/unit/pod-manager/no-fork.test.ts", "tests/unit/store/pods.test.ts"] }
+        },
+        {
+          "summary": "Reword the channels.test.ts docblock so it does not spell 'pod:fork', and amend C10 to accept it() titles",
+          "rationale": "Removes the one hit that is not part of a test call, but the file is T2's, so it needs a widened owns or a reopened task for a comment.",
+          "evidence": { "kind": "judgment" }
+        },
+        {
+          "summary": "Leave C10 as written and carry it to Gate 3 as not met",
+          "rationale": "No amendment to signed text; Gate 3 shows the strict reading's 5 hits and the user decides there.",
+          "evidence": { "kind": "judgment" }
+        }
+      ]
+    },
+    {
+      "id": "E4",
+      "taskId": "T4",
+      "question": "Gate 3's fix-now for migration-frozen.test.ts:60-61 ('this paragraph is what makes migration 8 a checked one' -> 9) adds a docblock line to T4's diff that C6 ('touches only SHIPPED_BLOB, the it.for list, the not-vacuous test and the docblock lines C5 names') does not admit. How should C6 read?",
+      "reason": "expensive-to-reverse",
+      "resolved": true,
+      "answer": "Amend C6 to admit the :60-61 sentence (amendment A3), then run the fix; raised by Gate 3's own fix-now offer, not a stop the session hit.",
+      "options": [
+        {
+          "summary": "Amend C6 to admit the sentence at migration-frozen.test.ts:60-61 as well, then run the fix",
+          "rationale": "C6 exists to stop unrelated edits; the :60-61 sentence names the next migration exactly as the C5 lines do, so admitting it keeps C6's purpose and lets it stay met.",
+          "evidence": { "kind": "repo", "sources": ["tests/unit/store/migration-frozen.test.ts"] }
+        },
+        {
+          "summary": "Leave C6 as written and record it not met after the fix",
+          "rationale": "No amendment to signed text; the report then shows C6 not met for a one-word change.",
+          "evidence": { "kind": "judgment" }
+        },
+        {
+          "summary": "Withdraw the fix and carry the sentence to the backlog instead",
+          "rationale": "C6 stays met as signed; the stale sentence waits for the session that writes migration 9.",
+          "evidence": { "kind": "judgment" }
+        }
+      ]
+    }
+  ],
+  "amendments": [
+    {
+      "id": "A1",
+      "escalation": "E2",
+      "artifact": "manifest.json",
+      "before": "T3 C3: its test 'exports exactly the contract members, none added and none removed' passes in C21's run, and that test is the red step",
+      "after": "T3 C3: its test 'exposes every WorkspaceActions method and nothing else' (workspace-provider.test.tsx:139, comparing against ACTION_NAMES at :148, at b76ddf4) passes in C21's run, and that test is the red step",
+      "inFlight": ["T3"]
+    },
+    {
+      "id": "A2",
+      "escalation": "E3",
+      "artifact": "manifest.json",
+      "before": "T4 C10: every hit in an absence-test file sits inside an assertion of absence (the reviewer reads each hit)",
+      "after": "T4 C10: every hit in an absence-test file sits inside an absence test: its it() title, its expect calls, or the docblock directly above it (the reviewer reads each hit)",
+      "inFlight": []
+    },
+    {
+      "id": "A3",
+      "escalation": "E4",
+      "artifact": "manifest.json",
+      "before": "T4 C6: ... touches only `SHIPPED_BLOB`, the `it.for` list, the not-vacuous test and the docblock lines C5 names.",
+      "after": "T4 C6: ... touches only `SHIPPED_BLOB`, the `it.for` list, the not-vacuous test, the docblock lines C5 names, and the sentence at migration-frozen.test.ts:60-61 (at 2a8943f) that names the migration this paragraph makes a checked one, which reads migration 9.",
+      "inFlight": []
+    }
+  ],
+  "metrics": { "userInteractions": 5, "escalationsRaised": 4, "reviewRounds": 1 }
+}

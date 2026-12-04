@@ -32,8 +32,8 @@ import type { EventType, LaneKind, LaneStatus, PermissionMode, PodStatus } from 
  *
  * This constant tracks the contract union and therefore CHANGES over time. It
  * is NOT interpolated into any migration any more — see
- * `MIGRATION_1_POD_STATUSES`, `MIGRATION_3_POD_STATUSES` and
- * `MIGRATION_6_POD_STATUSES`, which are pinned per migration precisely so that widening this array cannot rewrite DDL that
+ * `MIGRATION_1_POD_STATUSES`, `MIGRATION_3_POD_STATUSES`,
+ * `MIGRATION_6_POD_STATUSES` and `MIGRATION_8_POD_STATUSES`, which are pinned per migration precisely so that widening this array cannot rewrite DDL that
  * has already been applied to a user's database. Migration 1 used to
  * interpolate it, which was the latent bug that widening the union exposed.
  */
@@ -68,7 +68,7 @@ export const LANE_KINDS = ['matriarch', 'calf'] as const satisfies readonly Lane
  *
  * This constant tracks the contract union and therefore CHANGES over time. It
  * must never be interpolated into a shipped migration — see
- * `MIGRATION_1_PERMISSION_MODES` through `MIGRATION_6_PERMISSION_MODES`, which
+ * `MIGRATION_1_PERMISSION_MODES` through `MIGRATION_8_PERMISSION_MODES`, which
  * are pinned per migration precisely so that widening this array cannot
  * rewrite DDL that has already been applied to a user's database.
  */
@@ -275,9 +275,9 @@ const MIGRATION_1_EVENT_TYPES = [
  * constraint to. Same rule as above: a new mode is a new migration, not an
  * edit here.
  *
- * This is NOT the permission-mode schema head any more: migrations 3 and 6
+ * This is NOT the permission-mode schema head any more: migrations 3, 6 and 8
  * rebuilt `pods` with their own pinned lists, and `_UncoveredAtSchemaHead`
- * below is keyed to `MIGRATION_6_PERMISSION_MODES`, not to this one.
+ * below is keyed to `MIGRATION_8_PERMISSION_MODES`, not to this one.
  */
 const MIGRATION_2_PERMISSION_MODES = [
   'default',
@@ -310,9 +310,10 @@ const MIGRATION_3_PERMISSION_MODES = [
  *
  * Unlike `MIGRATION_1_POD_STATUSES` this one carries
  * `satisfies readonly PodStatus[]`, from when it was the pod-status SCHEMA
- * HEAD. It no longer is: migration 6 rebuilt `pods` with
- * `MIGRATION_6_POD_STATUSES`, and `_PodStatusCoveredAtSchemaHead` below is
- * keyed to that list. A sixth status is a migration after 6, not an edit here.
+ * HEAD. It no longer is: migrations 6 and 8 rebuilt `pods` with their own
+ * pinned lists, and `_PodStatusCoveredAtSchemaHead` below is keyed to
+ * `MIGRATION_8_POD_STATUSES`. A sixth status is a migration after 8, not an
+ * edit here.
  */
 const MIGRATION_3_POD_STATUSES = [
   'closed',
@@ -327,14 +328,13 @@ const MIGRATION_3_POD_STATUSES = [
  * `pods` table with: the six members of the SDK's `PermissionMode` union, in
  * the order `ALLOWED_PERMISSION_MODES` lists them.
  *
- * It is the permission-mode SCHEMA HEAD, so it carries
- * `satisfies readonly PermissionMode[]` (a mode the union does not declare
- * fails the build) and `_UncoveredAtSchemaHead` below asserts the other
- * direction (a union member missing from it fails the build). It is written
- * out rather than shared with the live `PERMISSION_MODES` or with
- * `MIGRATION_3_PERMISSION_MODES`, so that whatever a later migration does,
- * this SQL keeps rendering what migration 6 shipped. A new mode is a NEW
- * migration, not an edit here.
+ * It carries `satisfies readonly PermissionMode[]` from when it was the
+ * permission-mode schema head. It no longer is: migration 8 rebuilt `pods`
+ * with `MIGRATION_8_PERMISSION_MODES`, and `_UncoveredAtSchemaHead` below is
+ * keyed to that list. It is written out rather than shared with the live
+ * `PERMISSION_MODES` or with `MIGRATION_3_PERMISSION_MODES`, so that whatever a
+ * later migration does, this SQL keeps rendering what migration 6 shipped. A
+ * new mode is a NEW migration, not an edit here.
  */
 const MIGRATION_6_PERMISSION_MODES = [
   'default',
@@ -351,11 +351,52 @@ const MIGRATION_6_PERMISSION_MODES = [
  * rather than reusing `MIGRATION_3_POD_STATUSES`, for the per-migration
  * pinning reason `MIGRATION_3_PERMISSION_MODES` gives.
  *
- * It is the pod-status SCHEMA HEAD, so it carries
- * `satisfies readonly PodStatus[]` and `_PodStatusCoveredAtSchemaHead` below
- * is keyed to it. A sixth status is a migration after 6, not an edit here.
+ * It carries `satisfies readonly PodStatus[]` from when it was the pod-status
+ * schema head. It no longer is: migration 8 rebuilt `pods` with
+ * `MIGRATION_8_POD_STATUSES`, and `_PodStatusCoveredAtSchemaHead` below is
+ * keyed to that list. A sixth status is a migration after 8, not an edit here.
  */
 const MIGRATION_6_POD_STATUSES = [
+  'closed',
+  'idle',
+  'running',
+  'waiting',
+  'beached',
+] as const satisfies readonly PodStatus[];
+
+/**
+ * FROZEN once shipped. The permission-mode list migration 8 rebuilds the
+ * `pods` table with: the same six modes, in the same order, as
+ * `MIGRATION_6_PERMISSION_MODES`, so the CHECK admits exactly what it admitted
+ * at version 7. Written out again rather than reusing migration 6's list, for
+ * the per-migration pinning reason `MIGRATION_3_PERMISSION_MODES` gives.
+ *
+ * It is the permission-mode SCHEMA HEAD, so it carries
+ * `satisfies readonly PermissionMode[]` (a mode the union does not declare
+ * fails the build) and `_UncoveredAtSchemaHead` below asserts the other
+ * direction (a union member missing from it fails the build). A new mode is a
+ * NEW migration, not an edit here.
+ */
+const MIGRATION_8_PERMISSION_MODES = [
+  'default',
+  'acceptEdits',
+  'plan',
+  'bypassPermissions',
+  'dontAsk',
+  'auto',
+] as const satisfies readonly PermissionMode[];
+
+/**
+ * FROZEN once shipped. The pod-status list migration 8 rebuilds the `pods`
+ * table with: the same five statuses, in the same order, as
+ * `MIGRATION_6_POD_STATUSES`, written out again for the per-migration pinning
+ * reason `MIGRATION_3_PERMISSION_MODES` gives.
+ *
+ * It is the pod-status SCHEMA HEAD, so it carries
+ * `satisfies readonly PodStatus[]` and `_PodStatusCoveredAtSchemaHead` below
+ * is keyed to it. A sixth status is a migration after 8, not an edit here.
+ */
+const MIGRATION_8_POD_STATUSES = [
   'closed',
   'idle',
   'running',
@@ -375,37 +416,37 @@ const MIGRATION_6_POD_STATUSES = [
 type _AssertNever<T extends never> = T;
 
 /**
- * Resolves to `never` while the permission-mode schema head — migration 6,
- * which rebuilt `pods` with `MIGRATION_6_PERMISSION_MODES` — still covers every
+ * Resolves to `never` while the permission-mode schema head — migration 8,
+ * which rebuilt `pods` with `MIGRATION_8_PERMISSION_MODES` — still covers every
  * member of the SDK-derived `PermissionMode` union, routed through
  * `_AssertNever` so a non-empty `Exclude` is a TS2344 rather than a vacuously
  * satisfied empty array. A seventh mode (an SDK upgrade that adds one) breaks
  * the build HERE and demands a new migration that rebuilds `pods`; do not
- * edit `MIGRATION_6_PERMISSION_MODES`.
+ * edit `MIGRATION_8_PERMISSION_MODES`.
  *
  * HISTORY. It was keyed first to migration 2's list (in the vacuous
  * empty-array form, which a new mode did not fail), then to migration 3's
- * through `_AssertNever`, and is now keyed to migration 6's, the newest
- * migration that rebuilds `pods`.
+ * through `_AssertNever`, then to migration 6's, and is now keyed to
+ * migration 8's, the newest migration that rebuilds `pods`.
  */
 type _UncoveredAtSchemaHead = _AssertNever<
-  Exclude<PermissionMode, (typeof MIGRATION_6_PERMISSION_MODES)[number]>
+  Exclude<PermissionMode, (typeof MIGRATION_8_PERMISSION_MODES)[number]>
 >;
 const _schemaHeadExhaustive: _UncoveredAtSchemaHead[] = [];
 void _schemaHeadExhaustive;
 
 /**
- * The same guard for pod status, against migration 6's pinned list
- * (`MIGRATION_6_POD_STATUSES`, the newest migration that rebuilds `pods`),
+ * The same guard for pod status, against migration 8's pinned list
+ * (`MIGRATION_8_POD_STATUSES`, the newest migration that rebuilds `pods`),
  * routed through `_AssertNever`, so that a SIXTH `PodStatus` breaks the BUILD
- * here and demands a migration after 6 — not an edit to migration 3 or 6 —
+ * here and demands a migration after 8 — not an edit to migration 3, 6 or 8 —
  * rather than failing as a `CHECK constraint failed` on a user's machine.
  * SQLite's CHECK is the only runtime enforcement of the status set in the
  * entire product (`rows.ts` casts `row.status as PodStatus` unchecked), so
  * this is the last line of defence before shipping.
  */
 type _PodStatusCoveredAtSchemaHead = _AssertNever<
-  Exclude<PodStatus, (typeof MIGRATION_6_POD_STATUSES)[number]>
+  Exclude<PodStatus, (typeof MIGRATION_8_POD_STATUSES)[number]>
 >;
 const _podStatusSchemaHead: _PodStatusCoveredAtSchemaHead[] = [];
 void _podStatusSchemaHead;
@@ -934,6 +975,83 @@ ALTER TABLE lanes ADD COLUMN resumed_at TEXT;
 `;
 
 /**
+ * Migration 8 — remove Pod ancestry: drop `pods.forked_from_pod_id`,
+ * `pods.forked_from_cc_session_id`, the named foreign key
+ * `fk_pods_forked_from_pod_id` and the index `idx_pods_forked_from`, all of
+ * which migration 5 added and migration 6 carried across. The product no
+ * longer forks Pods, so nothing writes or reads them.
+ *
+ * A POD THAT WAS A FORK STAYS. It becomes an ordinary Pod: it keeps its own
+ * lanes and events and every other value it had. Only its two ancestry values
+ * are discarded, and nothing about it says it was ever a fork.
+ *
+ * WHY A TABLE REBUILD. The same create-copy-drop-rename rebuild as migration 6
+ * (the 12-step procedure the SQLite docs prescribe): create `pods_new` with the
+ * ten columns `pods` had before migration 5, copy those ten columns with one
+ * `INSERT ... SELECT`, `DROP TABLE pods`, rename. The rebuild writes the whole
+ * `pods` definition out once, so the columns, the named foreign key and the
+ * index all go in one step and the resulting DDL is the same whether a
+ * database is built fresh or upgraded, rather than whatever a sequence of
+ * `DROP INDEX` and `ALTER TABLE ... DROP COLUMN` edits would leave behind.
+ *
+ * WHY FOREIGN KEYS MUST BE OFF AROUND IT. `lanes.pod_id` and `events.pod_id`
+ * are `REFERENCES pods(id) ON DELETE CASCADE`. With `PRAGMA foreign_keys = ON`
+ * `DROP TABLE pods` would cascade every lane and every event out of the
+ * database. This migration relies on `SqliteEventStore.migrate()` suspending
+ * FK enforcement around the migration transaction and running
+ * `PRAGMA foreign_key_check` before committing; with enforcement off the
+ * rename leaves the `REFERENCES pods` clauses in `lanes` and `events`
+ * untouched, which re-points them at the rebuilt table.
+ *
+ * STEPS 7 AND 8 REDUCE TO NOTHING AGAIN. `DROP TABLE pods` takes
+ * `idx_pods_forked_from` with the old table and it is deliberately not
+ * recreated: the column it indexed is gone, and `pods` is left with no index
+ * of its own beyond its primary key. Every `lanes` and `events` index is
+ * untouched.
+ *
+ * SHAPE ONLY. The INSERT copies every row with every other column value
+ * unchanged; no row's mode, status, timestamps or anything else changes, and
+ * no `lanes` or `events` row is written. Shape changes and data changes stay
+ * in separate migrations so a failure is possible to isolate.
+ *
+ * NOT REVERSIBLE. Consistent with the file docblock, there is no `down` path;
+ * a downgrade discards the database file. The ancestry values are discarded
+ * by this migration and nothing, including a later migration, can recover
+ * them.
+ *
+ * Both constraint lists are PINNED to this migration
+ * (`MIGRATION_8_PERMISSION_MODES`, `MIGRATION_8_POD_STATUSES`), never derived
+ * from the live `PERMISSION_MODES` / `POD_STATUSES` and never shared with
+ * migration 6's: whatever a later migration does, this SQL must keep rendering
+ * what it shipped with. The template carries no comment naming the removed
+ * columns; this docblock is where the rationale lives.
+ */
+const MIGRATION_8 = `
+CREATE TABLE pods_new (
+  id              TEXT    PRIMARY KEY,
+  title           TEXT    NOT NULL,
+  cwd             TEXT    NOT NULL,
+  cc_session_id   TEXT,
+  permission_mode TEXT    NOT NULL CHECK (permission_mode IN ${sqlIn(MIGRATION_8_PERMISSION_MODES)}),
+  env_overrides   TEXT    NOT NULL DEFAULT '{}',
+  tab_order       INTEGER NOT NULL,
+  status          TEXT    NOT NULL CHECK (status IN ${sqlIn(MIGRATION_8_POD_STATUSES)}),
+  created_at      TEXT    NOT NULL,
+  last_active_at  TEXT    NOT NULL
+) STRICT;
+
+INSERT INTO pods_new (id, title, cwd, cc_session_id, permission_mode, env_overrides,
+                      tab_order, status, created_at, last_active_at)
+  SELECT id, title, cwd, cc_session_id, permission_mode, env_overrides,
+         tab_order, status, created_at, last_active_at
+  FROM pods;
+
+DROP TABLE pods;
+
+ALTER TABLE pods_new RENAME TO pods;
+`;
+
+/**
  * Ordered, forward-only. Append new entries; never edit a shipped one.
  * `CURRENT_SCHEMA_VERSION` is the highest version this build understands.
  */
@@ -945,6 +1063,7 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 5, sql: MIGRATION_5 },
   { version: 6, sql: MIGRATION_6 },
   { version: 7, sql: MIGRATION_7 },
+  { version: 8, sql: MIGRATION_8 },
 ];
 
 export const CURRENT_SCHEMA_VERSION: number = MIGRATIONS.reduce(

@@ -81,7 +81,6 @@ describe('invoke channels', () => {
     ['pods.open', (a) => a.pods.open('p'), INVOKE_CHANNELS.podOpen],
     ['pods.close', (a) => a.pods.close('p'), INVOKE_CHANNELS.podClose],
     ['pods.reconnect', (a) => a.pods.reconnect('p'), INVOKE_CHANNELS.podReconnect],
-    ['pods.fork', (a) => a.pods.fork('p'), INVOKE_CHANNELS.podFork],
     ['pods.commands', (a) => a.pods.commands('p'), INVOKE_CHANNELS.podCommands],
     ['pods.send', (a) => a.pods.send('p', 'hi'), INVOKE_CHANNELS.podSend],
     ['pods.interrupt', (a) => a.pods.interrupt('p'), INVOKE_CHANNELS.podInterrupt],
@@ -170,13 +169,14 @@ describe('invoke channels', () => {
     expect(ipc.calls[0]?.args[0]).toEqual({ podId: 'pod-9', deleteSession: true });
   });
 
-  it("pods.fork invokes 'pod:fork' with the bare PodId as its only argument", async () => {
-    const ipc = fakeIpc();
-    const api = createOrcastrateApi(ipc);
-
-    await api.pods.fork('pod-7');
-
-    expect(ipc.calls).toEqual([{ channel: 'pod:fork', args: ['pod-7'] }]);
+  /**
+   * Pod forking is not a product operation, so the bridge offers the renderer
+   * no route to it. Asserted on the runtime object: a member left on `pods` is
+   * callable from the renderer whatever `OrcastrateApi` declares.
+   */
+  it("exposes no 'fork' method on pods", () => {
+    const api = createOrcastrateApi(fakeIpc());
+    expect('fork' in api.pods).toBe(false);
   });
 
   it("pods.commands invokes 'pod:commands' with the bare PodId as its only argument", async () => {

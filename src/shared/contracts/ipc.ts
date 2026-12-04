@@ -101,7 +101,6 @@ export const INVOKE_CHANNELS = {
   podInterrupt: 'pod:interrupt',
   podSetPermissionMode: 'pod:setPermissionMode',
   podReconnect: 'pod:reconnect',
-  podFork: 'pod:fork',
   /**
    * The pull of one Pod's visible slash-command list. Its key is the same one
    * `EVENT_CHANNELS` uses for the push; the objects are separate and the wire
@@ -473,29 +472,6 @@ export interface OrcastrateApi {
     close(podId: PodId): Promise<IpcResult<void>>;
     /** Re-resume after Beached (spec 8). */
     reconnect(podId: PodId): Promise<IpcResult<Pod>>;
-    /**
-     * Forks the Pod `podId` at its current state into a NEW Pod and resolves
-     * that new Pod — a plain `Pod`, no wrapper. The new Pod is `'closed'`:
-     * forking starts no process, and opening the fork is the ordinary
-     * `pods.open`, which resumes the fork's OWN `ccSessionId`. The parent is
-     * not opened, closed, or otherwise changed.
-     *
-     * Resolves, never rejects. No push is emitted: the resolved value is the
-     * whole announcement, and the caller applies it.
-     *
-     * ERRORS, as `{ ok: false, error: { code, message } }`:
-     *   INVALID_ARGUMENT  `podId` is not a non-empty string
-     *   NOT_FOUND         no such Pod (including one deleted while the fork was
-     *                     in flight)
-     *   CONFLICT          the Pod is not eligible: `forkEligibility(pod)` from
-     *                     `src/shared/fork-eligibility.ts` is not `'eligible'`.
-     *                     The message names which reason applies.
-     *   IO                the SDK's `forkSession` rejected, or the store's write
-     *                     failed with an IO fault. The message names the fork
-     *                     operation and the parent PodId.
-     * On every error, no pod, lane or event row was created.
-     */
-    fork(podId: PodId): Promise<IpcResult<Pod>>;
     /**
      * Main's CURRENT visible slash-command list for the Pod `podId`.
      *

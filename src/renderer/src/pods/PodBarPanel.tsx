@@ -11,10 +11,6 @@ export interface PodBarPanelProps {
   onSelect(podId: PodId): void;
   /** Ask for the delete confirmation; the connector owns the dialog. */
   onDelete(podId: PodId): void;
-  /** Fork the Pod; the connector owns the call, its busy state and its error. */
-  onFork(podId: PodId): void;
-  /** Pods with a fork in flight, so their Fork controls report busy. */
-  forkingPodIds: ReadonlySet<PodId>;
   onNewPod(): void;
   /**
    * Commits a reorder. Resolves and never rejects (frozen `renderer-state.ts`),
@@ -40,8 +36,6 @@ export function PodBarPanel({
   tabs,
   onSelect,
   onDelete,
-  onFork,
-  forkingPodIds,
   onNewPod,
   reorderPods,
 }: PodBarPanelProps): JSX.Element {
@@ -81,9 +75,7 @@ export function PodBarPanel({
   return (
     <div className={styles.panel}>
       <PodBar
-        forkingPodIds={forkingPodIds}
         onDelete={onDelete}
-        onFork={onFork}
         onNewPod={onNewPod}
         onReorder={handleReorder}
         onSelect={onSelect}

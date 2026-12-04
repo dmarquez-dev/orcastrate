@@ -39,10 +39,10 @@ afterEach(async () => {
 });
 
 describe('the frozen channel constants themselves', () => {
-  it('declares exactly 23 invoke channels, all with distinct wire names', () => {
+  it('declares exactly 22 invoke channels, all with distinct wire names', () => {
     const keys = Object.keys(INVOKE_CHANNELS);
     const values = Object.values(INVOKE_CHANNELS);
-    expect(keys.length).toBe(23);
+    expect(keys.length).toBe(22);
     expect(new Set(values).size).toBe(values.length);
   });
 
@@ -85,13 +85,18 @@ describe('invoke channels (criterion 2)', () => {
 
     expect(new Set(installed).size, 'a channel was registered twice').toBe(installed.length);
     expect([...installed].sort()).toEqual([...declared].sort());
-    expect(installed.length).toBe(23);
+    expect(installed.length).toBe(22);
   });
 
-  it("names the fork channel 'pod:fork' and registers exactly one handler for it", () => {
-    expect(INVOKE_CHANNELS.podFork).toBe('pod:fork');
+  /**
+   * Pod forking is not a product operation: no invoke channel carries the
+   * wire name `'pod:fork'`, and main installs no handler under it. Both halves
+   * are checked, because a constant and a registration can drift apart.
+   */
+  it("declares no 'pod:fork' channel and installs no handler for it", () => {
+    expect(Object.values(INVOKE_CHANNELS)).not.toContain('pod:fork');
     const installed = harness().channels;
-    expect(installed.filter((channel) => channel === 'pod:fork')).toHaveLength(1);
+    expect(installed).not.toContain('pod:fork');
   });
 
   /**
@@ -309,7 +314,6 @@ describe('openness is derived from status, never carried beside it', () => {
     open: true,
     close: true,
     reconnect: true,
-    fork: true,
     commands: true,
     send: true,
     interrupt: true,
@@ -330,7 +334,6 @@ describe('openness is derived from status, never carried beside it', () => {
     update: Exact<ValueOf<'update'>, Pod>;
     open: Exact<ValueOf<'open'>, Pod>;
     reconnect: Exact<ValueOf<'reconnect'>, Pod>;
-    fork: Exact<ValueOf<'fork'>, Pod>;
     // The slash-command pull answers the bare list, the same element type the
     // push carries, with no openness or status field beside it.
     commands: Exact<ValueOf<'commands'>, SlashCommandInfo[]>;
@@ -348,7 +351,6 @@ describe('openness is derived from status, never carried beside it', () => {
     update: true,
     open: true,
     reconnect: true,
-    fork: true,
     commands: true,
     delete: true,
     close: true,
@@ -383,7 +385,6 @@ describe('openness is derived from status, never carried beside it', () => {
     open: true,
     close: true,
     reconnect: true,
-    fork: true,
     commands: true,
     send: true,
     interrupt: true,

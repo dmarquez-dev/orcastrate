@@ -19,7 +19,7 @@
  *      which element carries the message and what the app does around it —
  *      the dialog stays open, the draft survives, the card stays.
  *
- * ARITHMETIC. There are TWENTY-THREE invoke channels. TWENTY reach a rendered
+ * ARITHMETIC. There are TWENTY-TWO invoke channels. NINETEEN reach a rendered
  * error surface; THREE do not. Two of the three are exactly
  * `UNREACHABLE_CHANNELS`: no affordance calls them, so there is no failure to
  * surface. The third is `podCommands`, the startup pull of each Pod's
@@ -33,12 +33,6 @@
  * each now raises its `IpcError.message` as an error notification in the
  * viewport (`contracts/action-messages.md` rows E6-E10), and the focused tests
  * below say which element carries it.
- *
- * `pod:fork` IS THE TWENTY-SECOND, and it SURFACES: the tab's Fork control
- * calls `forkPod`, and `PodsChrome` renders a refused fork's message above the
- * bar. It is driven deliberately — see `driveEveryAffordance` — because only a
- * closed Pod with a conversation offers it, and the sweep's later steps take
- * Alpha out of that state.
  *
  * WHAT MOVED, AND WHAT DID NOT. The original fifteen channels classified six
  * surfaced and nine silent. Sub-session 3 added six more — three
@@ -88,7 +82,7 @@ import { COPY } from '../helm/copy';
 import { HELM_SAFETY_TEST_IDS } from '../helm/test-ids';
 import { NOTIFICATION_TEST_IDS } from '../notifications';
 import { DELETE_POD_TEST_IDS } from '../pods/DeletePodDialog';
-import { POD_TAB_DELETE_TEST_ID, POD_TAB_FORK_TEST_ID } from '../pods/PodTab';
+import { POD_TAB_DELETE_TEST_ID } from '../pods/PodTab';
 import { COMPOSER_RECONNECT_TEST_ID } from '../composer';
 import {
   ipcError,
@@ -119,7 +113,7 @@ const INVOKE_KEYS = Object.keys(INVOKE_CHANNELS) as InvokeChannelKey[];
 
 /**
  * The classification sweep drives the whole app plus BOTH panels once per
- * invoke channel, `INVOKE_KEYS.length` times over (twenty-three), so it is the
+ * invoke channel, `INVOKE_KEYS.length` times over (twenty-two), so it is the
  * one place in this suite where the harness's own
  * cost matters. `delay: null` removes `user-event`'s inter-event yield; it
  * changes no assertion, because every step here is followed by `settle()`,
@@ -133,7 +127,7 @@ function fastUser(): UserEvent {
 }
 
 /**
- * Driving `INVOKE_KEYS.length` channels (twenty-three) through two panels each does not fit in vitest's
+ * Driving `INVOKE_KEYS.length` channels (twenty-two) through two panels each does not fit in vitest's
  * 5s default, and the honest fix for a genuinely long test is to say how long
  * it may take rather than to make it do less. It is a bound, not a wait: a
  * passing run does not spend it.
@@ -433,16 +427,6 @@ async function driveEveryAffordance(
   await screen.findByTestId(TEST_IDS.workspace);
   await settle(watch);
 
-  /*
-   * `pod:fork`, FIRST, while Alpha is still closed with a conversation — the
-   * one state the Fork control acts in. `sweepApi` lists Alpha with a
-   * `ccSessionId` for exactly this. Later steps open Alpha (the stub's open
-   * reply carries no session) and push it mid-turn, either of which leaves its
-   * Fork control `aria-disabled`, so the generic sweep cannot be relied on to
-   * reach the channel.
-   */
-  await clickIfPresent(user, watch, testId(POD_TAB_FORK_TEST_ID, ALPHA_ID));
-
   // Activating a Pod issues `lane:list` and `events:read` for it.
   await clickIfPresent(user, watch, testId(TEST_IDS.podTab, BRAVO_ID));
 
@@ -548,17 +532,10 @@ function sentinelFor(channel: InvokeChannelKey): string {
 
 function sweepApi(underTest: InvokeChannelKey, message: string): StubOrcastrateApi {
   const api = stubOrcastrateApi({
-    // Alpha carries a conversation, so its Fork control is live and the drive
-    // can reach `pod:fork`.
     pods:
       underTest === 'podList'
         ? {}
-        : {
-            list: async () => ({
-              ok: true,
-              value: [{ ...POD_ALPHA, ccSessionId: 'cc-alpha' }, POD_BRAVO],
-            }),
-          },
+        : { list: async () => ({ ok: true, value: [POD_ALPHA, POD_BRAVO] }) },
     lanes: underTest === 'laneList' ? {} : { list: async () => ({ ok: true, value: [MATRIARCH] }) },
   });
   api.failInvoke(underTest, ipcError('INTERNAL', message));
@@ -573,14 +550,14 @@ describe('which channels can say what went wrong', () => {
     expect(new Set(SURFACELESS_CHANNELS).size).toBe(SURFACELESS_CHANNELS.length);
     expect(new Set(UNREACHABLE_CHANNELS).size).toBe(UNREACHABLE_CHANNELS.length);
     expect(SURFACELESS_CHANNELS).toEqual(expect.arrayContaining([...UNREACHABLE_CHANNELS]));
-    // TWENTY of TWENTY-THREE surface, and THREE do not. Both halves are pinned,
+    // NINETEEN of TWENTY-TWO surface, and THREE do not. Both halves are pinned,
     // not just their difference: a channel added to the frozen map without a
     // classification would move the total and be caught here, and a name added
     // to the allowlist would move the other. If either moves, this file's
     // header is stale and saying so is this assertion's whole job.
-    expect(INVOKE_KEYS.length).toBe(23);
+    expect(INVOKE_KEYS.length).toBe(22);
     expect(SURFACELESS_CHANNELS.length).toBe(3);
-    expect(INVOKE_KEYS.length - SURFACELESS_CHANNELS.length).toBe(20);
+    expect(INVOKE_KEYS.length - SURFACELESS_CHANNELS.length).toBe(19);
     // THE PUSH HALF OF THE SAME CLAIM. The Pod-lifecycle session widened
     // `PodStatus` and added a `system` subtype; it added NO channel in either
     // direction. The slash-command session then added ONE push channel,
@@ -632,7 +609,7 @@ describe('which channels can say what went wrong', () => {
 describe('every invoke channel failing in turn', () => {
   it('has a channel list to walk at all', () => {
     // Vacuity guard: an empty `it.each` below would report as a pass.
-    expect(INVOKE_KEYS.length).toBeGreaterThanOrEqual(23);
+    expect(INVOKE_KEYS.length).toBeGreaterThanOrEqual(22);
   });
 
   it.each(INVOKE_KEYS)(
@@ -674,7 +651,7 @@ describe('every invoke channel failing in turn', () => {
 
 /**
  * One test per channel the sweep above classified as HAVING a surface — all
- * TWENTY of them. The sweep proves the message reaches some pixel; these prove
+ * NINETEEN of them. The sweep proves the message reaches some pixel; these prove
  * WHICH pixel, and what the app does around it.
  */
 describe('the message main wrote is the message on screen', () => {
@@ -693,7 +670,6 @@ describe('the message main wrote is the message on screen', () => {
       'podSend',
       'podInterrupt',
       'podReconnect',
-      'podFork',
       'laneList',
       'eventsRead',
       'permissionRespond',
@@ -779,24 +755,6 @@ describe('the message main wrote is the message on screen', () => {
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toBe('the session could not be resumed');
     expect(screen.getByTestId(testId(TEST_IDS.podTab, beached.id))).toBeDefined();
-  });
-
-  it('shows the pods.fork failure above the Pod bar and adds no tab', async () => {
-    const user = userEvent.setup();
-    const parent = makeStubPod({ id: 'pod-parent', title: 'Parent', ccSessionId: 'cc-parent' });
-    const api = stubOrcastrateApi({
-      pods: { list: async () => ({ ok: true, value: [parent] }) },
-    });
-    api.failInvoke('podFork', ipcError('IO', 'the session could not be forked'));
-
-    mountWorkspace(api);
-
-    await user.click(await screen.findByTestId(testId(POD_TAB_FORK_TEST_ID, parent.id)));
-    await flushPendingWork();
-
-    const alert = await screen.findByRole('alert');
-    expect(alert.textContent).toBe('the session could not be forked');
-    expect(screen.getAllByTestId(new RegExp(`^${TEST_IDS.podTab}:`))).toHaveLength(1);
   });
 
   it('shows the pods.delete failure inside the confirmation, which stays open with the Pod still on the bar', async () => {

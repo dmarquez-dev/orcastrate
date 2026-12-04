@@ -6,6 +6,14 @@
  * migrations 1-4's own SQL and seeded through a raw connection, then migrated
  * by the store. Nothing is read out of migration 5's SQL string except the
  * one check that is about the string itself (no data statements).
+ *
+ * Migration 8 drops the ancestry columns again, so the store's `migrate()` no
+ * longer leaves them in place. The assertions about migration 5's own effects
+ * (the columns, their foreign key, their index, `ON DELETE SET NULL`) are
+ * therefore measured on a database at EXACTLY version 5: `atVersion5()`
+ * applies migration 5's own SQL to the v4 fixture through a raw connection,
+ * the way the fixture applies migrations 1-4. The row-preservation and
+ * convergence checks still run through the store to the schema head.
  */
 
 import { afterEach, describe, expect, it } from 'vitest';
@@ -107,6 +115,21 @@ function migrated(): V4Fixture {
   return fixture;
 }
 
+/**
+ * The v4 fixture with migration 5's own SQL applied and version 5 recorded,
+ * and nothing after it: the database a version-5 build left behind.
+ */
+function atVersion5(): V4Fixture {
+  const fixture = makeV4Database();
+  const db = rawDb(fixture.path);
+  db.exec(migration(5));
+  db.prepare('INSERT INTO schema_version (version, applied_at) VALUES (?, ?)').run(5, '2026-08-22T09:00:00.000Z');
+  const version = db.prepare<unknown[], { v: number }>('SELECT MAX(version) AS v FROM schema_version').get()?.v;
+  if (version !== 5) throw new Error(`expected schema version 5, found ${String(version)}`);
+  db.close();
+  return fixture;
+}
+
 describe('the v4 fixture', () => {
   it('is at version 4 with two pods and no ancestry columns yet', () => {
     const fixture = makeV4Database();
@@ -119,19 +142,19 @@ describe('the v4 fixture', () => {
 });
 
 describe('migration 5 is appended, not edited in', () => {
-  it('is the single entry after version 4, and migrations 6 and 7 follow it', () => {
-    expect(MIGRATIONS.map((m) => m.version)).toEqual([1, 2, 3, 4, 5, 6, 7]);
-    expect(CURRENT_SCHEMA_VERSION).toBe(7);
+  it('is the single entry after version 4, and migrations 6 to 8 follow it', () => {
+    expect(MIGRATIONS.map((m) => m.version)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(CURRENT_SCHEMA_VERSION).toBe(8);
   });
 
-  it('appends versions 5 to 7 to schema_version on a v4 database, keeping 4 stamped as it was', () => {
+  it('appends versions 5 to 8 to schema_version on a v4 database, keeping 4 stamped as it was', () => {
     const fixture = migrated();
     const versions = rawDb(fixture.path)
       .prepare<unknown[], { version: number; applied_at: string }>(
         'SELECT version, applied_at FROM schema_version ORDER BY version',
       )
       .all();
-    expect(versions.map((r) => r.version)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    expect(versions.map((r) => r.version)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
     expect(versions[3]?.applied_at).toBe('2026-08-21T09:00:00.000Z');
   });
 
@@ -173,7 +196,7 @@ describe('migration 5 preserves every pre-existing row', () => {
   });
 
   it('reads both new columns as NULL for every pre-existing pod', () => {
-    const fixture = migrated();
+    const fixture = atVersion5();
     const rows = rawDb(fixture.path)
       .prepare<unknown[], { id: string; forked_from_pod_id: unknown; forked_from_cc_session_id: unknown }>(
         'SELECT id, forked_from_pod_id, forked_from_cc_session_id FROM pods ORDER BY id',
@@ -190,9 +213,9 @@ describe('migration 5 preserves every pre-existing row', () => {
   });
 });
 
-describe('the ancestry columns as SQLite reports them', () => {
+describe('the ancestry columns as SQLite reports them at version 5', () => {
   it('pods has exactly one foreign key: forked_from_pod_id -> pods(id) ON DELETE SET NULL', () => {
-    const fixture = migrated();
+    const fixture = atVersion5();
     const fks = rawDb(fixture.path)
       .prepare<unknown[], { table: string; from: string; to: string; on_delete: string }>(
         "PRAGMA foreign_key_list('pods')",
@@ -203,7 +226,7 @@ describe('the ancestry columns as SQLite reports them', () => {
   });
 
   it('forked_from_cc_session_id is a nullable TEXT column defaulting to NULL', () => {
-    const fixture = migrated();
+    const fixture = atVersion5();
     const col = rawDb(fixture.path)
       .prepare<unknown[], { name: string; type: string; notnull: number; dflt_value: unknown }>(
         "PRAGMA table_info('pods')",
@@ -219,14 +242,14 @@ describe('the ancestry columns as SQLite reports them', () => {
   });
 
   it('names the forked_from_pod_id foreign key with an explicit CONSTRAINT', () => {
-    const fixture = migrated();
+    const fixture = atVersion5();
     expect(podsDdl(fixture.path)).toMatch(
       /forked_from_pod_id\s+TEXT\s+CONSTRAINT\s+\w+\s+REFERENCES\s+pods\s*\(\s*id\s*\)\s+ON\s+DELETE\s+SET\s+NULL/i,
     );
   });
 
   it('indexes pods(forked_from_pod_id)', () => {
-    const fixture = migrated();
+    const fixture = atVersion5();
     const db = rawDb(fixture.path);
     const indexed = db
       .prepare<unknown[], { name: string }>("PRAGMA index_list('pods')")
@@ -248,7 +271,7 @@ describe('the ancestry columns as SQLite reports them', () => {
   });
 
   it('deleting a parent pod sets the child forked_from_pod_id to NULL and keeps the child', () => {
-    const fixture = migrated();
+    const fixture = atVersion5();
     const db = rawDb(fixture.path); // foreign_keys = ON
     db.prepare("UPDATE pods SET forked_from_pod_id = 'pod-a', forked_from_cc_session_id = 'cc-session-a' WHERE id = 'pod-b'").run();
     db.prepare("DELETE FROM pods WHERE id = 'pod-a'").run();

@@ -4,8 +4,7 @@ import type { Pod, PodId } from '@shared/contracts/events';
 import type { ActionResult } from '../contracts/renderer-state';
 import { useNotify } from '../notifications';
 import { useAutoModeSupport, usePods, useWorkspaceActions } from '../state';
-import { TEST_IDS, type NewPodDraft } from '../contracts/renderer-view';
-import { testId } from '../shell/contract-runtime';
+import type { NewPodDraft } from '../contracts/renderer-view';
 import { DeletePodDialog } from './DeletePodDialog';
 import { NewPodDialog } from './NewPodDialog';
 import { PodBarPanel } from './PodBarPanel';
@@ -32,8 +31,8 @@ export interface PodsChromeProps {
  * presentational and take data and callbacks. Nothing here reaches the preload
  * bridge — the state layer is its only caller (spec, definition-of-done 16).
  *
- * OUTCOMES GO TO THE NOTIFICATION REGION. The list, create, delete, fork and
- * reorder outcomes are raised here through `useNotify()`. The region owns
+ * OUTCOMES GO TO THE NOTIFICATION REGION. The list, create, delete and reorder
+ * outcomes are raised here through `useNotify()`. The region owns
  * those messages; nothing here keeps a copy, and the header renders no alert
  * element of its own. Create and delete FAILURES are the exception: they stay
  * inline in their dialogs, where the user acted.
@@ -91,60 +90,6 @@ export function PodsChrome({
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [deletedAnyway, setDeletedAnyway] = useState(false);
-
-  /*
-   * The fork's interaction state: which Pods have a fork in flight (their Fork
-   * controls report busy), and the new Pod whose tab should take focus once it
-   * renders. A failure's message is the notification region's (E4).
-   */
-  const [forkingPodIds, setForkingPodIds] = useState<ReadonlySet<PodId>>(() => new Set());
-  const [focusPodId, setFocusPodId] = useState<PodId | null>(null);
-
-  /*
-   * FOCUS FOLLOWS THE FORK. The new Pod's tab is selected, and focus moves to
-   * it, so the user who pressed Fork is left on the thing their action made
-   * rather than on a control belonging to a tab that is no longer active. The
-   * tab may not have rendered yet when the action resolves, so this waits for
-   * the list that carries it.
-   */
-  useEffect(() => {
-    if (focusPodId === null) return;
-    const target = chromeRef.current?.querySelector<HTMLElement>(
-      `[data-testid="${testId(TEST_IDS.podTab, focusPodId)}"]`,
-    );
-    if (target === null || target === undefined) return;
-    target.focus();
-    setFocusPodId(null);
-  }, [focusPodId, pods.value]);
-
-  /**
-   * `forkPod`'s only component caller. Resolves and never rejects (frozen
-   * `renderer-state.ts`), so there is no `catch`. On failure the bar is
-   * untouched — the state layer added nothing — and main's message is raised
-   * verbatim (E4). A standing fork outcome is dismissed as the next Fork
-   * activation STARTS, before anything settles.
-   */
-  function handleFork(podId: PodId): void {
-    notifier.dismiss('pod-fork');
-    setForkingPodIds((current) => new Set(current).add(podId));
-    void actions.forkPod(podId).then((result) => {
-      setForkingPodIds((current) => {
-        const next = new Set(current);
-        next.delete(podId);
-        return next;
-      });
-      if (!result.ok) {
-        notifier.notify({ kind: 'error', message: result.error.message, key: 'pod-fork' });
-        return;
-      }
-      notifier.notify({
-        kind: 'success',
-        message: `Pod forked: ${result.value.title}`,
-        key: 'pod-fork',
-      });
-      setFocusPodId(result.value.id);
-    });
-  }
 
   function handleSelect(podId: PodId): void {
     actions.setActivePod(podId);
@@ -275,9 +220,7 @@ export function PodsChrome({
       tabIndex={-1}
     >
       <PodBarPanel
-        forkingPodIds={forkingPodIds}
         onDelete={handleRequestDelete}
-        onFork={handleFork}
         onNewPod={handleNewPod}
         onSelect={handleSelect}
         reorderPods={handleReorder}

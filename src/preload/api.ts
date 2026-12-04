@@ -103,7 +103,6 @@ export function createOrcastrateApi(ipc: PreloadIpc): OrcastrateApi {
       open: (podId: PodId) => call<Pod>(INVOKE_CHANNELS.podOpen, podId),
       close: (podId: PodId) => call<void>(INVOKE_CHANNELS.podClose, podId),
       reconnect: (podId: PodId) => call<Pod>(INVOKE_CHANNELS.podReconnect, podId),
-      fork: (podId: PodId) => call<Pod>(INVOKE_CHANNELS.podFork, podId),
       commands: (podId: PodId) => call<SlashCommandInfo[]>(INVOKE_CHANNELS.podCommands, podId),
       send: (podId: PodId, text: string) =>
         call<void>(INVOKE_CHANNELS.podSend, podId, text),

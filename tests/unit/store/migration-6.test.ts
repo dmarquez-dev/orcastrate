@@ -7,6 +7,15 @@
  * fork carrying both ancestry columns — then migrated by the store. Nothing is
  * read out of migration 6's SQL string: the constraint, the foreign key and the
  * index are all read back out of SQLite.
+ *
+ * Migration 8 drops the ancestry columns, their foreign key and their index
+ * again, so the store's `migrate()` no longer leaves them in place. The
+ * assertions about what migration 6 carried across are therefore measured on
+ * a database at EXACTLY version 6: `migrateTo6()` applies migration 6's own SQL
+ * through a raw connection the way `SqliteEventStore.migrate()` does (foreign
+ * keys suspended around one transaction, `foreign_key_check` before commit).
+ * The row-count, CHECK and cascade checks still run through the store to the
+ * schema head.
  */
 
 import { afterEach, describe, expect, it } from 'vitest';
@@ -96,6 +105,27 @@ function migrate(path: string): void {
   store.close();
 }
 
+/**
+ * Applies migration 6's own SQL, and nothing after it, to a v5 database: the
+ * database a version-6 build left behind. Foreign keys are suspended outside
+ * the transaction (the pragma is a no-op inside one) and `foreign_key_check`
+ * must be clean before the commit, as in `SqliteEventStore.migrate()`.
+ */
+function migrateTo6(path: string): void {
+  const db = rawDb(path); // foreign_keys = ON
+  db.pragma('foreign_keys = OFF');
+  db.transaction(() => {
+    db.exec(migration(6));
+    db.prepare('INSERT INTO schema_version (version, applied_at) VALUES (?, ?)').run(6, '2026-08-23T09:00:00.000Z');
+    const violations = db.pragma('foreign_key_check') as unknown[];
+    if (violations.length > 0) throw new Error(`migration 6 left ${violations.length} orphaned row(s)`);
+  }).immediate();
+  db.pragma('foreign_keys = ON');
+  const version = db.prepare<unknown[], { v: number }>('SELECT MAX(version) AS v FROM schema_version').get()?.v;
+  if (version !== 6) throw new Error(`expected schema version 6, found ${String(version)}`);
+  db.close();
+}
+
 describe('the v5 fixture', () => {
   it('is at version 5, holds a fork, and refuses auto, which is why migration 6 exists', () => {
     const path = makeV5Database();
@@ -109,18 +139,18 @@ describe('the v5 fixture', () => {
 });
 
 describe('migration 6 is appended, not edited in', () => {
-  it('is the single entry after version 5, and migration 7 follows it', () => {
-    expect(MIGRATIONS.map((m) => m.version)).toEqual([1, 2, 3, 4, 5, 6, 7]);
-    expect(CURRENT_SCHEMA_VERSION).toBe(7);
+  it('is the single entry after version 5, and migrations 7 and 8 follow it', () => {
+    expect(MIGRATIONS.map((m) => m.version)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(CURRENT_SCHEMA_VERSION).toBe(8);
   });
 
-  it('appends versions 6 and 7 to schema_version on a v5 database, keeping 5 stamped as it was', () => {
+  it('appends versions 6 to 8 to schema_version on a v5 database, keeping 5 stamped as it was', () => {
     const path = makeV5Database();
     migrate(path);
     const versions = rawDb(path)
       .prepare<unknown[], { version: number; applied_at: string }>('SELECT version, applied_at FROM schema_version ORDER BY version')
       .all();
-    expect(versions.map((r) => r.version)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    expect(versions.map((r) => r.version)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
     expect(versions[4]?.applied_at).toBe('2026-08-22T09:00:00.000Z');
   });
 });
@@ -137,7 +167,7 @@ describe('migration 6 preserves every row', () => {
     const path = makeV5Database();
     const before = podRows(path);
     expect(before.length).toBeGreaterThanOrEqual(2);
-    migrate(path);
+    migrateTo6(path);
     expect(podRows(path)).toEqual(before);
   });
 });
@@ -165,10 +195,10 @@ describe('the widened permission_mode CHECK', () => {
   });
 });
 
-describe('the ancestry foreign key survives the rebuild', () => {
+describe('the ancestry foreign key survives the rebuild at version 6', () => {
   it('is still named fk_pods_forked_from_pod_id in the rebuilt pods DDL', () => {
     const path = makeV5Database();
-    migrate(path);
+    migrateTo6(path);
     expect(masterSql(path, 'table', 'pods')).toContain(
       'CONSTRAINT fk_pods_forked_from_pod_id REFERENCES pods(id) ON DELETE SET NULL',
     );
@@ -176,7 +206,7 @@ describe('the ancestry foreign key survives the rebuild', () => {
 
   it("deleting the fork's parent nulls forked_from_pod_id and keeps forked_from_cc_session_id", () => {
     const path = makeV5Database();
-    migrate(path);
+    migrateTo6(path);
     const db = rawDb(path); // foreign_keys = ON
     db.prepare("DELETE FROM pods WHERE id = 'pod-a'").run();
     expect(
@@ -189,12 +219,12 @@ describe('the ancestry foreign key survives the rebuild', () => {
   });
 });
 
-describe('the ancestry index survives the rebuild', () => {
+describe('the ancestry index survives the rebuild at version 6', () => {
   it('recreates idx_pods_forked_from on pods with the definition it had before migrate()', () => {
     const path = makeV5Database();
     const before = masterSql(path, 'index', 'idx_pods_forked_from');
     expect(before).not.toBeNull();
-    migrate(path);
+    migrateTo6(path);
     const db = rawDb(path);
     expect(
       db
