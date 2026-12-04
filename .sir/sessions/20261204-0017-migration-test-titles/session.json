@@ -1,0 +1,63 @@
+{
+  "id": "20261204-0017-migration-test-titles",
+  "name": "migration-test-titles",
+  "scope": "small",
+  "status": "WRAPPED",
+  "integration": "pr",
+  "branchType": "test",
+  "started": "2026-12-04T00:17:07Z",
+  "ended": "2026-12-04T00:28:27Z",
+  "parent": null,
+  "children": [],
+  "criteria": [
+    "C1: The it() title at tests/unit/store/migration-2.test.ts:53 no longer contains 'head of the list' or any migration version count. It says that migration 2 widens the permission_mode CHECK to the four modes, which the test's third expect asserts.",
+    "C2: The it() title at tests/unit/store/migration-3.test.ts:226 no longer contains 'appends only version 3'. It keeps the claim that versions 1 and 2 keep their original applied_at, which the test's expects at lines 237-238 assert, and it names no count of later versions.",
+    "C3: The it() title at tests/unit/store/migration-4.test.ts:380 no longer contains 'appends only version 4' or any count or list of migration versions (the fixture name 'v3' is allowed). It says what the test asserts: migrating a v3 database leaves schema_version reading every version up to the current one.",
+    "C4: Only those three it() title strings change. Every other line of the three files, every assertion included, is byte-identical to base 5c3d173. The orchestrator checks this with `git diff --stat` and `git diff`, which must show exactly 3 lines changed, one per file.",
+    "C5: `git grep -nE \"head of the list|appends only version\" -- tests/unit/store` prints 3 matches at base (measured 2026-12-04) and prints nothing after the change. The orchestrator runs it.",
+    "C6: `npm test -- tests/unit/store/migration-2.test.ts tests/unit/store/migration-3.test.ts tests/unit/store/migration-4.test.ts` passes after the change with the same file count and test count the implementer measures by running it before the change."
+  ],
+  "runs": [
+    {
+      "phase": "small",
+      "cc": "1874f179-ae7e-4ddd-9773-94973ffed574",
+      "sir": "1.0.62",
+      "started": "2026-12-04T00:17:07Z",
+      "ended": "2026-12-04T00:28:27Z",
+      "outcome": "complete"
+    }
+  ],
+  "escalations": [
+    {
+      "id": "E1",
+      "taskId": "T1",
+      "question": "C3 bans 'any version number' in the migration-4.test.ts:380 title, but its own text asks for the wording 'migrating a v3 database'. Is the 'v3' (the makeV3Database fixture's starting state, not a version count) allowed?",
+      "reason": "ambiguous",
+      "resolved": true,
+      "answer": "Amend C3 (recommended option): ban version counts and lists rather than any version number, allow the fixture name 'v3', and record C3 as met on the current title. Asked at Gate 3, D1.",
+      "options": [
+        {
+          "summary": "Amend C3 to ban version counts and lists instead of 'any version number', and record C3 as met on the current title.",
+          "rationale": "The backlog row asks for no 'version count that the next migration will falsify', and migration 9 cannot falsify 'v3'. The criterion's own required wording contains 'v3'.",
+          "evidence": { "kind": "repo", "sources": [".sir/backlog.md", "tests/unit/store/migration-4.test.ts"] }
+        },
+        {
+          "summary": "Keep C3 as written and retitle without a digit, e.g. 'migrating an earlier-schema database leaves schema_version reading every version up to the current one'.",
+          "rationale": "This meets the letter of C3 but drops which fixture the test starts from. It costs a re-dispatch and a re-review.",
+          "evidence": { "kind": "judgment" }
+        }
+      ]
+    }
+  ],
+  "amendments": [
+    {
+      "id": "A1",
+      "escalation": "E1",
+      "criterion": "C3",
+      "before": "no longer contains 'appends only version 4' or any version number.",
+      "after": "no longer contains 'appends only version 4' or any count or list of migration versions (the fixture name 'v3' is allowed)."
+    }
+  ],
+  "pushed": true,
+  "metrics": { "userInteractions": 2, "escalationsRaised": 1, "reviewRounds": 0 }
+}

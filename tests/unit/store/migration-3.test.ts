@@ -223,7 +223,7 @@ describe('the v2 fixture', () => {
 // ---------------------------------------------------------------------------
 
 describe('migration 3 does not rewrite an already-migrated database', () => {
-  it('appends only version 3 and leaves versions 1 and 2 with their original applied_at', () => {
+  it('leaves versions 1 and 2 with their original applied_at', () => {
     const fixture = makeV2Database();
 
     const store = fileStore(fixture.path);
