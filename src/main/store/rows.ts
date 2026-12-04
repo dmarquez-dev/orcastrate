@@ -55,7 +55,6 @@ export interface EventRow {
   seq: number;
   type: string;
   payload: string;
-  raw: string | null;
   created_at: string;
 }
 
@@ -108,6 +107,11 @@ export function toLane(row: LaneRow): Lane {
   };
 }
 
+/**
+ * Maps an `events` row to the contract shape. The store does not read
+ * `events.raw`, so an event read back never carries a `raw` key, whatever the
+ * column holds.
+ */
 export function toEvent(row: EventRow): NormalizedEvent {
   const event: NormalizedEvent = {
     id: row.id,
@@ -118,17 +122,5 @@ export function toEvent(row: EventRow): NormalizedEvent {
     payload: parseJson('payload', row.payload) as EventPayload,
     createdAt: row.created_at,
   };
-  // `raw` is optional on the contract. A NULL column means "the event had no
-  // raw"; a stored 'null' string means "raw was present and was null". Only the
-  // second case sets the key, so a round-trip is key-for-key identical.
-  if (row.raw !== null) {
-    event.raw = parseJson('raw', row.raw);
-  }
   return event;
-}
-
-/** Encodes an optional `raw` for storage. Returns null when the key is absent. */
-export function encodeRaw(event: { raw?: unknown }): string | null {
-  if (!('raw' in event) || event.raw === undefined) return null;
-  return JSON.stringify(event.raw) ?? null;
 }

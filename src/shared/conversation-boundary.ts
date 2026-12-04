@@ -38,8 +38,9 @@ export const CONVERSATION_COMPACTED_DIVIDER = 'Conversation compacted' as const;
 
 /**
  * The payload of the stored boundary event: `type: 'system'`, `laneId` the
- * Matriarch lane, `raw` the CLI message exactly as received (never mutated; it
- * gains no `subtypeMarker` key).
+ * Matriarch lane. The event's `raw`, as the router produces it, is the CLI
+ * message exactly as received (never mutated; it gains no `subtypeMarker`
+ * key); the store does not keep `raw`, so it travels only on the live event.
  *
  * `payload.subtype === data.subtypeMarker`. `data` is every field of the CLI
  * message PLUS `subtypeMarker`, built as a NEW object; a `subtypeMarker` the

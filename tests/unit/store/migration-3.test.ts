@@ -231,26 +231,29 @@ describe('migration 3 does not rewrite an already-migrated database', () => {
     store.close();
 
     const after = appliedStamps(fixture.path);
-    expect(Object.keys(after).map(Number)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(Object.keys(after).map(Number)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
     // The proof that migrations 1 and 2 were NOT re-run: re-running them would
     // insert (or replace) their schema_version rows with a fresh stamp.
     expect(after[1]).toBe(fixture.applied[1]);
     expect(after[2]).toBe(fixture.applied[2]);
     expect(after[3]).not.toBe(fixture.applied[2]);
-    expect(CURRENT_SCHEMA_VERSION).toBe(8);
+    expect(CURRENT_SCHEMA_VERSION).toBe(9);
   });
 
-  it('carries every pod, lane and event across the rebuild byte-identically', () => {
+  it('carries every pod and lane across the rebuild byte-identically, and every event with only events.raw cleared by migration 9', () => {
     const fixture = makeV2Database();
+    expect(fixture.events.some((e) => e['raw'] !== null)).toBe(true);
 
     const store = fileStore(fixture.path);
     store.migrate();
     store.close();
 
+    // The store migrates to the head, and migration 9 sets every events.raw to
+    // NULL; every other column of every row is carried across unchanged.
     const after = snapshot(fixture.path);
     expect(after.pods).toEqual(fixture.pods);
     expect(after.lanes).toEqual(fixture.lanes);
-    expect(after.events).toEqual(fixture.events);
+    expect(after.events).toEqual(fixture.events.map((e) => ({ ...e, raw: null })));
   });
 
   it('is idempotent: a second and third migrate() append nothing and change nothing', () => {

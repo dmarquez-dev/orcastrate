@@ -374,8 +374,10 @@ export interface NormalizedEvent {
   createdAt: Timestamp;
   /**
    * The raw SDK message this event was derived from, when one exists.
-   * Present on stream-derived events; absent on synthetic events
-   * (`lane_opened`, `lane_closed`, `permission_decision`).
+   * Present on stream-derived events as the router produces them and as they
+   * are pushed live; absent on synthetic events (`lane_opened`, `lane_closed`,
+   * `permission_decision`). The EventStore does not store it, so it is absent
+   * on every event read back from the store.
    */
   raw?: unknown;
 }

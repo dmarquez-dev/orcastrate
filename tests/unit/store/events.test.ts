@@ -1,12 +1,30 @@
 /**
  * Event append semantics, per-Pod sequencing, batch atomicity, reads, and JSON
  * round-tripping. Acceptance criteria 4, 5, 9, 10, 11.
+ *
+ * The store keeps no `raw`: `append` and `appendMany` write SQL NULL to
+ * `events.raw` whatever the event carries, `readEvents` returns no `raw`
+ * whatever the column holds, and the events the two append methods return
+ * still carry the very `raw` they were given, because the live push sends
+ * those returned events.
  */
 
 import { afterEach, describe, expect, it } from 'vitest';
 
-import type { NewEvent } from '../../../src/shared/contracts/events';
-import { catchStoreError, cleanupStores, eventInput, laneInput, memoryStore, podInput, seededStore } from './helpers';
+import type { EventStore } from '../../../src/shared/contracts/event-store';
+import type { LaneId, NewEvent, PodId } from '../../../src/shared/contracts/events';
+import {
+  catchStoreError,
+  cleanupStores,
+  eventInput,
+  fileStore,
+  laneInput,
+  memoryStore,
+  podInput,
+  rawDb,
+  seededStore,
+  tempDbPath,
+} from './helpers';
 
 afterEach(cleanupStores);
 
@@ -214,7 +232,7 @@ describe('readEvents (criterion 9)', () => {
 });
 
 describe('JSON round-tripping (criterion 10)', () => {
-  it('a stored NormalizedEvent reads back deep-equal apart from id and seq', () => {
+  it('a stored NormalizedEvent reads back deep-equal to the appended event with raw removed', () => {
     const { store, podId, laneId } = seededStore();
 
     const input: NewEvent = {
@@ -245,14 +263,16 @@ describe('JSON round-tripping (criterion 10)', () => {
     const [read] = store.readEvents({ podId });
 
     expect(read).toBeDefined();
-    expect(read).toStrictEqual(appended);
-    const { id, seq, ...withoutAssigned } = appended;
+    const { raw: _appendedRaw, ...appendedWithoutRaw } = appended;
+    expect(read).toStrictEqual(appendedWithoutRaw);
+    const { id, seq, ...withoutAssigned } = appendedWithoutRaw;
     expect(id).toBeTypeOf('number');
     expect(seq).toBe(1);
-    expect(withoutAssigned).toStrictEqual(input);
+    const { raw: _inputRaw, ...inputWithoutRaw } = input;
+    expect(withoutAssigned).toStrictEqual(inputWithoutRaw);
   });
 
-  it('distinguishes an absent raw from a raw that is null', () => {
+  it('an event with no raw and one with raw: null both read back with no own raw property', () => {
     const { store, podId, laneId } = seededStore();
 
     const absent = eventInput(podId, laneId);
@@ -264,8 +284,7 @@ describe('JSON round-tripping (criterion 10)', () => {
     expect(readAbsent).toBeDefined();
     expect(readNull).toBeDefined();
     expect('raw' in (readAbsent as object)).toBe(false);
-    expect('raw' in (readNull as object)).toBe(true);
-    expect(readNull?.raw).toBeNull();
+    expect('raw' in (readNull as object)).toBe(false);
   });
 
   it('round-trips every payload variant it is given', () => {
@@ -299,5 +318,106 @@ describe('JSON round-tripping (criterion 10)', () => {
     const read = store.readEvents({ podId });
     expect(read).toStrictEqual(stored);
     expect(read.map((e) => e.payload)).toStrictEqual(payloads.map((e) => e.payload));
+  });
+});
+
+describe('the store keeps no raw', () => {
+  interface FileFixture {
+    path: string;
+    store: EventStore;
+    podId: PodId;
+    laneId: LaneId;
+  }
+
+  /** A migrated file-backed store with one Pod and its Matriarch lane. */
+  function fileFixture(): FileFixture {
+    const path = tempDbPath();
+    const store = fileStore(path);
+    store.migrate();
+    const pod = store.createPod(podInput());
+    const lane = store.createLane(laneInput(pod.id));
+    return { path, store, podId: pod.id, laneId: lane.id };
+  }
+
+  /** The three shapes of `raw` an event can arrive with: an object, null, and none. */
+  function threeRaws(podId: PodId, laneId: LaneId): NewEvent[] {
+    return [
+      { ...eventInput(podId, laneId), raw: { type: 'assistant', message: { content: [{ type: 'text', text: 'hi' }] } } },
+      { ...eventInput(podId, laneId), raw: null },
+      eventInput(podId, laneId),
+    ];
+  }
+
+  /** `events.raw` of every row, in seq order, read through a direct connection. */
+  function storedRaws(path: string): unknown[] {
+    return rawDb(path)
+      .prepare('SELECT raw FROM events ORDER BY seq ASC')
+      .all()
+      .map((row) => (row as { raw: unknown }).raw);
+  }
+
+  it('append writes SQL NULL to events.raw for an object raw, a null raw and an absent raw', () => {
+    const { path, store, podId, laneId } = fileFixture();
+    for (const event of threeRaws(podId, laneId)) store.append(event);
+
+    expect(storedRaws(path)).toStrictEqual([null, null, null]);
+  });
+
+  it('appendMany writes SQL NULL to events.raw for an object raw, a null raw and an absent raw', () => {
+    const { path, store, podId, laneId } = fileFixture();
+    store.appendMany(threeRaws(podId, laneId));
+
+    expect(storedRaws(path)).toStrictEqual([null, null, null]);
+  });
+
+  it('events appended with an object raw and with raw: null read back with no own raw and every other field equal', () => {
+    const { store, podId, laneId } = seededStore();
+    const [withObject, withNull] = threeRaws(podId, laneId);
+    const appended = store.appendMany([withObject as NewEvent, withNull as NewEvent]);
+
+    const read = store.readEvents({ podId });
+
+    expect(read).toHaveLength(2);
+    for (const [i, event] of read.entries()) {
+      expect('raw' in event).toBe(false);
+      const { raw: _raw, ...expected } = appended[i] as NewEvent & { id: number; seq: number };
+      expect(event).toStrictEqual(expected);
+    }
+  });
+
+  it('a row whose raw something other than the store set to JSON text reads back with no own raw', () => {
+    const { path, store, podId, laneId } = fileFixture();
+    const appended = store.append(eventInput(podId, laneId));
+    rawDb(path)
+      .prepare('UPDATE events SET raw = ? WHERE id = ?')
+      .run(JSON.stringify({ type: 'assistant', injected: true }), appended.id);
+    expect(storedRaws(path)).toStrictEqual(['{"type":"assistant","injected":true}']);
+
+    const [read] = store.readEvents({ podId });
+
+    expect(read).toBeDefined();
+    expect('raw' in (read as object)).toBe(false);
+  });
+
+  it('the event append returns carries the very raw it was given', () => {
+    const { store, podId, laneId } = seededStore();
+    const [single] = threeRaws(podId, laneId);
+
+    const returned = store.append(single as NewEvent);
+
+    expect(returned.raw).toBe((single as NewEvent).raw);
+  });
+
+  it('each event appendMany returns carries the very raw it was given', () => {
+    const { store, podId, laneId } = seededStore();
+    const batch = threeRaws(podId, laneId);
+
+    const returnedMany = store.appendMany(batch);
+
+    expect(returnedMany).toHaveLength(batch.length);
+    for (const [i, event] of returnedMany.entries()) {
+      expect(event.raw).toBe((batch[i] as NewEvent).raw);
+      expect('raw' in event).toBe('raw' in (batch[i] as NewEvent));
+    }
   });
 });

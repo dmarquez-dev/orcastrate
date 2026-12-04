@@ -299,7 +299,7 @@ class LaneRouterImpl implements LaneRouter {
         // conversation boundary: ONE Matriarch `system` event whose subtype and
         // `data.subtypeMarker` are both the cleared marker, so the renderer
         // draws its divider. `data` is a new object (see `boundaryPayload`);
-        // the stored raw is the message as received. No lane is opened,
+        // the event's raw is the message as received. No lane is opened,
         // closed, registered or materialized.
         out.push(
           this.event(
@@ -541,7 +541,7 @@ class LaneRouterImpl implements LaneRouter {
    * `system` event whose subtype and `data.subtypeMarker` are both
    * `CONVERSATION_COMPACTED_SUBTYPE`, whatever else the message carries. Its
    * `data` keeps every CLI field (`subtype: 'compact_boundary'`,
-   * `compact_metadata`, ...) in a new object; the stored raw is untouched. It
+   * `compact_metadata`, ...) in a new object; the event's raw is untouched. It
    * never opens, closes, registers or materializes a lane.
    *
    * REFUSED SUBTYPES. Some subtypes are markers only Orcastrate may write, and
@@ -1013,7 +1013,7 @@ function cliUserMessageSubtype(message: unknown): string | null {
  *
  * An object carrying an own `subtypeMarker` comes back as a NEW object without
  * it; anything else (null, absent, a non-object) comes back as it was. The
- * input is never mutated, so the raw message stored beside the event keeps
+ * input is never mutated, so the message carried as the event's raw keeps
  * every field the CLI sent. Because the object can come back UNCHANGED, a
  * caller that adds a key must copy first, as `boundaryPayload` does.
  */
@@ -1029,7 +1029,7 @@ function cliData(value: unknown): unknown {
 /**
  * The payload of a conversation-boundary event: `subtype` and
  * `data.subtypeMarker` both hold `marker`. `data` is every field `cliData`
- * keeps, plus the router's own marker, in a NEW object, so the message stored
+ * keeps, plus the router's own marker, in a NEW object, so the message carried
  * as the event's raw never gains the key.
  */
 function boundaryPayload(

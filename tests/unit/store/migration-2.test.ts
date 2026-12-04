@@ -51,8 +51,8 @@ describe('migration 1 is frozen (criterion 4)', () => {
   });
 
   it('migration 2 widens the permission_mode CHECK to the four modes', () => {
-    expect(MIGRATIONS.map((m) => m.version)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
-    expect(CURRENT_SCHEMA_VERSION).toBe(8);
+    expect(MIGRATIONS.map((m) => m.version)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    expect(CURRENT_SCHEMA_VERSION).toBe(9);
     expect(migration(2)).toContain(
       `CHECK (permission_mode IN ${sqlIn(['default', 'acceptEdits', 'plan', 'bypassPermissions'])})`,
     );
@@ -197,7 +197,7 @@ function makeV1Database(): V1Fixture {
 }
 
 describe('migration 2 preserves data (criterion 5)', () => {
-  it('carries every pod, lane and event across the table rebuild unchanged', () => {
+  it('carries every pod, lane and event across the table rebuild unchanged, except events.raw, which migration 9 clears', () => {
     const before = makeV1Database();
 
     // Sanity: the fixture really is a v1 database that refuses acceptEdits.
@@ -209,15 +209,18 @@ describe('migration 2 preserves data (criterion 5)', () => {
     expect(before.pods).toHaveLength(2);
     expect(before.lanes).toHaveLength(3);
     expect(before.events).toHaveLength(3);
+    expect(before.events.some((e) => e['raw'] !== null)).toBe(true);
 
     const store = fileStore(before.path);
     store.migrate();
     store.close();
 
+    // The store migrates to the head, and migration 9 sets every events.raw to
+    // NULL; every other column of every row is carried across unchanged.
     const after = snapshot(before.path);
     expect(after.pods).toEqual(before.pods);
     expect(after.lanes).toEqual(before.lanes);
-    expect(after.events).toEqual(before.events);
+    expect(after.events).toEqual(before.events.map((e) => ({ ...e, raw: null })));
 
     expect(
       rawDb(before.path)
@@ -339,7 +342,7 @@ describe('migrate() at version 2 (criterion 6)', () => {
           "SELECT group_concat(version, ',') AS versions FROM (SELECT version FROM schema_version ORDER BY version)",
         )
         .get()?.versions,
-    ).toBe('1,2,3,4,5,6,7,8');
+    ).toBe('1,2,3,4,5,6,7,8,9');
   });
 
   it('is idempotent on a fresh file migrated straight to 2', () => {

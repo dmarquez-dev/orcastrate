@@ -1052,6 +1052,35 @@ ALTER TABLE pods_new RENAME TO pods;
 `;
 
 /**
+ * Migration 9 — clear `events.raw`: set `raw` to NULL on every `events` row
+ * that holds a value, including a row whose `raw` holds the text `null` (how
+ * the store used to encode a `raw` that was present and null). From version 9
+ * on the store neither writes nor reads `raw`: `append` and `appendMany` insert
+ * NULL whatever the event carries, and `readEvents` returns no `raw`, so no
+ * reader meets the cleared column.
+ *
+ * THE COLUMN STAYS. `events.raw` remains a nullable TEXT column. There is no
+ * table rebuild, no `DROP COLUMN` and no `VACUUM`: the file does not shrink,
+ * and SQLite reuses the freed pages for later rows.
+ *
+ * DATA ONLY. This migration changes data and no shape: every other column of
+ * every `events` row, every `pods` and `lanes` row, and the DDL of every object
+ * are unchanged. It is kept apart from any shape change so a failure is
+ * possible to isolate.
+ *
+ * NOT REVERSIBLE. Consistent with the file docblock, there is no `down` path;
+ * a downgrade discards the database file. The cleared `raw` values are
+ * discarded by this migration and nothing, including a later migration, can
+ * recover them.
+ *
+ * The template carries no SQL comment; this docblock is where the rationale
+ * lives.
+ */
+const MIGRATION_9 = `
+UPDATE events SET raw = NULL WHERE raw IS NOT NULL;
+`;
+
+/**
  * Ordered, forward-only. Append new entries; never edit a shipped one.
  * `CURRENT_SCHEMA_VERSION` is the highest version this build understands.
  */
@@ -1064,6 +1093,7 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 6, sql: MIGRATION_6 },
   { version: 7, sql: MIGRATION_7 },
   { version: 8, sql: MIGRATION_8 },
+  { version: 9, sql: MIGRATION_9 },
 ];
 
 export const CURRENT_SCHEMA_VERSION: number = MIGRATIONS.reduce(
