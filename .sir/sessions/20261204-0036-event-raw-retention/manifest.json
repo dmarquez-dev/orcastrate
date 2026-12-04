@@ -1,0 +1,95 @@
+{
+  "session": "20261204-0036-event-raw-retention",
+  "createdAt": "2026-12-04T01:03:48Z",
+  "track": "standard",
+  "baseBranch": "main",
+  "contracts": [
+    "contracts/migration-9.md",
+    "contracts/event-raw-storage.md"
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "The store stops writing and reading events.raw; migration 9 clears it; docblocks and store tests follow",
+      "agent": "sir-database-engineer",
+      "domain": "database",
+      "owns": [
+        "src/main/store/schema.ts",
+        "src/main/store/rows.ts",
+        "src/main/store/sqlite-event-store.ts",
+        "src/shared/contracts/events.ts",
+        "src/shared/contracts/event-store.ts",
+        "src/main/lane/lane-router.ts",
+        "src/main/lane/lane-router.test.ts",
+        "src/shared/conversation-boundary.ts",
+        "tests/unit/store/helpers.ts",
+        "tests/unit/store/events.test.ts",
+        "tests/unit/store/schema.test.ts",
+        "tests/unit/store/migration-2.test.ts",
+        "tests/unit/store/migration-3.test.ts",
+        "tests/unit/store/migration-4.test.ts",
+        "tests/unit/store/migration-5.test.ts",
+        "tests/unit/store/migration-6.test.ts",
+        "tests/unit/store/migration-7.test.ts",
+        "tests/unit/store/migration-8.test.ts",
+        "tests/unit/store/migration-9.test.ts"
+      ],
+      "dependsOn": [],
+      "acceptance": [
+        "C1: Throughout, W is C:/Users/dmarq/Development/Repos/orcastrate/.claude-worktrees/20261204-0036-event-raw-retention; every scoped vitest run is `npx --prefix W vitest run --root W <paths>` and its RUN line must name W; the whole suite is `npm --prefix W test`. Nothing in this task launches the app (`npm run dev`, `electron`, `electron-vite`): it opens the real profile database and would apply migration 9 to the user's data irreversibly (lessons.md:46). `W/src/main/store/schema.ts` declares `const MIGRATION_9 = ` holding the single statement of contract C1 (contracts/migration-9.md), with no backtick and no `${` inside the template, and `MIGRATIONS` ends with `{ version: 9, sql: MIGRATION_9 }`. Evidence: `grep -c \"const MIGRATION_9 = \" W/src/main/store/schema.ts` prints 1, `grep -c \"{ version: 9, sql: MIGRATION_9 }\" W/src/main/store/schema.ts` prints 1 and `grep -c \"UPDATE events SET raw = NULL WHERE raw IS NOT NULL;\" W/src/main/store/schema.ts` prints 1 (each prints 0 at 5fe4e18; control: `grep -c \"const MIGRATION_8 = \" W/src/main/store/schema.ts` prints 1 at 5fe4e18 and must still print 1).",
+        "C2: The docblock above `MIGRATION_9` states in place, citing no session id and no `.sir` path: that it sets `events.raw` to NULL on every row; that the column stays (nullable TEXT), with no table rebuild and no VACUUM, so the file does not shrink and SQLite reuses the freed pages; that it changes data only, no shape, kept apart from shape changes; that from version 9 the store neither writes nor reads `raw`; and that it is not reversible, with the reason (the cleared values are discarded and nothing can recover them). Encodes database discipline 'Every migration is independently reversible or explicitly declares that it is not, with the reason' and 'A migration that changes data is separate from one that changes shape'. The reviewer reads it.",
+        "C3: PRESERVED (database discipline 'A released migration is never edited'): migrations 1-8 and everything above them in schema.ts are untouched. Guard: `npx --prefix W vitest run --root W tests/unit/store/migration-frozen.test.ts --reporter=verbose` exits 0 with `migration 1` through `migration 8` each passing and none skipped (true at 5fe4e18; the guard reads each shipped blob, so it is the instrument, not the claim). Extent: the implementer takes a scratch copy of schema.ts before editing and shows `head -n 1052` of the copy and of the edited file are byte-identical with `cmp` (line 1052 is the closing backtick of `MIGRATION_8` at 5fe4e18); the reviewer runs `MSYS_NO_PATHCONV=1 git -C W diff 5fe4e18 -- src/main/store/schema.ts` and finds no removed or changed line.",
+        "C4: A new `W/tests/unit/store/migration-9.test.ts` builds a version-8 database from migrations 1-8's own SQL through a raw connection (as `makeV7Database` in `migration-8.test.ts` builds version 7), holding at least two Pods, at least one lane on each, and events on both Pods among which at least one has `raw` holding a JSON object's text, at least one has `raw` holding the text `null`, and at least one has `raw` SQL NULL. Its fixture test asserts the database is at schema version 8 and holds at least two rows with `raw IS NOT NULL` before `migrate()`.",
+        "C5: The same file asserts that after `migrate()` `SELECT COUNT(*) FROM events WHERE raw IS NOT NULL` is 0.",
+        "C6: The same file asserts that after `migrate()` every `events` row's `id`, `pod_id`, `lane_id`, `seq`, `type`, `payload` and `created_at` equal the values read before it, that every `pods` and `lanes` row deep-equals its value before, and that the `pods`, `lanes` and `events` row counts are unchanged.",
+        "C7: The same file asserts that after `migrate()` the `sqlite_master` DDL of every object, and `PRAGMA table_info('events')` (which names `raw` as a nullable TEXT column), deep-equal what they returned before it.",
+        "C8: The same file asserts that `migrate()` adds exactly one `schema_version` row, version 9, leaves the `applied_at` of versions 1-8 as the fixture wrote them, and that a second `migrate()` adds no row and leaves every `events` row as the first left it.",
+        "C9: The same file asserts that a fresh database (`migrate()` on an empty file) and the database upgraded from version 8 hold identical `sqlite_master` DDL for every object, and that `MIGRATIONS` versions read `[1, 2, 3, 4, 5, 6, 7, 8, 9]` with `CURRENT_SCHEMA_VERSION` 9.",
+        "C10: Demonstrated discrimination for C5, injected defect (the text `null` mistaken for SQL NULL): in `MIGRATION_9` only, replace `WHERE raw IS NOT NULL` with `WHERE raw <> 'null'`; run only `tests/unit/store/migration-9.test.ts`; C5's test fails (the fixture's `null`-text row keeps its `raw`). Revert and verify the revert by `cmp` against a scratch copy of schema.ts taken before the injection.",
+        "C11: Demonstrated discrimination for C7, injected defect (dropping the column instead of clearing it): append `ALTER TABLE events DROP COLUMN raw;` on a new line after the `UPDATE` in `MIGRATION_9` only; run only `tests/unit/store/migration-9.test.ts`; C7's test fails. Revert and verify by `cmp` as in C10.",
+        "C12: Demonstrated discrimination for C6, injected defect (deleting the rows that carry raw): in `MIGRATION_9` only, replace the statement with `DELETE FROM events WHERE raw IS NOT NULL;`; run only `tests/unit/store/migration-9.test.ts`; C6's test fails. Revert and verify by `cmp` as in C10. For C10-C12 one injection is live at a time, and the report names for each the site by symbol, the command, the failing test names and the read-back of the reverted site.",
+        "C13: Contract C2, writes through `append`: `W/tests/unit/store/events.test.ts` gains an `it` that, on a store opened with `fileStore(tempDbPath())` (tests/unit/store/helpers.ts), appends one event with an object `raw`, one with `raw: null` and one with no `raw` through `append`, and asserts through `rawDb` on the same path that `raw` is SQL NULL on all three rows.",
+        "C14: Contract C2, writes through `appendMany`: the same file gains an `it` making the same three-event assertion for events written in one `appendMany` call.",
+        "C15: Demonstrated discrimination for C13 and C14, injected defect (the base binding): in `SqliteEventStore.insertOne` (sqlite-event-store.ts:353 at 5fe4e18) make the INSERT write the event's `raw` as the base did, with `raw` in its column list bound to `event.raw === undefined ? null : (JSON.stringify(event.raw) ?? null)`; run only `tests/unit/store/events.test.ts`; both C13's and C14's tests fail. Revert and verify by `cmp` against a scratch copy of sqlite-event-store.ts.",
+        "C16: Contract C2, reads of what the store wrote: the same file asserts that events appended with an object `raw` and with `raw: null` read back through `readEvents` with no own `raw` property (`'raw' in event` is false) and every other field equal to the appended event's.",
+        "C17: Contract C2, reads of what the store did not write: the same file asserts that after `rawDb` sets an event row's `raw` to a JSON object's text, `readEvents` returns that event with no own `raw` property.",
+        "C18: Demonstrated discrimination for C17, injected defect (the base decode): in `toEvent` (W/src/main/store/rows.ts) restore `if (row.raw !== null) event.raw = parseJson('raw', row.raw);` before `return event;`, re-adding `raw` to `EventRow` and to `EVENT_COLUMNS` in sqlite-event-store.ts if the change removed them; run only `tests/unit/store/events.test.ts`; C17's test fails. Revert and verify by `cmp` against scratch copies of every file touched.",
+        "C19: PRESERVED, NEWLY TESTED (the live push): the same file asserts that the event `append` returns, and each event `appendMany` returns, carries the very `raw` it was given (`toBe` the input's `raw`). True at 5fe4e18 by design: `PodManager` pushes the events `appendMany` returns (pod-manager.ts:1539-1541 at 5fe4e18). Demonstrated discrimination, injected defect: in `SqliteEventStore.insertOne` replace the return with `const { raw: _omitted, ...kept } = event; return { ...kept, id: row.id, seq: row.seq };` (vitest's transform runs it; tsc is not the instrument here); run only `tests/unit/store/events.test.ts`; both assertions fail. Revert and verify by `cmp`. Across C15, C18 and C19 one injection is live at a time, with a read-back of each reverted site in the report.",
+        "C20: The two tests at events.test.ts:217 and :255 (5fe4e18) are rewritten, not deleted: the first still appends the same multi-field event and asserts the read-back deep-equals the appended event with `raw` removed; the second asserts that an event with no `raw` and one with `raw: null` both read back with no own `raw` property. Each title states what its assertions check (test discipline 'The name must not claim more than the test checks').",
+        "C21: Nothing in src encodes `raw` for storage (contract C2): `grep -rn encodeRaw W/src W/tests` prints nothing (3 lines at 5fe4e18: rows.ts:131, sqlite-event-store.ts:33 and :364).",
+        "C22: Every assertion that pinned the schema head at 8 now pins 9: `grep -rnE \"\\[1, 2, 3, 4, 5, 6, 7, 8\\]|'1,2,3,4,5,6,7,8'|CURRENT_SCHEMA_VERSION\\)\\.toBe\\(8\\)\" W/tests/unit/store | grep -v -e migration-frozen -e migration-9` prints nothing (19 lines in 8 files at 5fe4e18, every one a head pin: migration-2.test.ts:54, :55, :342; migration-3.test.ts:234, :240; migration-4.test.ts:392, :393; migration-5.test.ts:146, :147, :157; migration-6.test.ts:143, :144, :153; migration-7.test.ts:141; migration-8.test.ts:300, :309, :310; schema.test.ts:102, :103), and the reviewer confirms each of those sites still asserts the same list or number, moved to the head.",
+        "C23: The four row-preservation tests whose fixtures store `{\"raw\":true}` (migration-2.test.ts:200, migration-3.test.ts:243, migration-4.test.ts:358, migration-5.test.ts:190 at 5fe4e18) still compare every column of every row; either they measure at the version their own migration produced, or their expected events carry `raw` NULL and their titles say `raw` is cleared. No title claims an event row is byte-identical where its `raw` is not (test discipline 'The name must not claim more than the test checks').",
+        "C24: The titles at migration-5.test.ts:145 and :150, migration-6.test.ts:142 and :147, migration-7.test.ts:137 and migration-8.test.ts:296 and :308 (5fe4e18), each of which names version 8 as the last version or the end of a range, name the versions their assertions check after the change (test discipline 'The name must not claim more than the test checks').",
+        "C25: No `it` is removed from the existing store suites: `grep -cE \"^\\s*it\\(\" <file>` prints at least 20 for `W/tests/unit/store/events.test.ts`, 10 for `migration-2.test.ts`, 14 for `migration-3.test.ts`, 16 for `migration-4.test.ts`, 14 for `migration-5.test.ts`, 12 for `migration-6.test.ts`, 4 for `migration-7.test.ts`, 13 for `migration-8.test.ts` and 11 for `schema.test.ts` (each the count at 5fe4e18, matching vitest's per-file test count).",
+        "C26: No docblock or comment says the store keeps `raw`: each site in contract C2's docblock table (events.ts:376-379, event-store.ts:196-197 and :215, rows.ts:121-123 and :130, lane-router.ts:302, :544, :1016 and :1032-1033, conversation-boundary.ts:40-42, all at 5fe4e18) says what the table requires, stating the rule in place; the reviewer reads each. Instrument for the single-line ones: `grep -nE \"stored raw|raw message stored\" W/src/main/lane/lane-router.ts` prints nothing (3 lines at 5fe4e18: :302, :544, :1016).",
+        "C27: `lane-router.ts` and `conversation-boundary.ts` change in comments only (contract C2: the router is unchanged in behaviour). Reviewer-run: `MSYS_NO_PATHCONV=1 git -C W diff 5fe4e18 -- src/main/lane/lane-router.ts src/shared/conversation-boundary.ts` changes no line outside a `//` or `/* */` comment.",
+        "C28: `npx --prefix W vitest run --root W tests/unit/store tests/router tests/unit/pod-manager tests/unit/ipc src/main` exits 0, its RUN line naming W.",
+        "C29: `npm --prefix W run typecheck` exits 0 (it exits 0 at 5fe4e18).",
+        "C30: No file under src, tests or probe cites this session or a `.sir/sessions` path (a docblock states its rule in place; lessons.md:27): `grep -rlE \"20261204-0036|\\.sir/sessions\" W/src W/tests W/probe` prints nothing (nothing at 5fe4e18; control: `grep -rlE \"resolved-unknowns\\.md\" W/src` lists at least 1 file at 5fe4e18 and must still list at least 1).",
+        "C31: The three `it(` titles in `W/src/main/lane/lane-router.test.ts` that call the router's `raw` stored (:708 `conversation_reset`, :718 `compact_boundary` and :1032 `stripping copies` at 5fe4e18) name it as the event's `raw` instead, and no assertion changes (test discipline 'The name must not claim more than the test checks'; contract C2: the router is unchanged in behaviour). Evidence: `grep -c \"the stored raw\" W/src/main/lane/lane-router.test.ts` prints 0 (3 at 5fe4e18); reviewer-run `MSYS_NO_PATHCONV=1 git -C W diff 5fe4e18 -- src/main/lane/lane-router.test.ts` changes exactly three lines, each one of those `it(` title lines, and no other line. The other titles in the file that say `stored data` name the payload, which is still stored, and stay unchanged."
+      ]
+    },
+    {
+      "id": "T2",
+      "title": "Record migration 9 in the frozen-migration guard; repo-wide gates",
+      "agent": "sir-test-engineer",
+      "domain": "test",
+      "owns": [
+        "tests/unit/store/migration-frozen.test.ts"
+      ],
+      "dependsOn": ["T1"],
+      "acceptance": [
+        "C1: Throughout, W is C:/Users/dmarq/Development/Repos/orcastrate/.claude-worktrees/20261204-0036-event-raw-retention; nothing in this task launches the app (lessons.md:46). `SHIPPED_BLOB` in `W/tests/unit/store/migration-frozen.test.ts` gains `9: '<T1 commit>:src/main/store/schema.ts',` where `<T1 commit>` is T1's commit hash as the orchestrator hands it over at dispatch. The orchestrator measures it when handing it over: `MSYS_NO_PATHCONV=1 git -C C:/Users/dmarq/Development/Repos/orcastrate/.claude-worktrees/20261204-0036-event-raw-retention show <T1 commit>:src/main/store/schema.ts | grep -c \"const MIGRATION_9 = \"` prints 1.",
+        "C2: The `it.for` list reads `[1, 2, 3, 4, 5, 6, 7, 8, 9]`, and `npx --prefix W vitest run --root W tests/unit/store/migration-frozen.test.ts --reporter=verbose` exits 0 with its RUN line naming W and `migration 1` through `migration 9` each passing, none skipped.",
+        "C3: The not-vacuous test asserts that `shippedMigration(9)` contains `UPDATE events SET raw = NULL WHERE raw IS NOT NULL;` (contract C1's statement).",
+        "C4: Demonstrated discrimination for C2 and C3, injected defect (a wrong shipping hash): replace `SHIPPED_BLOB[9]`'s hash with `ae87642` (the commit that shipped migration 8, before any migration 9 existed); the C2 command exits 1 with `migration 9` failing on `could not read MIGRATION_9 from the shipped schema.ts blob` and the not-vacuous test failing. The report names the line, the command, the failures and a read-back of the reverted entry.",
+        "C5: The docblocks speak for migration 9: on `W/tests/unit/store/migration-frozen.test.ts`, `grep -c \"WRITING MIGRATION 10?\"` prints 1 and `grep -c \"WRITING MIGRATION 9?\"` prints 0 (0 and 1 at 5fe4e18); `grep -c \"1 through 9\"` prints 2 and `grep -c \"1 through 8\"` prints 0 (0 and 2 at 5fe4e18); `grep -c \"makes migration 10 a checked one\"` prints 1 and `grep -c \"makes migration 9 a checked one\"` prints 0 (0 and 1 at 5fe4e18, the phrase on one line at :61).",
+        "C6: No other change: reviewer-run `MSYS_NO_PATHCONV=1 git -C W diff <T1 commit> -- tests/unit/store/migration-frozen.test.ts` touches only `SHIPPED_BLOB`, the `it.for` list, the not-vacuous test and the docblock lines C5 names.",
+        "C7: PRESERVED (contract C2: the router still attaches `raw`; its assertions are unchanged): reviewer-run `MSYS_NO_PATHCONV=1 git -C W diff 5fe4e18 -- tests/router` prints nothing, and `MSYS_NO_PATHCONV=1 git -C W diff 5fe4e18 -- src/main/lane/lane-router.test.ts` changes only the three `it(` title lines T1 C31 names; those tests pass in C9's run.",
+        "C8: Repo-wide typecheck: `npm --prefix W run typecheck` exits 0 (both `typecheck:node` and `typecheck:web`).",
+        "C9: Whole suite: `npm --prefix W test` exits 0 and its RUN line names W. The report quotes its `Test Files` and `Tests` lines (195 files and 3094 tests at 5fe4e18; 196 files predicted, from 1 test file added by T1 and none deleted).",
+        "C10: No file under src, tests or probe cites this session or a `.sir/sessions` path: T1 C30's command prints nothing, with the same control."
+      ]
+    }
+  ]
+}
