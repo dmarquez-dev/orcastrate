@@ -128,8 +128,12 @@
  *
  * Each row is a three-track grid with every child pinned to its track, so the
  * selected row's marker occupies the first track without shifting the name or
- * the description of any row. The marker is the non-colour signal of the
- * selection; the background tint only reinforces it.
+ * the description of any row. The second track holds `/` + name, followed by
+ * the command's argument hint when it has one; a row with a hint wraps the two
+ * in `.suggestionCommand`, one grid item, because two items that both claim
+ * track 2 would be auto-placed on separate grid rows. The third track holds the
+ * description. The marker is the non-colour signal of the selection; the
+ * background tint only reinforces it.
  */
 .suggestions {
   position: absolute;
@@ -172,6 +176,19 @@
 
 .suggestionName {
   grid-column: 2;
+  font-family: var(--oc-font-mono);
+  font-size: var(--oc-text-sm);
+}
+
+.suggestionCommand {
+  grid-column: 2;
+  display: flex;
+  align-items: baseline;
+  column-gap: var(--oc-space-1);
+}
+
+.suggestionHint {
+  color: var(--oc-fg-muted);
   font-family: var(--oc-font-mono);
   font-size: var(--oc-text-sm);
 }

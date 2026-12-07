@@ -11,10 +11,15 @@
  * row on `mousedown` with the default prevented, so the press does not move
  * focus off the textarea before the pick lands.
  *
- * Each row shows `/` + `name` and, separately, `description`, and nothing
- * else a screen reader reads. The selected row is marked twice, by
- * `aria-selected` and by a visible marker hidden from assistive technology,
- * so colour is never the only carrier of which row Tab or Enter will take.
+ * Each row shows `/` + `name`, then `argumentHint` when it is not `''`, then
+ * `description`, each in its own element, and nothing else a screen reader
+ * reads. A row with a hint wraps the name and the hint in one element, so the
+ * two share the name's grid track; a row without one renders the name alone in
+ * that track and no hint element. The hint is for display only: a pick reports
+ * the row's index, and the composer writes `/` + `name` + ` ` from it, never the
+ * hint. The selected row is marked twice, by `aria-selected` and by a visible
+ * marker hidden from assistive technology, so colour is never the only carrier
+ * of which row Tab or Enter will take.
  */
 
 import type { JSX, MouseEvent } from 'react';
@@ -61,7 +66,14 @@ export function SlashCommandList({ rows, selectedIndex, listboxId, onPick }: Sla
                 {'>'}
               </span>
             )}
-            <span className={styles.suggestionName}>{`/${row.name}`}</span>
+            {row.argumentHint === '' ? (
+              <span className={styles.suggestionName}>{`/${row.name}`}</span>
+            ) : (
+              <span className={styles.suggestionCommand}>
+                <span className={styles.suggestionName}>{`/${row.name}`}</span>{' '}
+                <span className={styles.suggestionHint}>{row.argumentHint}</span>
+              </span>
+            )}
             <span className={styles.suggestionDescription}>{row.description}</span>
           </li>
         );

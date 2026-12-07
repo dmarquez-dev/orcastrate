@@ -9,7 +9,9 @@
  * one, by any route, clears the dismissal. It shows at most five rows. ArrowDown and ArrowUp move
  * the selection and wrap; Tab, Enter or a press on a row writes
  * `'/' + name + ' '` through `onChange`; Esc closes it. While it is closed,
- * Enter sends and Esc interrupts exactly as without it.
+ * Enter sends and Esc interrupts exactly as without it. A command's non-empty
+ * argument hint shows after its name, in the name's grid item, and a pick never
+ * writes it; a command whose hint is `''` gets no hint element.
  *
  * Mounted with plain RTL, as in `Composer.test.tsx`: the subject is a pure
  * function of its props, and `Harness` below is the only place state lives.
@@ -25,6 +27,7 @@ import type { ComposerState } from '../contracts/renderer-state';
 import { TEST_IDS } from '../contracts/renderer-view';
 
 import { Composer } from './Composer';
+import styles from './Composer.module.css';
 
 afterEach(() => {
   cleanup();
@@ -41,6 +44,38 @@ const CONFIG = command('config', 'Open the config panel');
 const USAGE = command('usage', 'Show plan usage limits', ['stats']);
 
 const THREE = [HELP, CLEAR, COMPACT];
+
+/** A command with an argument hint; `[` and `]` make the regex escape below load-bearing. */
+const REVIEW: SlashCommandInfo = {
+  name: 'review',
+  description: 'Review a pull request',
+  argumentHint: '<pr> [focus]',
+  aliases: [],
+};
+
+/**
+ * A class from the imported `Composer.module.css`, asserted real. Without the
+ * check, a negative lookup by class could be reading `undefined` and hold
+ * vacuously.
+ */
+function className(key: string): string {
+  const name = styles[key];
+  if (name === undefined || name === '') throw new Error(`Composer.module.css yields no class for "${key}"`);
+  return name;
+}
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/** The one element among `elements` whose textContent is exactly `text`, asserted unique. */
+function only(elements: readonly Element[], text: string): Element {
+  const found = elements.filter((el) => el.textContent === text);
+  expect(found).toHaveLength(1);
+  const [element] = found;
+  if (element === undefined) throw new Error(`no element has textContent ${JSON.stringify(text)}`);
+  return element;
+}
 
 function composerState(overrides: Partial<ComposerState> = {}): ComposerState {
   return {
@@ -93,7 +128,7 @@ function Harness(props: {
 }
 
 describe('Composer suggestions — what the list shows', () => {
-  it("renders one named listbox holding one option per command, in order, each showing only '/name' and the description", () => {
+  it("renders one named listbox holding one option per command, in order, each hint-less command's option showing '/name' and the description", () => {
     render(<Harness text="/" commands={THREE} />);
 
     const listboxes = screen.getAllByRole('listbox');
@@ -116,6 +151,73 @@ describe('Composer suggestions — what the list shows', () => {
         new RegExp(`^\\s*/${expected.name}\\s*${expected.description}\\s*$`),
       );
     });
+  });
+
+  it("shows, in order, '/name', the argument hint and the description for a command with a hint, the hint read by assistive technology", () => {
+    render(<Harness text="/" commands={[REVIEW, HELP]} />);
+
+    const option = options()[0];
+    if (option === undefined) throw new Error('option 0 is missing');
+    const descendants = Array.from(option.querySelectorAll('*'));
+    const name = only(descendants, `/${REVIEW.name}`);
+    const hint = only(descendants, REVIEW.argumentHint);
+    const description = only(descendants, REVIEW.description);
+
+    expect(name.compareDocumentPosition(hint) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+    expect(hint.compareDocumentPosition(description) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+
+    for (let el: Element | null = hint; el !== null && el !== option; el = el.parentElement) {
+      expect(el.getAttribute('aria-hidden')).not.toBe('true');
+    }
+
+    const visible = option.cloneNode(true);
+    if (!(visible instanceof HTMLElement)) throw new Error('option 0 did not clone as an element');
+    visible.querySelectorAll('[aria-hidden="true"]').forEach((hidden) => hidden.remove());
+    expect(visible.textContent).toMatch(
+      new RegExp(
+        `^\\s*/${escapeRegExp(REVIEW.name)}\\s+${escapeRegExp(REVIEW.argumentHint)}\\s*${escapeRegExp(REVIEW.description)}\\s*$`,
+      ),
+    );
+  });
+
+  it('renders no hint element in the option of a command whose hint is empty, and one in the option of a command with a hint', () => {
+    render(<Harness text="/" commands={[REVIEW, HELP]} />);
+    const hintClass = className('suggestionHint');
+
+    const [withHint, withoutHint] = options();
+    if (withHint === undefined || withoutHint === undefined) throw new Error('expected two options');
+    expect(withHint.getElementsByClassName(hintClass)).toHaveLength(1);
+    expect(withoutHint.getElementsByClassName(hintClass)).toHaveLength(0);
+  });
+
+  it('places the hint beside the name inside one grid item, so an option has at most three grid children', () => {
+    render(<Harness text="/" commands={[REVIEW, HELP]} />);
+
+    /** The child of `option` that `el` sits in, or `el` itself when it is one. */
+    const gridItem = (option: Element, el: Element): Element => {
+      let current: Element = el;
+      while (current.parentElement !== option) {
+        const parent = current.parentElement;
+        if (parent === null) throw new Error('element is not inside the option');
+        current = parent;
+      }
+      return current;
+    };
+
+    options().forEach((option, index) => {
+      expect(option.children.length, `option ${index}`).toBeLessThanOrEqual(3);
+    });
+
+    const option = options()[0];
+    if (option === undefined) throw new Error('option 0 is missing');
+    const descendants = Array.from(option.querySelectorAll('*'));
+    const name = only(descendants, `/${REVIEW.name}`);
+    const hint = only(descendants, REVIEW.argumentHint);
+    const item = gridItem(option, hint);
+    expect(gridItem(option, name)).toBe(item);
+    expect(item).not.toBe(name);
+    expect(item).not.toBe(hint);
+    expect(item.classList.contains(className('suggestionCommand'))).toBe(true);
   });
 
   it('renders exactly five options when eight commands match', () => {
@@ -271,6 +373,34 @@ describe('Composer suggestions — accepting a row', () => {
 
     expect(onChange).toHaveBeenCalledTimes(1);
     expect(onChange).toHaveBeenCalledWith(`/${CLEAR.name} `);
+    expect(document.activeElement).toBe(input());
+  });
+});
+
+describe('Composer suggestions — accepting a row whose command has an argument hint', () => {
+  it("writes '/' + name + ' ' and no hint text on Tab", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<Harness text="/" commands={[REVIEW, HELP]} onChange={onChange} />);
+
+    await user.keyboard('{Tab}');
+
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenCalledWith(`/${REVIEW.name} `);
+  });
+
+  it("writes '/' + name + ' ' and no hint text on a mousedown on the hint itself", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<Harness text="/" commands={[HELP, REVIEW]} onChange={onChange} />);
+    const second = options()[1];
+    if (second === undefined) throw new Error('option 1 is missing');
+    const hint = only(Array.from(second.querySelectorAll('*')), REVIEW.argumentHint);
+
+    await user.pointer({ keys: '[MouseLeft>]', target: hint });
+
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenCalledWith(`/${REVIEW.name} `);
     expect(document.activeElement).toBe(input());
   });
 });
