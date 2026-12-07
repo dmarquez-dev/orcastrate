@@ -17,9 +17,11 @@
  *      affordance calling them is falsified here, by driving each one from a
  *      button a user can see.
  *   3. CREATE IS A TWO-STEP FLOW. Creating a Pod records `pods.create` and no
- *      `pods.open`; the first message sent from its composer records
- *      `pods.open` and then the send. BOTH HALVES IN ONE TEST, so the flow is
- *      proved to end somewhere usable rather than merely proved to stop.
+ *      `pods.open`: the post-Create activation opens nothing, and the created
+ *      Pod's composer is read-only with a Start control. Start records
+ *      `pods.open` for the created id, and only then does a send record
+ *      `pods.send`. BOTH HALVES IN ONE TEST, so the flow is proved to end
+ *      somewhere usable rather than merely proved to stop.
  *
  * Every assertion is on `api.calls.*` — the IPC the actions issue — or on a
  * rendered `data-testid`. Nothing here spies on a component prop.
@@ -30,7 +32,7 @@ import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import type { Pod } from '@shared/contracts/events';
-import { COMPOSER_RECONNECT_TEST_ID } from '../composer';
+import { COMPOSER_RECONNECT_TEST_ID, COMPOSER_START_TEST_ID } from '../composer';
 import { TEST_IDS } from '../contracts/renderer-view';
 import { DELETE_POD_TEST_IDS } from '../pods/DeletePodDialog';
 import { POD_TAB_DELETE_TEST_ID } from '../pods/PodTab';
@@ -83,7 +85,10 @@ function podApi(pods: Pod[]): StubOrcastrateApi {
 const podTab = (podId: string): string => testId(TEST_IDS.podTab, podId);
 const deleteControl = (podId: string): string => testId(POD_TAB_DELETE_TEST_ID, podId);
 
-/** Selects `podId`'s tab, focuses its composer, types `text` and presses Enter. */
+/**
+ * Selects `podId`'s tab, waits for its composer to be writable (an open Pod's),
+ * focuses it, types `text` and presses Enter.
+ */
 async function sendTo(user: UserEvent, podId: string, text: string): Promise<void> {
   await user.click(screen.getByTestId(podTab(podId)));
   const input = screen.getByTestId(TEST_IDS.composerInput);
@@ -93,6 +98,15 @@ async function sendTo(user: UserEvent, podId: string, text: string): Promise<voi
   await user.click(input);
   await user.keyboard(text);
   await user.keyboard('{Enter}');
+}
+
+/**
+ * Selects a closed Pod's tab and activates its composer's Start or Resume
+ * control (`COMPOSER_START_TEST_ID`).
+ */
+async function startFromComposer(user: UserEvent, podId: string): Promise<void> {
+  await user.click(await screen.findByTestId(podTab(podId)));
+  await user.click(await screen.findByTestId(COMPOSER_START_TEST_ID));
 }
 
 /** Selects the beached Pod's tab and activates its composer's Reconnect. */
@@ -263,7 +277,7 @@ describe('the invoke channels with no affordance', () => {
     },
   );
 
-  it('routes the beached Pod to reconnect and the stopped one to open, from the same list reply', async () => {
+  it('routes the beached Pod to reconnect through Reconnect and the stopped one to open through its Start control, from the same list reply', async () => {
     const user = userEvent.setup();
     const api = podApi([KEEP, GONE, BEACHED]);
     mountWorkspace(api);
@@ -275,11 +289,15 @@ describe('the invoke channels with no affordance', () => {
     });
     expect(api.calls.podOpen).toEqual([]);
 
-    await sendTo(user, GONE.id, 'hello');
+    // The stopped Pod reached its first turn, so its control reads Resume.
+    await startFromComposer(user, GONE.id);
     await waitFor(() => {
       expect(api.calls.podOpen).toEqual([[GONE.id]]);
     });
+    expect(screen.queryByTestId(COMPOSER_RECONNECT_TEST_ID)).toBeNull();
     expect(api.calls.podReconnect).toEqual([[BEACHED.id]]);
+    // The open came from the control, not from a message.
+    expect(api.calls.podSend).toEqual([]);
   });
 });
 
@@ -343,7 +361,7 @@ function creatingApi(): CreatingWorld {
 }
 
 describe('creating a Pod', () => {
-  it('records pods.create and no pods.open, then opens on the first message sent', async () => {
+  it("records pods.create and no pods.open, shows the created Pod's composer read-only with a Start control, and records pods.open from Start before a send records pods.send", async () => {
     const user = userEvent.setup();
     const { api, createRequests, openRequests } = creatingApi();
     mountWorkspace(api);
@@ -353,25 +371,35 @@ describe('creating a Pod', () => {
     await user.click(screen.getByTestId(TEST_IDS.newPodBrowseButton));
     await user.click(screen.getByTestId(TEST_IDS.newPodSubmit));
 
-    // HALF ONE: the row exists and NOTHING started. This is the whole of
-    // item 7, and it is observable exactly here.
+    // HALF ONE: the row exists, it is active, and NOTHING started. The
+    // post-Create activation opened nothing.
     const tab = await screen.findByTestId(podTab(CREATED_ID));
     expect(createRequests).toHaveLength(1);
     expect(openRequests).toEqual([]);
     expect(screen.queryByTestId(TEST_IDS.newPodDialog)).toBeNull();
     expect(tab.getAttribute('aria-current')).toBe('true');
 
-    // The freshly created Pod's composer is already writable: its first
-    // message is what starts it.
-    expect(screen.queryByTestId('composer-disabled-note')).toBeNull();
-    expect((screen.getByTestId(TEST_IDS.composerInput) as HTMLTextAreaElement).readOnly).toBe(false);
+    // The freshly created Pod is closed: its composer is read-only, with the
+    // stopped note and a Start control (no session id yet, so not Resume).
+    expect((screen.getByTestId(TEST_IDS.composerInput) as HTMLTextAreaElement).readOnly).toBe(true);
+    expect(screen.getByTestId('composer-disabled-note')).toBeDefined();
+    const start = screen.getByTestId(COMPOSER_START_TEST_ID);
+    expect(start.textContent).toBe('Start');
 
-    // HALF TWO: the way forward is the composer of the tab that just appeared.
+    // HALF TWO: Start is the way forward, and it opens the created id...
+    await user.click(start);
+    await waitFor(() => {
+      expect(openRequests).toEqual([CREATED_ID]);
+    });
+    // ...before any send was made.
+    expect(api.calls.podSend).toEqual([]);
+
     await sendTo(user, CREATED_ID, 'hello');
 
     await waitFor(() => {
       expect(api.calls.podSend).toEqual([[CREATED_ID, 'hello']]);
     });
+    // The send opened nothing more.
     expect(openRequests).toEqual([CREATED_ID]);
     // ...and the flow ends somewhere usable: the composer is live.
     expect(screen.queryByTestId('composer-disabled-note')).toBeNull();

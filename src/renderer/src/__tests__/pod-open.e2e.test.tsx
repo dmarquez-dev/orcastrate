@@ -3,19 +3,23 @@
  * THE RESTART PATH, AND THE POD STATUS AND ACTION INVENTORY.
  *
  * `pods.list` restores Pod ROWS; it does not restore PROCESSES. A Pod that no
- * runner is behind comes back `status: 'closed'`. Such a Pod is started by
- * SENDING IT A MESSAGE: its composer is enabled, and a send on a closed Pod
- * issues `pods.open` first and `pods.send` only once the open succeeded. There
- * is no play/pause control on the Pod tab, for any status.
+ * runner is behind comes back `status: 'closed'`. Such a Pod is started ONLY
+ * BY ITS COMPOSER'S START OR RESUME CONTROL: its composer is read-only, with a
+ * note saying it is stopped, and the control below the note issues `pods.open`.
+ * A message never opens it, and neither does activating it: the startup
+ * auto-select and a tab click open nothing. The control reads `Start` for a
+ * Pod with no stored session id and `Resume` for one with a session to resume.
+ * There is no play/pause control on the Pod tab, for any status.
  *
  * THERE ARE TWO NOT-OPEN STATES, and telling them apart is this file's second
  * subject. `'closed'` means no process and no recorded cause, so the way back
- * in is a message (an open); `'beached'` means a process that stopped for a
- * reason worth keeping, so the composer stays read-only and offers Reconnect,
- * which resumes against the stored session id. Sending a beached Pod to `Open`
- * would discard the resume; sending a closed Pod to `Reconnect` would ask main
- * to resume a session that was never lost. The pair is driven from ONE fixture
- * below, so neither verb can be produced by a renderer answering a constant.
+ * in is Start or Resume (an open); `'beached'` means a process that stopped
+ * for a reason worth keeping, so the composer stays read-only and offers
+ * Reconnect, which resumes against the stored session id. Sending a beached
+ * Pod to `Open` would discard the resume; sending a closed Pod to `Reconnect`
+ * would ask main to resume a session that was never lost. The pair is driven
+ * from ONE fixture below, so neither verb can be produced by a renderer
+ * answering a constant.
  *
  * Every test here mounts the assembled app through the shared harness and
  * drives it as a user would: by `data-testid`, by role, by the keyboard. The
@@ -24,28 +28,38 @@
  * action.
  *
  * THE TEXTAREA IS FOCUSED BEFORE TYPING: nothing focuses it on mount when the
- * draft is empty.
+ * draft is empty. Activating Start or Resume moves focus to it.
  */
 
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import type { Pod, PodId, PodStatus } from '@shared/contracts/events';
-import type { IpcResult } from '@shared/contracts/ipc';
-import { COMPOSER_RECONNECT_TEST_ID } from '../composer';
+import { COMPOSER_RECONNECT_TEST_ID, COMPOSER_START_TEST_ID } from '../composer';
 import { TEST_IDS } from '../contracts/renderer-view';
+import { NOTIFICATION_TEST_IDS } from '../notifications';
 import { DELETE_POD_TEST_IDS } from '../pods/DeletePodDialog';
 import { POD_TAB_DELETE_TEST_ID } from '../pods/PodTab';
 import { testId } from '../shell/contract-runtime';
 import { ipcError, makeStubPod, stubOrcastrateApi, type StubOrcastrateApi } from '../test-utils';
 
-import { ALPHA_ID, POD_ALPHA, POD_BRAVO, installUnhandledRejectionGuard, mountWorkspace } from './harness';
+import {
+  ALPHA_ID,
+  POD_ALPHA,
+  POD_BRAVO,
+  flushPendingWork,
+  installUnhandledRejectionGuard,
+  mountWorkspace,
+} from './harness';
 
 installUnhandledRejectionGuard();
 
 /** The composer's copy for `disabledReason: 'beached'`, verbatim. */
 const BEACHED_NOTE = 'This Pod is beached. Reconnect it before sending a message.';
+
+/** The composer's copy for `disabledReason: 'closed'`, verbatim. */
+const CLOSED_NOTE = 'This Pod is stopped. Start or resume it before sending a message.';
 
 /**
  * A restart: two rows come back from `pods.list`, and NOTHING has opened a
@@ -85,15 +99,15 @@ function afterBeaching(): StubOrcastrateApi {
   });
 }
 
+/** An open Pod: main holds a live runner for it, between turns. */
+const IDLE: Pod = makeStubPod({ id: 'pod-idle', title: 'Idle Pod', tabOrder: 0, status: 'idle' });
+
 const composerInput = (): HTMLTextAreaElement =>
   screen.getByTestId(TEST_IDS.composerInput) as HTMLTextAreaElement;
 
-/** Focuses the composer, types `text` and presses Enter. */
-async function sendFromComposer(user: ReturnType<typeof userEvent.setup>, text: string): Promise<void> {
-  await user.click(composerInput());
-  await user.keyboard(text);
-  await user.keyboard('{Enter}');
-}
+const isAlphaActive = (): void => {
+  expect(screen.getByTestId(testId(TEST_IDS.podTab, ALPHA_ID)).getAttribute('aria-current')).toBe('true');
+};
 
 /**
  * Every member of the `PodStatus` union, one Pod each, in tab order. Typed
@@ -135,61 +149,112 @@ describe('the Pod tab carries no run control', () => {
 });
 
 describe('starting a listed Pod that has no process', () => {
-  it("shows the active closed Pod's composer writable, with no disabled note", async () => {
+  it("shows the active closed Pod's composer read-only with the stopped note, a Start control and a disabled Send, and the startup auto-select opens nothing", async () => {
+    const user = userEvent.setup();
     const api = afterRestart();
     mountWorkspace(api);
 
     await screen.findByTestId(testId(TEST_IDS.podTab, ALPHA_ID));
-    await waitFor(() => {
-      expect(screen.getByTestId(testId(TEST_IDS.podTab, ALPHA_ID)).getAttribute('aria-current')).toBe('true');
-    });
+    await waitFor(isAlphaActive);
+    await flushPendingWork();
     expect(POD_ALPHA.status).toBe('closed');
-    expect(composerInput().readOnly).toBe(false);
-    expect(composerInput().getAttribute('aria-readonly')).toBe('false');
-    expect(screen.queryByTestId('composer-disabled-note')).toBeNull();
-    expect(screen.getByTestId(TEST_IDS.composerSend).hasAttribute('disabled')).toBe(false);
+    expect(POD_ALPHA.ccSessionId).toBeNull();
+
+    expect(composerInput().readOnly).toBe(true);
+    expect(composerInput().getAttribute('aria-readonly')).toBe('true');
+    // `getByText` with a string matches the note's OWN text nodes in full; the
+    // aria-hidden `[!]` marker beside the sentence is an element, not counted.
+    const note = screen.getByTestId('composer-disabled-note');
+    expect(within(note).getByText(CLOSED_NOTE)).toBe(note);
+    const control = screen.getByTestId(COMPOSER_START_TEST_ID);
+    expect(control.textContent).toBe('Start');
+    expect(screen.getByTestId(TEST_IDS.composerSend).hasAttribute('disabled')).toBe(true);
+
+    // The startup auto-select made Alpha active and opened nothing.
+    expect(api.calls.podOpen).toEqual([]);
+
+    // Positive control for the line above: the same recorder does record an
+    // open, once the control is what asks for one.
+    await user.click(control);
+    await waitFor(() => {
+      expect(api.calls.podOpen).toEqual([[ALPHA_ID]]);
+    });
   });
 
-  it("starts a closed Pod from the keyboard alone: Enter on 'hello' calls pods.open and then pods.send(podId, 'hello')", async () => {
+  it('labels the control Start for a closed Pod with no session id and Resume, after a tab click, for one with a session id, and the tab click opens nothing', async () => {
     const user = userEvent.setup();
-    // One log across both channels, so the ORDER is asserted and not only
-    // that each call happened.
-    const order: string[] = [];
+    const FRESH: Pod = makeStubPod({ id: 'pod-fresh', title: 'Fresh', tabOrder: 0, status: 'closed', ccSessionId: null });
+    const RESUMABLE: Pod = makeStubPod({
+      id: 'pod-resumable',
+      title: 'Resumable',
+      tabOrder: 1,
+      status: 'closed',
+      ccSessionId: 'cc-session-resumable',
+    });
+    // ONE reply holding both, so the verb cannot come from a constant.
     const api = stubOrcastrateApi({
-      pods: {
-        list: async () => ({ ok: true, value: [POD_ALPHA, POD_BRAVO] }),
-        open: async (podId: PodId): Promise<IpcResult<Pod>> => {
-          order.push(`open ${podId}`);
-          return { ok: true, value: { ...POD_ALPHA, id: podId, status: 'idle' } };
-        },
-        send: async (podId: PodId, text: string): Promise<IpcResult<void>> => {
-          order.push(`send ${podId} ${text}`);
-          return { ok: true, value: undefined };
-        },
-      },
+      pods: { list: async () => ({ ok: true, value: [FRESH, RESUMABLE] }) },
     });
     mountWorkspace(api);
 
-    await screen.findByTestId(testId(TEST_IDS.podTab, ALPHA_ID));
-    await sendFromComposer(user, 'hello');
+    await screen.findByTestId(testId(TEST_IDS.podTab, FRESH.id));
+    expect((await screen.findByTestId(COMPOSER_START_TEST_ID)).textContent).toBe('Start');
 
+    await user.click(screen.getByTestId(testId(TEST_IDS.podTab, RESUMABLE.id)));
     await waitFor(() => {
-      expect(order).toEqual([`open ${ALPHA_ID}`, `send ${ALPHA_ID} hello`]);
+      expect(screen.getByTestId(COMPOSER_START_TEST_ID).textContent).toBe('Resume');
     });
-    expect(api.calls.podReconnect).toEqual([]);
-    // A successful send empties the draft.
+    await flushPendingWork();
+    // Neither the auto-select nor the tab click opened anything.
+    expect(api.calls.podOpen).toEqual([]);
+
+    // Positive control: the recorder records the Resume when it is activated.
+    await user.click(screen.getByTestId(COMPOSER_START_TEST_ID));
     await waitFor(() => {
-      expect(composerInput().value).toBe('');
+      expect(api.calls.podOpen).toEqual([[RESUMABLE.id]]);
     });
   });
 
-  it('calls reconnectPod for the beached Pod and openPod for the closed one, from the same list reply', async () => {
+  it('starts the active closed Pod from the keyboard alone: Tab from the read-only textarea reaches Start, and Enter issues one pods.open and no pods.reconnect', async () => {
+    const user = userEvent.setup();
+    const api = afterRestart();
+    mountWorkspace(api);
+
+    await screen.findByTestId(testId(TEST_IDS.podTab, ALPHA_ID));
+    const control = await screen.findByTestId(COMPOSER_START_TEST_ID);
+
+    // From the read-only textarea, the next Tab stop is the control.
+    act(() => {
+      composerInput().focus();
+    });
+    expect(document.activeElement).toBe(composerInput());
+    expect(composerInput().readOnly).toBe(true);
+    await user.tab();
+    expect(document.activeElement).toBe(control);
+
+    await user.keyboard('{Enter}');
+
+    // The call counts come first, so a control wired to the wrong action fails
+    // here rather than on any later assertion.
+    await waitFor(() => {
+      expect(api.calls.podOpen).toEqual([[ALPHA_ID]]);
+    });
+    expect(api.calls.podReconnect).toEqual([]);
+    expect(api.calls.podSend).toEqual([]);
+    // Activation hands focus back to the textarea, where the user types next.
+    expect(document.activeElement).toBe(composerInput());
+  });
+
+  it('calls reconnectPod for the beached Pod through Reconnect and openPod for the closed one through Start, from the same list reply', async () => {
     const user = userEvent.setup();
     const api = afterBeaching();
     mountWorkspace(api);
 
-    // The beached Pod is active first: Reconnect is its way back.
-    await user.click(await screen.findByTestId(COMPOSER_RECONNECT_TEST_ID));
+    // The beached Pod is active first: Reconnect is its way back, and it is
+    // offered no Start or Resume.
+    const reconnect = await screen.findByTestId(COMPOSER_RECONNECT_TEST_ID);
+    expect(screen.queryByTestId(COMPOSER_START_TEST_ID)).toBeNull();
+    await user.click(reconnect);
     await waitFor(() => {
       expect(api.calls.podReconnect).toEqual([[BEACHED.id]]);
     });
@@ -201,15 +266,15 @@ describe('starting a listed Pod that has no process', () => {
     // ...and the closed Pod takes the other branch, in the same mount, so the
     // routing cannot have come from a single constant.
     await user.click(screen.getByTestId(testId(TEST_IDS.podTab, CLOSED.id)));
-    await waitFor(() => {
-      expect(screen.queryByTestId(COMPOSER_RECONNECT_TEST_ID)).toBeNull();
-    });
-    await sendFromComposer(user, 'hello');
+    const start = await screen.findByTestId(COMPOSER_START_TEST_ID);
+    expect(screen.queryByTestId(COMPOSER_RECONNECT_TEST_ID)).toBeNull();
+    await user.click(start);
     await waitFor(() => {
       expect(api.calls.podOpen).toEqual([[CLOSED.id]]);
     });
-    expect(api.calls.podSend).toEqual([[CLOSED.id, 'hello']]);
+    // No further reconnect: the one above is the beached Pod's.
     expect(api.calls.podReconnect).toEqual([[BEACHED.id]]);
+    expect(api.calls.podSend).toEqual([]);
   });
 
   it("shows the beached Pod's composer read-only with its note and Reconnect, and activating Reconnect calls pods.reconnect", async () => {
@@ -222,6 +287,7 @@ describe('starting a listed Pod that has no process', () => {
     expect(composerInput().readOnly).toBe(true);
     expect(screen.getByTestId('composer-disabled-note').textContent).toContain(BEACHED_NOTE);
     expect(control.tagName).toBe('BUTTON');
+    expect(screen.queryByTestId(COMPOSER_START_TEST_ID)).toBeNull();
 
     // Operated by keyboard: focus it and press Enter.
     control.focus();
@@ -235,24 +301,90 @@ describe('starting a listed Pod that has no process', () => {
     expect(api.calls.podSend).toEqual([]);
   });
 
-  it('shows the beached note for the beached Pod and an enabled composer for the closed Pod', async () => {
+  it('shows the beached note and Reconnect for the beached Pod, and the stopped note and Start for the closed Pod, from one reply', async () => {
     const user = userEvent.setup();
     const api = afterBeaching();
     mountWorkspace(api);
 
     await screen.findByTestId(testId(TEST_IDS.podTab, BEACHED.id));
     expect(screen.getByTestId('composer-disabled-note').textContent).toContain(BEACHED_NOTE);
+    expect(await screen.findByTestId(COMPOSER_RECONNECT_TEST_ID)).toBeDefined();
+    expect(screen.queryByTestId(COMPOSER_START_TEST_ID)).toBeNull();
 
     await user.click(screen.getByTestId(testId(TEST_IDS.podTab, CLOSED.id)));
     await waitFor(() => {
-      expect(screen.queryByTestId('composer-disabled-note')).toBeNull();
+      expect(screen.getByTestId('composer-disabled-note').textContent).toContain(CLOSED_NOTE);
     });
     // Two not-open Pods, two different composers, one reply.
+    expect(composerInput().readOnly).toBe(true);
+    expect(screen.getByTestId(COMPOSER_START_TEST_ID).textContent).toBe('Start');
+    expect(screen.queryByTestId(COMPOSER_RECONNECT_TEST_ID)).toBeNull();
+    // Showing either opened nothing.
+    expect(api.calls.podOpen).toEqual([]);
+    expect(api.calls.podReconnect).toEqual([]);
+  });
+
+  it('shows an open Pod an enabled Send and neither a Start or Resume control nor Reconnect', async () => {
+    const api = stubOrcastrateApi({
+      pods: { list: async () => ({ ok: true, value: [IDLE] }) },
+    });
+    mountWorkspace(api);
+
+    await screen.findByTestId(testId(TEST_IDS.podTab, IDLE.id));
+    // Present first, so the absences below are about the controls.
+    const send = screen.getByTestId(TEST_IDS.composerSend);
+    expect(send.hasAttribute('disabled')).toBe(false);
     expect(composerInput().readOnly).toBe(false);
+    expect(screen.queryByTestId('composer-disabled-note')).toBeNull();
+    expect(screen.queryByTestId(COMPOSER_START_TEST_ID)).toBeNull();
     expect(screen.queryByTestId(COMPOSER_RECONNECT_TEST_ID)).toBeNull();
   });
 
-  it("keeps the Pod listed, keeps the text, sends nothing and shows the open's failure verbatim when the send's open fails", async () => {
+  it('keeps a draft visible in the read-only textarea, under the stopped note, after a podStatus push closes the Pod, and Enter then issues neither pods.send nor pods.open', async () => {
+    const user = userEvent.setup();
+    const api = stubOrcastrateApi({
+      pods: { list: async () => ({ ok: true, value: [IDLE] }) },
+    });
+    mountWorkspace(api);
+
+    await screen.findByTestId(testId(TEST_IDS.podTab, IDLE.id));
+    await user.click(composerInput());
+    await user.keyboard('half');
+    expect(composerInput().value).toBe('half');
+
+    act(() => {
+      api.emit.podStatus({ podId: IDLE.id, status: 'closed' });
+    });
+
+    await waitFor(() => {
+      expect(composerInput().readOnly).toBe(true);
+    });
+    expect(composerInput().value).toBe('half');
+    expect(screen.getByTestId('composer-disabled-note').textContent).toContain(CLOSED_NOTE);
+    expect(screen.getByTestId(COMPOSER_START_TEST_ID)).toBeDefined();
+
+    await user.click(composerInput());
+    await user.keyboard('{Enter}');
+    await flushPendingWork();
+    expect(api.calls.podSend).toEqual([]);
+    expect(api.calls.podOpen).toEqual([]);
+    // Still the same draft: the refused Enter did not consume it.
+    expect(composerInput().value).toBe('half');
+
+    // Positive control for both recorders above: Start records the open, and
+    // once the Pod is open the same Enter sends the kept draft.
+    await user.click(screen.getByTestId(COMPOSER_START_TEST_ID));
+    await waitFor(() => {
+      expect(composerInput().readOnly).toBe(false);
+    });
+    expect(api.calls.podOpen).toEqual([[IDLE.id]]);
+    await user.keyboard('{Enter}');
+    await waitFor(() => {
+      expect(api.calls.podSend).toEqual([[IDLE.id, 'half']]);
+    });
+  });
+
+  it("shows a failed Start's message verbatim in the notification viewport, sends nothing, keeps the Pod listed with its Start offered, and a second Start issues a second pods.open", async () => {
     const user = userEvent.setup();
     const api = afterRestart();
     const message = 'the CLI could not be started';
@@ -260,46 +392,57 @@ describe('starting a listed Pod that has no process', () => {
     mountWorkspace(api);
 
     await screen.findByTestId(testId(TEST_IDS.podTab, ALPHA_ID));
-    await sendFromComposer(user, 'hello');
+    await user.click(await screen.findByTestId(COMPOSER_START_TEST_ID));
 
-    // Whatever main wrote, word for word, in the composer's error.
-    const error = await screen.findByTestId('composer-error');
-    expect(error.textContent).toContain(message);
-    expect(within(error).getByText(message, { exact: false })).toBeDefined();
-    expect(api.calls.podOpen).toEqual([[ALPHA_ID]]);
-    expect(api.calls.podSend).toEqual([]);
-    expect(composerInput().value).toBe('hello');
-
-    // The row survives and the app is still driveable: a second attempt
-    // reaches IPC, and this time the message goes out.
-    expect(screen.getByTestId(testId(TEST_IDS.podTab, ALPHA_ID))).toBeDefined();
-    api.clearInvokeFailure('podOpen');
-    await user.click(composerInput());
-    await user.keyboard('{Enter}');
     await waitFor(() => {
-      expect(api.calls.podSend).toEqual([[ALPHA_ID, 'hello']]);
+      expect(api.calls.podOpen).toEqual([[ALPHA_ID]]);
     });
-    expect(api.calls.podOpen).toEqual([[ALPHA_ID], [ALPHA_ID]]);
+    // Whatever main wrote, word for word: `findByText` with a string matches
+    // the notification's message element in full.
+    const viewport = screen.getByTestId(NOTIFICATION_TEST_IDS.viewport);
+    expect((await within(viewport).findByText(message)).textContent).toBe(message);
+    expect(api.calls.podSend).toEqual([]);
+
+    // The row survives and the app is still driveable: the control is still
+    // offered, and a second activation reaches IPC.
+    expect(screen.getByTestId(testId(TEST_IDS.podTab, ALPHA_ID))).toBeDefined();
+    const again = screen.getByTestId(COMPOSER_START_TEST_ID);
+    expect(again.textContent).toBe('Start');
+    api.clearInvokeFailure('podOpen');
+    await user.click(again);
+    await waitFor(() => {
+      expect(api.calls.podOpen).toEqual([[ALPHA_ID], [ALPHA_ID]]);
+    });
+    expect(api.calls.podSend).toEqual([]);
   });
 
-  it('drives a restarted workspace from an unopened Pod to a sent message', async () => {
+  it('drives a restarted workspace from an unopened Pod through Start to a sent message', async () => {
     const user = userEvent.setup();
     const api = afterRestart();
     mountWorkspace(api);
 
     // The restart state itself: a listed Pod, no process, and nothing opened.
     await screen.findByTestId(testId(TEST_IDS.podTab, ALPHA_ID));
-    expect(screen.queryByTestId('composer-disabled-note')).toBeNull();
+    await flushPendingWork();
     expect(api.calls.podOpen).toEqual([]);
 
-    // End to end: the composer accepts input and the message reaches IPC,
-    // through the Send button this time.
-    await user.type(composerInput(), 'hello');
-    await user.click(screen.getByTestId(TEST_IDS.composerSend));
+    // Start, and only Start, opens it.
+    await user.click(await screen.findByTestId(COMPOSER_START_TEST_ID));
+    await waitFor(() => {
+      expect(composerInput().readOnly).toBe(false);
+    });
+    expect(api.calls.podOpen).toEqual([[ALPHA_ID]]);
+    expect(api.calls.podSend).toEqual([]);
+
+    // End to end: focus is already in the textarea, the composer accepts
+    // input, and the message reaches IPC.
+    await user.keyboard('hello');
+    await user.keyboard('{Enter}');
 
     await waitFor(() => {
       expect(api.calls.podSend).toEqual([[ALPHA_ID, 'hello']]);
     });
+    // The send opened nothing: the one open is the Start's.
     expect(api.calls.podOpen).toEqual([[ALPHA_ID]]);
   });
 });
@@ -307,7 +450,6 @@ describe('starting a listed Pod that has no process', () => {
 describe('deleting an idle Pod', () => {
   it('opens the confirmation from the Delete control and calls pods.delete only after Confirm', async () => {
     const user = userEvent.setup();
-    const IDLE = makeStubPod({ id: 'pod-idle', title: 'Idle Pod', tabOrder: 0, status: 'idle' });
     const api = stubOrcastrateApi({
       pods: { list: async () => ({ ok: true, value: [IDLE] }) },
     });

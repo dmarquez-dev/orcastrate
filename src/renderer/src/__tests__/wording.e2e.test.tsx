@@ -23,7 +23,7 @@ import {
   TRANSCRIPT_FILTER_TEST_IDS,
 } from '../contracts/renderer-view';
 import { disabledMessage } from '../composer/Composer';
-import { COMPOSER_RECONNECT_TEST_ID } from '../composer';
+import { COMPOSER_RECONNECT_TEST_ID, COMPOSER_START_TEST_ID } from '../composer';
 import { DELETE_POD_COPY, DELETE_POD_TEST_IDS } from '../pods/DeletePodDialog';
 import { POD_TAB_DELETE_TEST_ID } from '../pods/PodTab';
 import { filterToggleLabel } from '../transcript';
@@ -228,21 +228,24 @@ describe('Steer on a Calf lane', () => {
 });
 
 // ---------------------------------------------------------------------------
-// The composer sentence for a beached Pod, pinned verbatim
+// The composer sentences for a beached and a closed Pod, pinned verbatim
 // ---------------------------------------------------------------------------
 
 /**
- * ONLY A BEACHED POD'S COMPOSER IS DISABLED BY ITS STATUS. A `'closed'` Pod is
- * started by sending it a message, so its composer is enabled and shows no
- * note; a `'beached'` Pod keeps its composer read-only with this sentence, and
- * the Reconnect control beside it is the way out.
+ * A BEACHED POD'S AND A CLOSED POD'S COMPOSERS ARE BOTH DISABLED BY STATUS,
+ * each with its own sentence and its own control. A `'beached'` Pod's composer
+ * is read-only with `BEACHED_SENTENCE`, and the Reconnect control beside it is
+ * the way out; a `'closed'` Pod's composer is read-only with
+ * `CLOSED_SENTENCE`, and its Start or Resume control is the way out. An open
+ * Pod's composer shows neither sentence.
  *
- * The sentence is compared two ways: against the literal, so the WORDS are
+ * Each sentence is compared two ways: against the literal, so the WORDS are
  * pinned, and against `disabledMessage`, so the copy the app renders and the
  * copy the composer declares cannot drift apart while agreeing with each
  * other.
  */
 const BEACHED_SENTENCE = 'This Pod is beached. Reconnect it before sending a message.';
+const CLOSED_SENTENCE = 'This Pod is stopped. Start or resume it before sending a message.';
 
 /** The composer's own copy for the rung a beached Pod lands on. */
 function beachedCopy(): string | null {
@@ -251,6 +254,21 @@ function beachedCopy(): string | null {
     text: '',
     disabled: true,
     disabledReason: 'beached',
+    startVerb: null,
+    sending: false,
+    error: null,
+  };
+  return disabledMessage(state);
+}
+
+/** The composer's own copy for the rung a closed Pod lands on. */
+function closedCopy(): string | null {
+  const state: ComposerState = {
+    podId: 'pod-1',
+    text: '',
+    disabled: true,
+    disabledReason: 'closed',
+    startVerb: 'start',
     sending: false,
     error: null,
   };
@@ -298,9 +316,9 @@ describe('the composer sentence for a Pod that is beached', () => {
     expect(api.calls.podReconnect).toEqual([]);
   });
 
-  // Every other member of `PodStatus`: the closed Pod's composer is enabled
-  // too, because a message is what starts it.
-  for (const status of ['closed', 'idle', 'running', 'waiting'] as const) {
+  // The three open members of `PodStatus`. `'closed'` has its own sentence,
+  // pinned in the describe below, and `'beached'` is the test above.
+  for (const status of ['idle', 'running', 'waiting'] as const) {
     it(`is absent, with an enabled composer, for a Pod main reported as ${status}`, async () => {
       const api = apiWithStatus(status);
       mountWorkspace(api);
@@ -310,15 +328,43 @@ describe('the composer sentence for a Pod that is beached', () => {
         expect(screen.queryByTestId('composer-disabled-note')).toBeNull();
       });
       expect(screen.queryByText(BEACHED_SENTENCE)).toBeNull();
+      expect(screen.queryByText(CLOSED_SENTENCE)).toBeNull();
 
       const input = screen.getByTestId(TEST_IDS.composerInput) as HTMLTextAreaElement;
       expect(input.readOnly).toBe(false);
 
-      // Nothing is opened just by showing the Pod — for a live Pod this is the
-      // HMR case, and a closed Pod is opened only by a send.
+      // Nothing is opened just by showing a live Pod: this is the HMR case.
       expect(api.calls.podOpen).toEqual([]);
     });
   }
+});
+
+describe('the composer sentence for a Pod that is closed', () => {
+  it('is the contract copy word for word, the composer agrees with it, and it is shown verbatim for a Pod main reported as closed', async () => {
+    // Pinned twice: the words, and the composer's own declaration of them.
+    expect(closedCopy()).toBe(CLOSED_SENTENCE);
+
+    const api = apiWithStatus('closed');
+    mountWorkspace(api);
+
+    const note = await screen.findByTestId('composer-disabled-note');
+    // `getByText` with a string matches an element's OWN text nodes in full,
+    // so this is the verbatim sentence; the aria-hidden `[!]` marker beside it
+    // is an element and is not counted.
+    expect(within(note).getByText(CLOSED_SENTENCE)).toBe(note);
+    expect(note.textContent).toContain(closedCopy());
+
+    // Disabled, and the reason is stated in TEXT rather than by appearance.
+    const input = screen.getByTestId(TEST_IDS.composerInput) as HTMLTextAreaElement;
+    expect(input.readOnly).toBe(true);
+    expect(input.getAttribute('aria-describedby')).toContain(note.id);
+    expect(screen.getByTestId(TEST_IDS.composerSend).hasAttribute('disabled')).toBe(true);
+
+    // Nothing was opened or reconnected to learn this: the status came from
+    // the reply.
+    expect(api.calls.podOpen).toEqual([]);
+    expect(api.calls.podReconnect).toEqual([]);
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -345,9 +391,17 @@ const DELETE_HISTORY_SENTENCE = "This Pod's transcript history is removed perman
 /**
  * The beached Pod's way back: the composer's Reconnect control, by its
  * accessible name. A Pod that simply is not running has no such control —
- * its way back is a message.
+ * its way back is the Start or Resume control named below.
  */
 const RECONNECT_NAME = 'Reconnect';
+
+/**
+ * A closed Pod's way back: the composer's Start or Resume control, by its
+ * accessible name. `Start` for a Pod with no stored session id, `Resume` for
+ * one with a session to resume.
+ */
+const START_NAME = 'Start';
+const RESUME_NAME = 'Resume';
 
 /**
  * The filter toggle's name, WITH THE COUNT IN WORDS.
@@ -387,7 +441,20 @@ const DELETABLE: Pod = makeStubPod({
 });
 
 const BEACHED_POD: Pod = makeStubPod({ id: 'pod-beached', title: 'Beached', tabOrder: 0, status: 'beached' });
-const CLOSED_POD: Pod = makeStubPod({ id: 'pod-closed', title: 'Closed', tabOrder: 1, status: 'closed' });
+const CLOSED_POD: Pod = makeStubPod({
+  id: 'pod-closed',
+  title: 'Closed',
+  tabOrder: 1,
+  status: 'closed',
+  ccSessionId: null,
+});
+const RESUMABLE_POD: Pod = makeStubPod({
+  id: 'pod-resumable',
+  title: 'Resumable',
+  tabOrder: 2,
+  status: 'closed',
+  ccSessionId: 'cc-session-resumable',
+});
 
 function listing(pods: Pod[]): StubOrcastrateApi {
   return stubOrcastrateApi({ pods: { list: async () => ({ ok: true, value: pods }) } });
@@ -414,7 +481,7 @@ describe('the delete confirmation', () => {
 });
 
 describe('the way back for a Pod with no process', () => {
-  it("offers Reconnect, by name, in a beached Pod's composer and nothing in a merely closed one's", async () => {
+  it("offers Reconnect, by name, in a beached Pod's composer, and its Start control and no Reconnect in a closed one's", async () => {
     const user = userEvent.setup();
     mountWorkspace(listing([BEACHED_POD, CLOSED_POD]));
 
@@ -423,13 +490,38 @@ describe('the way back for a Pod with no process', () => {
     const control = await screen.findByTestId(COMPOSER_RECONNECT_TEST_ID);
     expect(screen.getByRole('button', { name: RECONNECT_NAME })).toBe(control);
     expect(control.textContent).toBe(RECONNECT_NAME);
+    expect(screen.queryByTestId(COMPOSER_START_TEST_ID)).toBeNull();
 
-    // Two not-open Pods in ONE reply: the closed one offers no Reconnect.
+    // Two not-open Pods in ONE reply: the closed one offers Start, and no
+    // Reconnect.
     await user.click(screen.getByTestId(testId(TEST_IDS.podTab, CLOSED_POD.id)));
-    await waitFor(() => {
-      expect(screen.queryByTestId(COMPOSER_RECONNECT_TEST_ID)).toBeNull();
-    });
+    const start = await screen.findByTestId(COMPOSER_START_TEST_ID);
+    expect(screen.getByRole('button', { name: START_NAME })).toBe(start);
+    expect(screen.queryByTestId(COMPOSER_RECONNECT_TEST_ID)).toBeNull();
     expect(screen.queryByRole('button', { name: RECONNECT_NAME })).toBeNull();
+  });
+
+  it('names the closed Pod\'s control Start with no session id and Resume with one, by accessible name', async () => {
+    const user = userEvent.setup();
+    mountWorkspace(listing([CLOSED_POD, RESUMABLE_POD]));
+    expect(CLOSED_POD.ccSessionId).toBeNull();
+    expect(typeof RESUMABLE_POD.ccSessionId).toBe('string');
+
+    // The Pod with no session id is leftmost and active first.
+    await screen.findByTestId(testId(TEST_IDS.podTab, CLOSED_POD.id));
+    const start = await screen.findByTestId(COMPOSER_START_TEST_ID);
+    expect(screen.getByRole('button', { name: START_NAME })).toBe(start);
+    expect(start.textContent).toBe(START_NAME);
+    expect(screen.queryByRole('button', { name: RESUME_NAME })).toBeNull();
+
+    await user.click(screen.getByTestId(testId(TEST_IDS.podTab, RESUMABLE_POD.id)));
+    await waitFor(() => {
+      expect(screen.getByTestId(COMPOSER_START_TEST_ID).textContent).toBe(RESUME_NAME);
+    });
+    expect(screen.getByRole('button', { name: RESUME_NAME })).toBe(
+      screen.getByTestId(COMPOSER_START_TEST_ID),
+    );
+    expect(screen.queryByRole('button', { name: START_NAME })).toBeNull();
   });
 });
 
