@@ -51,13 +51,14 @@ export const STARTUP_RECONCILIATION_SUBTYPE = 'startup_reconciliation' as const;
  *
  * It is a fixed sentence rather than a free string so that two Pods reconciled
  * by the same sweep read identically and so the wording cannot drift. Its last
- * sentence tells the user to send a message to start the Pod again, which is
- * what a `'closed'` Pod's composer offers: it is enabled, and sending a message
- * is what opens the Pod (`ComposerState.disabledReason` in
+ * sentence tells the user to start or resume the Pod, in the verbs of what a
+ * `'closed'` Pod's composer offers: the composer is read-only with a note, and
+ * the Pod runs again only through its Start or Resume control, never through a
+ * message (`ComposerState.disabledReason` and `ComposerState.startVerb` in
  * `src/renderer/src/contracts/renderer-state.ts`). Reword it only together
  * with that composer behaviour.
  */
 export const STARTUP_RECONCILIATION_REASON =
   'Orcastrate restarted while this Pod was still open. No Claude Code process ' +
   'survives an application restart, so lanes left running were marked ' +
-  'Orphaned. Send a message to start this Pod again.';
+  'Orphaned. Start or resume this Pod to run it again.';
