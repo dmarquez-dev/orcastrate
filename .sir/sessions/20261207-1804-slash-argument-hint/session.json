@@ -1,0 +1,61 @@
+{
+  "id": "20261207-1804-slash-argument-hint",
+  "name": "slash-argument-hint",
+  "scope": "small",
+  "status": "WRAPPED",
+  "integration": "pr",
+  "branchType": "feat",
+  "started": "2026-12-07T18:04:41Z",
+  "ended": "2026-12-07T18:35:23Z",
+  "parent": null,
+  "children": [],
+  "criteria": [
+    "C1: For a command whose argumentHint is non-empty, its option shows, in order, an element whose textContent is exactly '/' + name, an element whose textContent is exactly the argumentHint, and the description element. The hint element is not aria-hidden and has no aria-hidden ancestor inside the option, so with aria-hidden elements removed the option's text matches ^\\s*/<name>\\s+<hint>\\s*<description>\\s*$. A new test in Composer.suggestions.test.tsx asserts this.",
+    "C2: For a command whose argumentHint is '', the option holds no hint element: no element inside it carries the hint's CSS class, and the test at Composer.suggestions.test.tsx:96 (base cba6ad1) still asserts exactly one '/name' element, exactly one description element and the ^\\s*/<name>\\s*<description>\\s*$ visible text for its hint-less commands. A test asserts the no-hint-element half directly.",
+    "C3 (E1): The hint shares the name's grid track. '.suggestion' keeps grid-template-columns: var(--oc-space-4) auto minmax(0, 1fr) unchanged (Composer.module.css:150 at base), the hint is a descendant of the one element placed in grid-column 2, and each option has at most three grid children (marker, name-and-hint, description). The existing '/name' element still has textContent exactly '/' + name, so the hint sits beside it, not inside it.",
+    "C4: The hint's new class in Composer.module.css sets the muted colour var(--oc-fg-muted), the mono font var(--oc-font-mono) and font size var(--oc-text-sm), and uses only var(--oc-*) tokens, no literal length. The comment at Composer.module.css:129-132 and the docblock at SlashCommandList.tsx:14-17 are updated so that every sentence in them is true of the new row: each row shows '/' + name, the hint when there is one, and the description.",
+    "C5: Picking a row whose command has a non-empty hint, by Tab, Enter or mousedown, still writes exactly '/' + name + ' ' through onChange, with no hint text. A test asserts this for at least one of the three routes.",
+    "C6: The title of the test at Composer.suggestions.test.tsx:96 no longer says the option shows 'only' '/name' and the description.",
+    "C7 (red step): The implementer writes the C1 test first and runs it against the unchanged SlashCommandList.tsx, where it fails, then quotes the failure line.",
+    "C8: Only src/renderer/src/composer/SlashCommandList.tsx, src/renderer/src/composer/Composer.module.css and src/renderer/src/composer/Composer.suggestions.test.tsx change. The orchestrator checks this with git status --porcelain and git diff --stat; src/renderer/src/composer/slash-suggestions.ts is untouched, so the hint is never matched against the draft.",
+    "C9: npm test passes on the whole suite from the repository root, with a file count equal to and a test count above the implementer's own run of npm test before the change, the difference being exactly the tests it added. npm run typecheck exits 0."
+  ],
+  "runs": [
+    {
+      "phase": "small",
+      "cc": "e8d98278-1c7c-492b-aa16-4205daa36fa3",
+      "sir": "1.0.62",
+      "started": "2026-12-07T18:04:41Z",
+      "ended": "2026-12-07T18:35:23Z",
+      "outcome": "complete"
+    }
+  ],
+  "escalations": [
+    {
+      "id": "E1",
+      "question": "Where does a slash command's argumentHint appear in its suggestion row?",
+      "reason": "ambiguous",
+      "resolved": true,
+      "answer": "After the name, in the name's grid track, as its own muted mono span (recommended option). Asked at Gate 1.",
+      "options": [
+        {
+          "summary": "After the name, in the name's grid track, as its own muted mono span: '/review <file>', then the description.",
+          "rationale": "Reads as a usage line, keeps the three-track grid the stylesheet's comment describes, and leaves the marker and description tracks where they are. An empty hint renders no element, so every command with no hint looks exactly as it does today.",
+          "evidence": { "kind": "repo", "sources": ["src/renderer/src/composer/SlashCommandList.tsx", "src/renderer/src/composer/Composer.module.css"] }
+        },
+        {
+          "summary": "A fourth grid track of its own, between the name and the description.",
+          "rationale": "Separates the hint visually, but changes the grid the stylesheet comment documents and adds an empty gap column to every row with no hint.",
+          "evidence": { "kind": "repo", "sources": ["src/renderer/src/composer/Composer.module.css"] }
+        },
+        {
+          "summary": "Prefixed to the description text, in the description's track.",
+          "rationale": "No layout change, but the hint then shares the description's ellipsis and is cut first on a narrow window.",
+          "evidence": { "kind": "judgment" }
+        }
+      ]
+    }
+  ],
+  "pushed": true,
+  "metrics": { "userInteractions": 2, "escalationsRaised": 1, "reviewRounds": 0 }
+}
