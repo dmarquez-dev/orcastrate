@@ -15,6 +15,14 @@
  * Reconnect button below the note that calls `onReconnect`. No other state
  * renders that button.
  *
+ * A CLOSED POD'S COMPOSER stays disabled with its note and keeps its draft
+ * visible, and offers a Start or Resume button in the place Reconnect takes:
+ * below the note, above the error and the Send row. Its label is
+ * `state.startVerb`, and it renders exactly while that is non-null, which is
+ * exactly while the Pod is closed. Activating it moves focus to the textarea
+ * and then calls `onStart`; it never sends. A closed Pod is started or resumed
+ * by that button alone, never by a message.
+ *
  * SLASH-COMMAND SUGGESTIONS. A draft that is a leading `/` with no whitespace
  * after it opens a list of at most five of `commands`, those whose name or an
  * alias starts with the text after `/` (`matchSlashCommands` holds that rule).
@@ -34,7 +42,7 @@
 import { useEffect, useId, useRef, useState, type JSX, type KeyboardEvent } from 'react';
 
 import type { IpcError, SlashCommandInfo } from '@shared/contracts/ipc';
-import type { ComposerState } from '../contracts/renderer-state';
+import type { ComposerState, PodStartVerb } from '../contracts/renderer-state';
 import type { ComposerProps } from '../contracts/renderer-view';
 import { TEST_IDS } from '../contracts/renderer-view';
 
@@ -50,6 +58,7 @@ import { SlashCommandList, slashOptionId } from './SlashCommandList';
  */
 const DISABLED_COPY: Record<NonNullable<ComposerState['disabledReason']>, string> = {
   beached: 'This Pod is beached. Reconnect it before sending a message.',
+  closed: 'This Pod is stopped. Start or resume it before sending a message.',
   'awaiting-permission': 'Waiting on your permission decision below.',
 };
 
@@ -60,6 +69,19 @@ const DISABLED_FALLBACK = 'This Pod is not accepting messages right now.';
  * control while `state.disabledReason === 'beached'`, and for no other state.
  */
 export const COMPOSER_RECONNECT_TEST_ID = 'composer-reconnect';
+
+/**
+ * The `data-testid` of the Start or Resume control. The composer renders that
+ * control while `state.startVerb !== null`, which is exactly while
+ * `state.disabledReason === 'closed'`, and for no other state.
+ */
+export const COMPOSER_START_TEST_ID = 'composer-start';
+
+/** The Start or Resume control's text, which is also its accessible name. */
+const START_LABEL: Record<PodStartVerb, string> = {
+  start: 'Start',
+  resume: 'Resume',
+};
 
 export function disabledMessage(state: ComposerState): string | null {
   if (!state.disabled) return null;
@@ -87,6 +109,7 @@ export function Composer({
   onSend,
   onInterrupt,
   onReconnect,
+  onStart,
   commands,
 }: ComposerProps): JSX.Element {
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
@@ -230,6 +253,16 @@ export function Composer({
     inputRef.current?.focus();
   }
 
+  /**
+   * Starts or resumes a closed Pod. Focus goes to the textarea first, so it
+   * lands where the user will type once the Pod is open, rather than staying
+   * on a button that disappears when it does.
+   */
+  function handleStart(): void {
+    inputRef.current?.focus();
+    onStart();
+  }
+
   function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>): void {
     if (handleListKey(event)) return;
 
@@ -312,6 +345,22 @@ export function Composer({
           onClick={onReconnect}
         >
           Reconnect
+        </button>
+      )}
+
+      {/*
+       * A closed Pod's way back, in the place Reconnect takes and for the same
+       * reasons: after the note, reachable by Tab from the read-only textarea,
+       * operated by Enter or Space.
+       */}
+      {state.startVerb !== null && (
+        <button
+          type="button"
+          className={`${styles.send} ${styles.start}`}
+          data-testid={COMPOSER_START_TEST_ID}
+          onClick={handleStart}
+        >
+          {START_LABEL[state.startVerb]}
         </button>
       )}
 

@@ -15,11 +15,12 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { IpcError } from '@shared/contracts/ipc';
-import type { ComposerState } from '../contracts/renderer-state';
+import type { ComposerState, PodStartVerb } from '../contracts/renderer-state';
 import { STEER_PREFILL_PREFIX } from '../contracts/renderer-state';
 import { TEST_IDS } from '../contracts/renderer-view';
 
-import { Composer, COMPOSER_RECONNECT_TEST_ID, disabledMessage } from './Composer';
+import { Composer, COMPOSER_RECONNECT_TEST_ID, COMPOSER_START_TEST_ID, disabledMessage } from './Composer';
+import { COMPOSER_START_TEST_ID as INDEX_START_TEST_ID } from './index';
 
 afterEach(() => {
   cleanup();
@@ -33,8 +34,14 @@ function composerState(overrides: Partial<ComposerState> = {}): ComposerState {
     error: null,
     disabled: false,
     disabledReason: null,
+    startVerb: null,
     ...overrides,
   };
+}
+
+/** The verb a contract-consistent state carries for `disabledReason`. */
+function startVerbFor(disabledReason: ComposerState['disabledReason']): PodStartVerb | null {
+  return disabledReason === 'closed' ? 'start' : null;
 }
 
 const input = (): HTMLTextAreaElement =>
@@ -80,6 +87,7 @@ function Harness(props: {
         }}
         onInterrupt={() => props.onInterrupt?.()}
         onReconnect={() => undefined}
+        onStart={() => undefined}
         commands={[]}
       />
     </div>
@@ -147,24 +155,26 @@ describe('Composer — sending (criterion 2)', () => {
   });
 
   it('shows "Sending…" as well as the disabled state — colour is not the only signal', () => {
-    render(<Composer state={composerState({ sending: true })} onChange={vi.fn()} onSend={vi.fn()} onInterrupt={vi.fn()} onReconnect={vi.fn()} commands={[]} />);
+    render(<Composer state={composerState({ sending: true })} onChange={vi.fn()} onSend={vi.fn()} onInterrupt={vi.fn()} onReconnect={vi.fn()} onStart={vi.fn()} commands={[]} />);
     expect(sendButton().textContent).toBe('Sending…');
     expect(sendButton().getAttribute('aria-busy')).toBe('true');
   });
 
   it.each([
     ['beached' as const, 'beached'],
+    ['closed' as const, 'stopped'],
     ['awaiting-permission' as const, 'permission'],
   ])('explains a disabled composer (%s) instead of swallowing input', async (reason, fragment) => {
     const user = userEvent.setup();
     const onSend = vi.fn();
     render(
       <Composer
-        state={composerState({ disabled: true, disabledReason: reason, text: 'kept' })}
+        state={composerState({ disabled: true, disabledReason: reason, startVerb: startVerbFor(reason), text: 'kept' })}
         onChange={vi.fn()}
         onSend={onSend}
         onInterrupt={vi.fn()}
         onReconnect={vi.fn()}
+        onStart={vi.fn()}
         commands={[]}
       />,
     );
@@ -183,6 +193,28 @@ describe('Composer — sending (criterion 2)', () => {
   it('has copy for a disabled composer with no attributed reason', () => {
     expect(disabledMessage(composerState({ disabled: true }))).toBeTypeOf('string');
     expect(disabledMessage(composerState())).toBeNull();
+  });
+
+  it("has the closed Pod's copy for a disabled composer whose reason is 'closed'", () => {
+    expect(disabledMessage(composerState({ disabled: true, disabledReason: 'closed', startVerb: 'start' }))).toBe(
+      'This Pod is stopped. Start or resume it before sending a message.',
+    );
+  });
+
+  it("keeps a closed Pod's draft visible and read-only", () => {
+    render(
+      <Composer
+        state={composerState({ disabled: true, disabledReason: 'closed', startVerb: 'start', text: 'kept' })}
+        onChange={vi.fn()}
+        onSend={vi.fn()}
+        onInterrupt={vi.fn()}
+        onReconnect={vi.fn()}
+        onStart={vi.fn()}
+        commands={[]}
+      />,
+    );
+    expect(input().value).toBe('kept');
+    expect(input().readOnly).toBe(true);
   });
 });
 
@@ -207,7 +239,7 @@ describe('Composer — send failure (criterion 4)', () => {
   const error: IpcError = { code: 'NOT_RUNNING', message: 'Pod process is not running.' };
 
   it('renders state.error.message verbatim', () => {
-    render(<Composer state={composerState({ error })} onChange={vi.fn()} onSend={vi.fn()} onInterrupt={vi.fn()} onReconnect={vi.fn()} commands={[]} />);
+    render(<Composer state={composerState({ error })} onChange={vi.fn()} onSend={vi.fn()} onInterrupt={vi.fn()} onReconnect={vi.fn()} onStart={vi.fn()} commands={[]} />);
     const shown = screen.getByTestId('composer-error');
     expect(shown.textContent).toContain('Pod process is not running.');
     expect(shown.getAttribute('role')).toBe('alert');
@@ -225,7 +257,7 @@ describe('Composer — send failure (criterion 4)', () => {
   it('shows a NEW failure that arrives after an edit', async () => {
     const user = userEvent.setup();
     const { rerender } = render(
-      <Composer state={composerState({ error })} onChange={vi.fn()} onSend={vi.fn()} onInterrupt={vi.fn()} onReconnect={vi.fn()} commands={[]} />,
+      <Composer state={composerState({ error })} onChange={vi.fn()} onSend={vi.fn()} onInterrupt={vi.fn()} onReconnect={vi.fn()} onStart={vi.fn()} commands={[]} />,
     );
     await user.type(input(), 'x');
     const second: IpcError = { code: 'IO', message: 'Write failed.' };
@@ -236,6 +268,7 @@ describe('Composer — send failure (criterion 4)', () => {
         onSend={vi.fn()}
         onInterrupt={vi.fn()}
         onReconnect={vi.fn()}
+        onStart={vi.fn()}
         commands={[]}
       />,
     );
@@ -247,7 +280,7 @@ describe('Composer — Steer prefill arrives as ordinary text (criterion 5)', ()
   it('renders the string it was handed and focuses the input', () => {
     const prefill = `${STEER_PREFILL_PREFIX}agent_7: rerun the failing test`;
     render(
-      <Composer state={composerState({ text: prefill })} onChange={vi.fn()} onSend={vi.fn()} onInterrupt={vi.fn()} onReconnect={vi.fn()} commands={[]} />,
+      <Composer state={composerState({ text: prefill })} onChange={vi.fn()} onSend={vi.fn()} onInterrupt={vi.fn()} onReconnect={vi.fn()} onStart={vi.fn()} commands={[]} />,
     );
 
     expect(input().value).toBe(prefill);
@@ -258,7 +291,7 @@ describe('Composer — Steer prefill arrives as ordinary text (criterion 5)', ()
     const user = userEvent.setup();
     const onChange = vi.fn();
     const { rerender } = render(
-      <Composer state={composerState()} onChange={onChange} onSend={vi.fn()} onInterrupt={vi.fn()} onReconnect={vi.fn()} commands={[]} />,
+      <Composer state={composerState()} onChange={onChange} onSend={vi.fn()} onInterrupt={vi.fn()} onReconnect={vi.fn()} onStart={vi.fn()} commands={[]} />,
     );
 
     const outside = document.createElement('button');
@@ -273,6 +306,7 @@ describe('Composer — Steer prefill arrives as ordinary text (criterion 5)', ()
         onSend={vi.fn()}
         onInterrupt={vi.fn()}
         onReconnect={vi.fn()}
+        onStart={vi.fn()}
         commands={[]}
       />,
     );
@@ -288,14 +322,14 @@ describe('Composer — Steer prefill arrives as ordinary text (criterion 5)', ()
 
 describe('Composer — contract surface (criteria 12, 13)', () => {
   it('carries every composer data-testid the contract names', () => {
-    render(<Composer state={composerState()} onChange={vi.fn()} onSend={vi.fn()} onInterrupt={vi.fn()} onReconnect={vi.fn()} commands={[]} />);
+    render(<Composer state={composerState()} onChange={vi.fn()} onSend={vi.fn()} onInterrupt={vi.fn()} onReconnect={vi.fn()} onStart={vi.fn()} commands={[]} />);
     expect(screen.getByTestId(TEST_IDS.composer)).toBeTruthy();
     expect(screen.getByTestId(TEST_IDS.composerInput)).toBeTruthy();
     expect(screen.getByTestId(TEST_IDS.composerSend)).toBeTruthy();
   });
 
   it('labels the textarea programmatically', () => {
-    render(<Composer state={composerState()} onChange={vi.fn()} onSend={vi.fn()} onInterrupt={vi.fn()} onReconnect={vi.fn()} commands={[]} />);
+    render(<Composer state={composerState()} onChange={vi.fn()} onSend={vi.fn()} onInterrupt={vi.fn()} onReconnect={vi.fn()} onStart={vi.fn()} commands={[]} />);
     expect(screen.getByLabelText('Message this Pod')).toBe(input());
   });
 
@@ -308,11 +342,16 @@ describe('Composer — Reconnect on a beached Pod', () => {
   ): void {
     render(
       <Composer
-        state={composerState({ disabled: disabledReason !== null, disabledReason })}
+        state={composerState({
+          disabled: disabledReason !== null,
+          disabledReason,
+          startVerb: startVerbFor(disabledReason),
+        })}
         onChange={vi.fn()}
         onSend={vi.fn()}
         onInterrupt={vi.fn()}
         onReconnect={onReconnect}
+        onStart={vi.fn()}
         commands={[]}
       />,
     );
@@ -347,7 +386,7 @@ describe('Composer — Reconnect on a beached Pod', () => {
   });
 
   // Every other member of `ComposerState['disabledReason']`.
-  it.each([null, 'awaiting-permission' as const])(
+  it.each([null, 'awaiting-permission' as const, 'closed' as const])(
     'renders no Reconnect control for %s, and Tab never reaches one',
     async (disabledReason) => {
       const user = userEvent.setup();
@@ -370,4 +409,121 @@ describe('Composer — Reconnect on a beached Pod', () => {
       expect(onReconnect).not.toHaveBeenCalled();
     },
   );
+});
+
+describe('Composer — Start or Resume on a closed Pod', () => {
+  interface Callbacks {
+    onSend?: () => void;
+    onReconnect?: () => void;
+    onStart?: () => void;
+  }
+
+  function renderClosed(startVerb: PodStartVerb, callbacks: Callbacks = {}): void {
+    render(
+      <Composer
+        state={composerState({ disabled: true, disabledReason: 'closed', startVerb })}
+        onChange={vi.fn()}
+        onSend={callbacks.onSend ?? vi.fn()}
+        onInterrupt={vi.fn()}
+        onReconnect={callbacks.onReconnect ?? vi.fn()}
+        onStart={callbacks.onStart ?? vi.fn()}
+        commands={[]}
+      />,
+    );
+  }
+
+  const startControl = (): HTMLElement => screen.getByTestId(COMPOSER_START_TEST_ID);
+
+  it("exports the control's test id as 'composer-start', re-exported by the composer index", () => {
+    expect(COMPOSER_START_TEST_ID).toBe('composer-start');
+    expect(INDEX_START_TEST_ID).toBe('composer-start');
+  });
+
+  // Both members of `PodStartVerb`.
+  it.each<[PodStartVerb, string]>([
+    ['start', 'Start'],
+    ['resume', 'Resume'],
+  ])("labels the control for startVerb '%s' as '%s', which is also its accessible name", (startVerb, name) => {
+    renderClosed(startVerb);
+    expect(startControl().textContent).toBe(name);
+    expect(screen.getByRole('button', { name })).toBe(startControl());
+  });
+
+  // Every member of `ComposerState['disabledReason']` other than 'closed', each
+  // with the `startVerb` the contract pairs it with.
+  it.each([null, 'awaiting-permission' as const, 'beached' as const])(
+    'renders no Start or Resume control for %s',
+    (disabledReason) => {
+      render(
+        <Composer
+          state={composerState({
+            disabled: disabledReason !== null,
+            disabledReason,
+            startVerb: startVerbFor(disabledReason),
+          })}
+          onChange={vi.fn()}
+          onSend={vi.fn()}
+          onInterrupt={vi.fn()}
+          onReconnect={vi.fn()}
+          onStart={vi.fn()}
+          commands={[]}
+        />,
+      );
+      expect(screen.queryByTestId(COMPOSER_START_TEST_ID)).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Resume' })).toBeNull();
+    },
+  );
+
+  it('places the control after the disabled note and before the disabled Send button', () => {
+    renderClosed('start');
+    const note = screen.getByTestId('composer-disabled-note');
+    const control = startControl();
+
+    expect(note.compareDocumentPosition(control) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+    expect(control.compareDocumentPosition(sendButton()) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+    expect(sendButton().hasAttribute('disabled')).toBe(true);
+  });
+
+  it('is reached by Tab from the textarea and operated by Enter, calling only onStart', async () => {
+    const user = userEvent.setup();
+    const onSend = vi.fn();
+    const onReconnect = vi.fn();
+    const onStart = vi.fn();
+    renderClosed('resume', { onSend, onReconnect, onStart });
+
+    // KEYBOARD ALONE: Tab lands on the textarea first, then on the control.
+    await user.tab();
+    expect(document.activeElement).toBe(input());
+    await user.tab();
+    expect(document.activeElement).toBe(startControl());
+
+    await user.keyboard('{Enter}');
+    expect(onStart).toHaveBeenCalledTimes(1);
+    expect(onSend).not.toHaveBeenCalled();
+    expect(onReconnect).not.toHaveBeenCalled();
+  });
+
+  it('calls onStart once when the control is clicked', async () => {
+    const user = userEvent.setup();
+    const onStart = vi.fn();
+    renderClosed('start', { onStart });
+
+    await user.click(startControl());
+    expect(onStart).toHaveBeenCalledTimes(1);
+  });
+
+  it('moves focus to the textarea on activation, before onStart is called', async () => {
+    const user = userEvent.setup();
+    let focusedWhenCalled: Element | null = null;
+    const onStart = vi.fn(() => {
+      focusedWhenCalled = document.activeElement;
+    });
+    renderClosed('start', { onStart });
+
+    await user.click(startControl());
+    expect(onStart).toHaveBeenCalledTimes(1);
+    expect(focusedWhenCalled).toBe(input());
+    expect(document.activeElement).toBe(input());
+  });
 });
