@@ -1,16 +1,18 @@
 import { useCallback } from 'react';
 
 import type { PodId } from '@shared/contracts/events';
+import type { PodStartVerb } from '../contracts/renderer-state';
 import { useNotify } from '../notifications';
 import { usePods, useWorkspaceActions } from '../state';
 
 /**
- * The renderer's stop and reconnect paths, as hooks, so whichever control
- * triggers them — `/exit` and the composer's Reconnect — raises the same
- * notification under the same key.
+ * The renderer's start, stop and reconnect paths, as hooks, so whichever
+ * control triggers them — the composer's Start or Resume, `/exit`, and the
+ * composer's Reconnect — raises the same notification under the same key.
+ * Start, Resume and Reconnect share the key `pod-open`; stop uses `pod-close`.
  *
- * Both must be called below `WorkspaceProvider` and `NotificationProvider`.
- * Both returned functions resolve and never reject: the actions they call
+ * All three must be called below `WorkspaceProvider` and `NotificationProvider`.
+ * All three returned functions resolve and never reject: the actions they call
  * resolve an `ActionResult` and never reject (frozen `renderer-state.ts`), so
  * there is no `catch` here by design.
  */
@@ -81,6 +83,48 @@ export function usePodReconnect(): (podId: PodId) => Promise<boolean> {
         message: `Pod reconnected: ${result.value.title}`,
         key: 'pod-open',
       });
+      return true;
+    },
+    [actions, notifier],
+  );
+}
+
+/**
+ * Returns a function that starts or resumes `podId` through `openPod`, never
+ * `reconnectPod`, mirroring `usePodReconnect`. Sending a message never opens a
+ * Pod; the composer's Start or Resume control does, through this hook.
+ *
+ * A standing `pod-open` outcome is dismissed as the call starts, before
+ * `openPod` is called, and `openPod` is called once. Success raises info
+ * worded for the verb the control showed — `Pod started: <title>` for
+ * `'start'`, `Pod resumed: <title>` for `'resume'` — the title taken from the
+ * resolved Pod, and resolves `true`. A failure raises main's message verbatim
+ * as an error and resolves `false`. Both are keyed `pod-open`, the key
+ * Reconnect raises under, so one control's outcome replaces the other's.
+ *
+ * Never rejects. On a failed start main also beaches the Pod and pushes that
+ * status, so the composer turns to the beached note and Reconnect; this hook
+ * does nothing for that.
+ */
+export function usePodStart(): (podId: PodId, verb: PodStartVerb) => Promise<boolean> {
+  const actions = useWorkspaceActions();
+  const notifier = useNotify();
+
+  return useCallback(
+    async (podId: PodId, verb: PodStartVerb): Promise<boolean> => {
+      notifier.dismiss('pod-open');
+      const result = await actions.openPod(podId);
+      if (!result.ok) {
+        notifier.notify({ kind: 'error', message: result.error.message, key: 'pod-open' });
+        return false;
+      }
+      // A `Record` over the verb, so a verb added to `PodStartVerb` without a
+      // wording here fails the typecheck instead of borrowing another's.
+      const notice: Record<PodStartVerb, string> = {
+        start: `Pod started: ${result.value.title}`,
+        resume: `Pod resumed: ${result.value.title}`,
+      };
+      notifier.notify({ kind: 'info', message: notice[verb], key: 'pod-open' });
       return true;
     },
     [actions, notifier],
