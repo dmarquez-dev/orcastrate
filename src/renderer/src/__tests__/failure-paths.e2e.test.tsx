@@ -83,7 +83,7 @@ import { HELM_SAFETY_TEST_IDS } from '../helm/test-ids';
 import { NOTIFICATION_TEST_IDS } from '../notifications';
 import { DELETE_POD_TEST_IDS } from '../pods/DeletePodDialog';
 import { POD_TAB_DELETE_TEST_ID } from '../pods/PodTab';
-import { COMPOSER_RECONNECT_TEST_ID } from '../composer';
+import { COMPOSER_RECONNECT_TEST_ID, COMPOSER_START_TEST_ID } from '../composer';
 import {
   ipcError,
   makeStubBeachcomberEntries,
@@ -416,7 +416,8 @@ async function driveHelmPanel(user: UserEvent, watch: ScreenWatcher): Promise<vo
  *
  * The scripted steps come first and in this order because they depend on each
  * other: the permission card must be answered while Bravo is still active, and
- * the send that opens a Pod is made from the Pod that create just produced.
+ * the Start that opens a Pod, and the send after it, are made from the Pod that
+ * create just produced.
  */
 async function driveEveryAffordance(
   user: UserEvent,
@@ -456,10 +457,12 @@ async function driveEveryAffordance(
    * `pod:open` THEN `pod:send`, FROM THE POD THAT CREATE JUST PRODUCED.
    *
    * Create does not start the process (`contracts/pod-verbs.ts` Part B); the
-   * created Pod is active and closed, and a message sent from its composer
-   * opens it first and then sends. This one step is what reaches both
-   * channels.
+   * created Pod is active and closed, so its composer is read-only and offers
+   * Start. Activating Start is what issues `pod:open`; a send never opens a
+   * Pod. Once the Pod is open, the message typed and sent from its composer is
+   * what reaches `pod:send`. The `/exit` below needs the open Pod too.
    */
+  await clickIfPresent(user, watch, COMPOSER_START_TEST_ID);
   await typeIfPresent(user, watch, TEST_IDS.composerInput, 'are you there');
   await clickIfPresent(user, watch, TEST_IDS.composerSend);
 
@@ -699,22 +702,25 @@ describe('the message main wrote is the message on screen', () => {
   });
 
   /*
-   * THE FOLDED CREATE-THEN-OPEN ERROR PATH IS GONE, AND SO IS ITS TEST.
+   * A FAILED START RAISES MAIN'S MESSAGE IN THE VIEWPORT.
+   *
+   * A closed Pod's composer is read-only and offers Start, and Start is the
+   * one affordance that issues `pod:open`; a send never opens a Pod. When
+   * `pod:open` fails, main's message is raised verbatim as an error
+   * notification in the viewport, not in the composer, because a failed Start
+   * is not a send failure. The test below drives exactly that: Start is
+   * clicked, the message lands in the viewport, nothing reaches `pod:send`,
+   * and the Pod stays listed.
    *
    * A test named "shows the pods.open failure in the dialog when the row was
-   * created but would not start" stood here. `contracts/pod-verbs.ts` Part B
-   * deleted the code path it covered: create makes the row and stops, so a
-   * created Pod that has not started is the NORMAL, INTENDED outcome rather
-   * than an error the dialog reports. The dialog's error path narrowed to
-   * create-failure alone, which the test below covers. It was DELETED rather
-   * than repaired because there is nothing left to repair it into — the
-   * surface it asserted on no longer exists.
-   *
-   * `pod:open` still has an error surface: a send on a closed Pod opens it
-   * first, and a failed open is reported in the composer, where the user
-   * acted. The test that replaces it drives exactly that.
+   * created but would not start" was deleted when create stopped starting the
+   * Pod it makes: a created Pod that has not started is the intended outcome,
+   * not an error the dialog reports, so the surface it asserted on no longer
+   * exists. The dialog's error path is create-failure alone, covered by "keeps
+   * the New Pod dialog open and shows the pods.create failure inside it"
+   * further down this describe block.
    */
-  it('shows the pods.open failure in the composer when a send cannot start the Pod, keeping the draft', async () => {
+  it("shows a failed Start's pods.open message verbatim in the notification viewport, sends nothing, and keeps the Pod listed", async () => {
     const user = userEvent.setup();
     const api = stubOrcastrateApi({
       pods: { list: async () => ({ ok: true, value: [POD_ALPHA] }) },
@@ -723,20 +729,18 @@ describe('the message main wrote is the message on screen', () => {
 
     mountWorkspace(api);
 
-    const input = (await screen.findByTestId(TEST_IDS.composerInput)) as HTMLTextAreaElement;
-    await user.type(input, 'hello');
-    await user.click(screen.getByTestId(TEST_IDS.composerSend));
-    await flushPendingWork();
+    await user.click(await screen.findByTestId(COMPOSER_START_TEST_ID));
+    await waitFor(() => {
+      expect(api.calls.podOpen).toEqual([[ALPHA_ID]]);
+    });
 
-    // Whatever main wrote, word for word — in the composer's error.
-    const error = await screen.findByTestId('composer-error');
-    expect(error.getAttribute('role')).toBe('alert');
-    expect(error.textContent).toContain('the CLI would not start');
-    // The row survives, nothing was sent, and the draft is kept: the app is
-    // still driveable.
+    // Whatever main wrote, word for word, as an alert in the viewport.
+    await expectAlertInViewport('the CLI would not start');
+    // Not in the composer: a failed Start is not a send failure.
+    expect(screen.queryByTestId('composer-error')).toBeNull();
+    // The row survives and nothing was sent.
     expect(screen.getByTestId(testId(TEST_IDS.podTab, ALPHA_ID))).toBeDefined();
     expect(api.calls.podSend).toEqual([]);
-    expect(input.value).toBe('hello');
   });
 
   it('shows the pods.reconnect failure above the Pod bar and leaves the beached Pod listed', async () => {
@@ -869,10 +873,11 @@ describe('the message main wrote is the message on screen', () => {
 
     mountWorkspace(api);
 
-    // CREATE MAKES A ROW AND STOPS, so the send below is what starts the Pod:
-    // it opens the created Pod first and then sends, and the send is what
-    // fails. That proves the create flow ends somewhere a message can leave
-    // from.
+    // CREATE MAKES A ROW AND STOPS, so the created Pod is closed and its
+    // composer read-only. Activating Start opens it, issuing the one
+    // `pods.open` this test sees; the send after it opens nothing, and it is
+    // the send that fails. That proves the create flow ends somewhere a message can leave
+    // from, by way of Start.
     await user.click(await screen.findByTestId(TEST_IDS.newPodButton));
     await user.type(screen.getByTestId(TEST_IDS.newPodTitleInput), 'Charlie');
     await user.click(screen.getByTestId(TEST_IDS.newPodBrowseButton));
@@ -880,7 +885,14 @@ describe('the message main wrote is the message on screen', () => {
     await waitFor(() => {
       expect(screen.queryByTestId(TEST_IDS.newPodDialog)).toBeNull();
     });
-    expect(screen.queryByTestId('composer-disabled-note')).toBeNull();
+    // Created and not started: Create opened nothing.
+    expect(api.calls.podOpen).toEqual([]);
+
+    await user.click(await screen.findByTestId(COMPOSER_START_TEST_ID));
+    await waitFor(() => {
+      expect(screen.queryByTestId('composer-disabled-note')).toBeNull();
+    });
+    expect(api.calls.podOpen).toHaveLength(1);
 
     const input = await screen.findByTestId(TEST_IDS.composerInput);
     api.failInvoke('podSend', ipcError('NOT_RUNNING', 'the Pod stopped before that arrived'));
@@ -888,6 +900,8 @@ describe('the message main wrote is the message on screen', () => {
     await user.type(input, 'are you there');
     await user.click(screen.getByTestId(TEST_IDS.composerSend));
     await flushPendingWork();
+    expect(api.calls.podSend).toHaveLength(1);
+    // Still the one open, issued by Start: the send opened nothing.
     expect(api.calls.podOpen).toHaveLength(1);
 
     expect(screen.getByTestId('composer-error').textContent).toContain(

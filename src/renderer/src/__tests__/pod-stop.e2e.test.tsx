@@ -72,6 +72,7 @@ import { LANE_STATUS_LABEL } from '../lanes/lane-status';
 // rather than being re-typed here.
 import { POD_STATUS_LABEL } from '../pods/pod-status';
 import { POD_TAB_DELETE_TEST_ID } from '../pods/PodTab';
+import { COMPOSER_START_TEST_ID } from '../composer';
 import { testId } from '../shell/contract-runtime';
 import { PLUMBING_EVENT_TYPES } from '../transcript/transcript-filter';
 import { stubOrcastrateApi, type StubOrcastrateApi } from '../test-utils';
@@ -129,6 +130,9 @@ const LIVE_DURATION_AT_ADVANCE_ONE = '3m 00s';
  * nothing at all.
  */
 const KEPT_POD_PROMPT = 'the kept Pod is still being talked to';
+
+/** The composer's copy for `disabledReason: 'closed'`, verbatim. */
+const CLOSED_NOTE = 'This Pod is stopped. Start or resume it before sending a message.';
 
 // ---------------------------------------------------------------------------
 // The runner double
@@ -394,13 +398,6 @@ async function sendExit(user: ReturnType<typeof userEvent.setup>): Promise<void>
   await user.keyboard('{Enter}');
 }
 
-/** Sends `text` from the ACTIVE Pod's composer. */
-async function sendMessage(user: ReturnType<typeof userEvent.setup>, text: string): Promise<void> {
-  await user.click(composerInput());
-  await user.keyboard(text);
-  await user.keyboard('{Enter}');
-}
-
 /**
  * The elapsed reading ALONE — `Elapsed 1m 30s` — never the whole row.
  *
@@ -595,7 +592,7 @@ describe('stopping a running Pod with /exit', () => {
     expect(matriarch?.endedAt).toBe(STOPPED_AT);
   });
 
-  it('offers Delete and a writable composer on the stopped Pod, and no run or stop control on its tab', async () => {
+  it('offers Delete and a read-only composer with the stopped note and its Start control on the stopped Pod, and no run or stop control on its tab', async () => {
     const user = userEvent.setup();
     const { world, stoppedLaneId } = await stopScenario();
     const [stoppedPod] = podIds(world);
@@ -608,14 +605,21 @@ describe('stopping a running Pod with /exit', () => {
     at(STOPPED_AT);
     await sendExit(user);
 
-    // The Pod is closed now, and a closed Pod is started by a message: its
-    // composer stays writable, and the tab carries no run or stop control.
+    // The Pod is closed now. Its composer is read-only, says the Pod is
+    // stopped, and offers the control that starts it again; the inert runner
+    // never reported a session id, so the control reads Start. The tab
+    // carries no run or stop control.
     await waitFor(() => {
       expect(podTab(stoppedPod).querySelector('[data-status]')?.getAttribute('data-status')).toBe(
         'closed',
       );
     });
-    expect(composerInput().readOnly).toBe(false);
+    expect(world.manager.listPods().find((pod) => pod.id === stoppedPod)?.ccSessionId).toBeNull();
+    expect(composerInput().readOnly).toBe(true);
+    expect(screen.getByTestId('composer-disabled-note').textContent).toContain(CLOSED_NOTE);
+    expect(screen.getByTestId(COMPOSER_START_TEST_ID).textContent).toBe('Start');
+    expect(screen.getByTestId(TEST_IDS.composerSend).hasAttribute('disabled')).toBe(true);
+    expect(world.calls.podOpen).toEqual([]);
     expect(document.querySelectorAll('[data-testid^="pod-tab-open:"]')).toHaveLength(0);
     expect(document.querySelectorAll('[data-testid^="pod-tab-stop:"]')).toHaveLength(0);
     expect(screen.queryByRole('button', { name: 'Stop Stopped' })).toBeNull();
@@ -906,7 +910,7 @@ const REOPENED_AT = '2026-08-27T09:01:30.000Z';
 /** Five seconds into the reopened run: when the rail is read. */
 const READ_AFTER_REOPEN_AT = '2026-08-27T09:01:35.000Z';
 
-describe('reopening a stopped Pod by sending it a message', () => {
+describe("reopening a stopped Pod through its composer's Start control", () => {
   it('restarts the Matriarch row from zero instead of counting the two days it spent stopped', async () => {
     const user = userEvent.setup();
     const { world, stoppedLaneId } = await stopScenario();
@@ -927,15 +931,17 @@ describe('reopening a stopped Pod by sending it a message', () => {
     await waitFor(() => {
       expect(laneRow(stoppedLaneId).textContent).toContain(LANE_STATUS_LABEL.stopped);
     });
-    // `/exit` succeeded, so its draft is gone before the next message is typed.
+    // `/exit` succeeded, so its draft is gone.
     await waitFor(() => {
       expect(composerInput().value).toBe('');
     });
+    // Nothing has opened the Pod since the stop.
+    expect(world.calls.podOpen).toEqual([]);
 
-    // THE GESTURE, two days later: a message sent from the stopped Pod's
-    // composer, the route to `pods.open` the UI offers a closed Pod.
+    // THE GESTURE, two days later: the stopped Pod's composer Start control,
+    // the one route to `pods.open` the UI offers a closed Pod.
     at(REOPENED_AT);
-    await sendMessage(user, 'hello');
+    await user.click(await screen.findByTestId(COMPOSER_START_TEST_ID));
 
     // The Matriarch is running again — governed by its Pod, so read on
     // `data-pod-status`.
