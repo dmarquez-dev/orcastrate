@@ -24,7 +24,7 @@ import {
   type ReactNode,
 } from 'react';
 
-import type { Lane, LaneId, PodId, PodStatus, Seq } from '@shared/contracts/events';
+import type { Lane, LaneId, Pod, PodId, PodStatus, Seq } from '@shared/contracts/events';
 import type { OrcastrateApi, SlashCommandInfo } from '@shared/contracts/ipc';
 import type { RoutingMode } from '@shared/contracts/lane-router';
 import { CONVERSATION_CLEARED_SUBTYPE } from '@shared/conversation-boundary';
@@ -237,7 +237,7 @@ function deriveSession(state: WorkspaceState, nowMs: number): PodSessionView | u
     pendingPermissions: runtime.pendingPermissions,
     // A Pod the state layer cannot find is not open, so the fallback is
     // `'closed'` rather than `'idle'`.
-    composer: deriveComposer(podId, runtime, pod?.status ?? 'closed'),
+    composer: deriveComposer(podId, runtime, pod),
   };
 }
 
@@ -372,24 +372,40 @@ function deriveTranscripts(
 }
 
 /**
- * The composer's verdict. A `'closed'` Pod's composer is ENABLED, because
- * sending a message is what opens it (`sendComposer`):
+ * The composer's verdict, from the Pod row's status. A `'closed'` Pod's
+ * composer is DISABLED: it is started or resumed only by its Start or Resume
+ * control, never by a message.
  *
  *   status 'beached'                         -> 'beached'
+ *   status 'closed'                          -> 'closed'
  *   open status with a pending permission    -> 'awaiting-permission'
- *   anything else ('closed' included)        -> null
+ *   anything else                            -> null
+ *
+ * `startVerb` is non-null exactly for `'closed'`: `'resume'` when the row's
+ * `ccSessionId` is a string, `'start'` when it is `null` or when the list
+ * holds no row (`pod` undefined, whose status is taken as `'closed'`).
+ * Computed here on every derivation and never stored.
  */
 function deriveComposer(
   podId: PodId,
   runtime: PodRuntimeState,
-  status: PodStatus,
+  pod: Pod | undefined,
 ): ComposerState {
+  const status: PodStatus = pod?.status ?? 'closed';
   const disabledReason: ComposerState['disabledReason'] =
     status === 'beached'
       ? 'beached'
-      : isPodOpen(status) && runtime.pendingPermissions.length > 0
-        ? 'awaiting-permission'
-        : null;
+      : status === 'closed'
+        ? 'closed'
+        : isPodOpen(status) && runtime.pendingPermissions.length > 0
+          ? 'awaiting-permission'
+          : null;
+  const startVerb: ComposerState['startVerb'] =
+    disabledReason !== 'closed'
+      ? null
+      : typeof pod?.ccSessionId === 'string'
+        ? 'resume'
+        : 'start';
 
   return {
     podId,
@@ -398,6 +414,7 @@ function deriveComposer(
     error: runtime.composerError,
     disabled: disabledReason !== null,
     disabledReason,
+    startVerb,
   };
 }
 

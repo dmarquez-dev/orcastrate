@@ -738,12 +738,22 @@ export class WorkspaceStateStore {
         return { ok: true, value: result.value };
       },
 
+      /**
+       * Starts or resumes the CLI: one `pods.open` per call, and the only call
+       * to it in this layer. A failure is resolved as the bridge's own
+       * `IpcError` and applies nothing. A success is applied to the Pod list
+       * unless `deletePod` removed the Pod while the open was in flight: the
+       * tombstone is read AFTER the open resolves, because `applyPod` appends
+       * a Pod the list does not hold and would bring the deleted row back. The
+       * result resolves unchanged either way. The composer's fields are not
+       * touched.
+       */
       async openPod(podId: PodId): Promise<ActionResult<Pod>> {
         const api = store.api;
         if (api === null) return store.failClosed<Pod>();
         const result = await safeInvoke(() => api.pods.open(podId));
         if (!result.ok) return result;
-        store.applyPod(result.value);
+        if (!store.deletedPods.has(podId)) store.applyPod(result.value);
         return result;
       },
 
@@ -803,22 +813,15 @@ export class WorkspaceStateStore {
       },
 
       /**
-       * Empty or whitespace-only text is a LOCAL `INVALID_ARGUMENT` that never
-       * reaches IPC — the one class of error this layer invents.
-       *
-       * SENDING OPENS A CLOSED POD. When the Pod's status in the Pod list is
-       * `'closed'` as the call starts, `pods.open` is issued first, under the
-       * same `sending` flag, and its resolved Pod applied to the list; only on
-       * its success is `pods.send` issued. An open failure issues no send,
-       * keeps the text, and records and resolves the open's very `IpcError`.
-       * Any other status — and a Pod the list does not hold — opens nothing
-       * and reconnects nothing. A Pod `deletePod` has removed is checked
-       * FIRST, before the status is read, so the tombstone holds ahead of the
-       * open this branch adds. A Pod deleted while the open it issued was in
-       * flight is sent nothing: once the open succeeds the tombstone is read
-       * again, and if it holds the Pod the call resolves without applying the
-       * opened Pod or issuing `pods.send`. The text is sent verbatim: this
-       * action does not know `/exit`.
+       * Two LOCAL refusals that never reach IPC, checked in this order after
+       * the bridge: empty or whitespace-only text is an `INVALID_ARGUMENT`,
+       * and a Pod whose status in the Pod list is `'closed'` as the call
+       * starts is a `NOT_RUNNING`. Each is recorded in `composerError` as the
+       * very object the call resolves; neither touches `composerText` or
+       * `composerSending`. A closed Pod is started only by `openPod`, so this
+       * action issues no `pods.open` and no `pods.reconnect` for any status.
+       * A Pod the list does not hold is not refused here and goes on to the
+       * send. The text is sent verbatim: this action does not know `/exit`.
        */
       async sendComposer(podId: PodId): Promise<ActionResult<void>> {
         const api = store.api;
@@ -832,12 +835,16 @@ export class WorkspaceStateStore {
           store.patchRuntime(podId, (runtime) => ({ ...runtime, composerError: error }));
           return { ok: false, error };
         }
+        if (store.state.pods.find((pod) => pod.id === podId)?.status === 'closed') {
+          const error: IpcError = {
+            code: 'NOT_RUNNING',
+            message: 'Start or resume this Pod before sending a message.',
+          };
+          store.patchRuntime(podId, (runtime) => ({ ...runtime, composerError: error }));
+          return { ok: false, error };
+        }
         const inflight = store.inflightSend.get(podId);
         if (inflight !== undefined) return inflight;
-
-        const opensFirst =
-          !store.deletedPods.has(podId) &&
-          store.state.pods.find((pod) => pod.id === podId)?.status === 'closed';
 
         const promise = (async (): Promise<ActionResult<void>> => {
           store.patchRuntime(podId, (runtime) => ({
@@ -845,23 +852,6 @@ export class WorkspaceStateStore {
             composerSending: true,
             composerError: null,
           }));
-          if (opensFirst) {
-            const opened = await safeInvoke(() => api.pods.open(podId));
-            if (!opened.ok) {
-              const error = opened.error;
-              store.patchRuntime(podId, (runtime) => ({
-                ...runtime,
-                composerSending: false,
-                composerError: error,
-              }));
-              return { ok: false, error };
-            }
-            // A delete that landed while the open was in flight keeps the Pod
-            // off the list (`applyPod` would otherwise append it back), and
-            // ends the call: nothing is sent to a deleted Pod.
-            if (!store.deletedPods.has(podId)) store.applyPod(opened.value);
-            if (store.deletedPods.has(podId)) return { ok: true, value: undefined };
-          }
           const result = await safeInvoke(() => api.pods.send(podId, text));
           store.patchRuntime(podId, (runtime) => ({
             ...runtime,

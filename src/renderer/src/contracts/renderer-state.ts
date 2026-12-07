@@ -66,7 +66,9 @@ import type { RoutingMode } from '@shared/contracts/lane-router';
  *
  * An action MAY also produce an error that never crossed IPC — a locally
  * detected precondition failure. Those use `INVALID_ARGUMENT` with a
- * renderer-authored `message`, and are the only errors this layer invents.
+ * renderer-authored `message`, and are the only errors this layer invents,
+ * with one exception: `sendComposer`'s refusal for a closed Pod uses
+ * `NOT_RUNNING`, the code main uses for a Pod that is not open.
  */
 export type ActionResult<T = void> =
   | { ok: true; value: T }
@@ -507,28 +509,54 @@ export interface ComposerState {
   podId: PodId;
   text: string;
   /**
-   * A `pods.open` or `pods.send` issued by `sendComposer` is in flight. The
-   * send button is disabled while true.
+   * A `pods.send` issued by `sendComposer` is in flight. `sendComposer` issues
+   * no `pods.open`, so an open is never what this flag reports. The send
+   * button is disabled while true.
    */
   sending: boolean;
-  /** Last send failure (an open failure included), cleared on the next edit or send. */
+  /**
+   * The last send failure, the two local refusals of `sendComposer` (empty
+   * text, and a closed Pod) included. Cleared on the next edit or send. A
+   * failed Start or Resume is NOT recorded here: `usePodStart` raises it as a
+   * notification.
+   */
   error: IpcError | null;
   /**
    * True when the composer cannot accept a message, so it is disabled with an
-   * explanation rather than silently swallowing it. `disabledReason` says why.
+   * explanation rather than silently swallowing it. Exactly
+   * `disabledReason !== null`.
    */
   disabled: boolean;
   /**
-   * Why it is disabled, for the composer's own inline text. A `'closed'` Pod's
-   * composer is ENABLED (`disabled: false`, `disabledReason: null`): sending a
-   * message is what opens it (`sendComposer`).
+   * Why the composer is disabled, for its own inline text. Derived from the
+   * Pod row's status:
    *
    *   status 'beached'                         -> 'beached'
+   *   status 'closed'                          -> 'closed'
    *   open status with a pending permission    -> 'awaiting-permission'
-   *   anything else ('closed' included)        -> null
+   *   anything else                            -> null
+   *
+   * "Open" is `isPodOpen` ('idle', 'running', 'waiting'). A Pod the list does
+   * not hold is derived as status 'closed', so it reads 'closed'. A closed
+   * Pod is started or resumed only by its Start or Resume control
+   * (`ComposerProps.onStart`), never by a message.
    */
-  disabledReason: 'beached' | 'awaiting-permission' | null;
+  disabledReason: 'beached' | 'closed' | 'awaiting-permission' | null;
+  /**
+   * Non-null exactly when `disabledReason === 'closed'`, and null for every
+   * other value:
+   *   - 'start'  when the Pod row's `ccSessionId` is `null`, and for a Pod the
+   *              list does not hold;
+   *   - 'resume' when the Pod row's `ccSessionId` is a string.
+   *
+   * Computed in `deriveComposer` from the Pod row on every derivation. It is
+   * never stored: `PodRuntimeState` has no field for it.
+   */
+  startVerb: PodStartVerb | null;
 }
+
+/** The verb a closed Pod's Start or Resume control shows. */
+export type PodStartVerb = 'start' | 'resume';
 
 /**
  * The exact prefill Steer produces (spec 5.3). It is COMPOSER PREFILL AND
@@ -606,7 +634,19 @@ export interface WorkspaceActions {
    */
   deletePod(req: DeletePodRequest): Promise<PodDeletionActionResult>;
 
-  /** Starts or resumes the CLI process. */
+  /**
+   * Starts or resumes the CLI process: issues `pods.open(podId)` once per call.
+   * The composer's Start or Resume control is the one path that opens a Pod.
+   *   - failure -> resolves `{ ok: false, error }` with the bridge's `IpcError`
+   *     object itself; nothing is applied to the Pod list.
+   *   - success, and `deletePod` has not removed `podId` -> the resolved Pod is
+   *     applied to the Pod list; resolves `{ ok: true, value }`.
+   *   - success, and `deletePod` removed `podId` while the open was in flight
+   *     (the tombstone is read after the open resolves) -> the resolved Pod is
+   *     NOT applied, so the deleted Pod's row does not come back; resolves
+   *     `{ ok: true, value }` unchanged.
+   * It does not touch `composerError`, `composerText` or `composerSending`.
+   */
   openPod(podId: PodId): Promise<ActionResult<Pod>>;
 
   /** Stops the process; the row and transcript survive. */
@@ -627,20 +667,28 @@ export interface WorkspaceActions {
   setComposerText(podId: PodId, text: string): void;
 
   /**
-   * Sends `ComposerState.text` to the Pod and clears it on success. A send
-   * with empty or whitespace-only text is a local `INVALID_ARGUMENT` and never
-   * reaches IPC; a second call while one is in flight resolves the first.
-   * Resolves on ENQUEUE, not on turn completion (frozen `ipc.ts`).
+   * Sends `ComposerState.text` to the Pod and clears it on success. Resolves
+   * on ENQUEUE, not on turn completion (frozen `ipc.ts`). Checks, in this
+   * order, each resolving at the first that holds:
+   *   1. no bridge -> the `INTERNAL` no-bridge result;
+   *   2. empty or whitespace-only text -> a local `INVALID_ARGUMENT`
+   *      (`'Type a message before sending.'`), recorded in the Pod's
+   *      `composerError`; no IPC;
+   *   3. the Pod's status in the Pod list is `'closed'` as the call starts ->
+   *      a local `NOT_RUNNING`
+   *      (`'Start or resume this Pod before sending a message.'`): no IPC of
+   *      any kind (no `pods.send`, no `pods.open`, no `pods.reconnect`); the
+   *      error is recorded in the Pod's `composerError` and is the same object
+   *      the call resolves; `composerText` is kept unchanged; `composerSending`
+   *      is not set; resolves `{ ok: false, error }`;
+   *   4. a send already in flight for the Pod -> resolves that send's promise;
+   *   5. otherwise `pods.send(podId, text)`: `sending` true while in flight,
+   *      text cleared on success, kept on failure, `error` the send's
+   *      `IpcError`.
    *
-   * For a Pod whose status in the Pod list is `'closed'` when the call starts:
-   *   1. `sending` becomes true;
-   *   2. `pods.open(podId)` is issued and its resolved Pod applied to the list;
-   *   3. ONLY on its success, `pods.send(podId, text)` is issued, exactly as for
-   *      an open Pod (text cleared on success, kept on failure).
-   *   On an open FAILURE: no `pods.send`; `sending` false; `error` is the
-   *   open's `IpcError`; the text is kept; resolves `{ ok: false, error }`.
-   *
-   * Any other status issues NO `pods.open` and NO `pods.reconnect`.
+   * No status issues `pods.open` or `pods.reconnect`: a closed Pod is started
+   * only by `openPod`. A Pod the Pod list does not hold is not refused at
+   * step 3 and goes on to step 4 or 5.
    *
    * The text is sent verbatim whatever it says: `sendComposer` does not know
    * `/exit`. Routing `/exit` to the stop path is the composer connector's job.
