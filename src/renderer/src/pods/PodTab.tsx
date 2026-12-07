@@ -60,10 +60,11 @@ export interface PodTabProps {
  * that carries `pod-tab:<podId>`; the delete control is a sibling rather than
  * a button nested inside a button.
  *
- * NO CONTROL HERE STARTS, STOPS OR RECONNECTS THE POD. Sending a message
- * starts a closed Pod, `/exit` in the composer stops an open one, and a
- * beached Pod's Reconnect sits in the composer's beached note. The tab offers
- * the same control in every status.
+ * NO CONTROL HERE STARTS, STOPS OR RECONNECTS THE POD, and selecting a tab
+ * opens nothing. A closed Pod is started by its composer's Start or Resume
+ * control, `/exit` in the composer stops an open one, and a beached Pod's
+ * Reconnect sits in the composer's beached note. The tab offers the same
+ * control in every status.
  */
 export function PodTab({
   tab,

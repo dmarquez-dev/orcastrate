@@ -12,7 +12,7 @@ import {
   useWorkspace,
 } from './state';
 import { Composer, isExitCommand, withOrcastrateCommands } from './composer';
-import { usePodReconnect, usePodStop } from './pods/pod-lifecycle-actions';
+import { usePodReconnect, usePodStart, usePodStop } from './pods/pod-lifecycle-actions';
 import { LaneRail } from './lanes';
 import { PermissionCardList } from './permissions';
 import { TranscriptPane } from './transcript';
@@ -101,10 +101,12 @@ function Workspace(): JSX.Element {
   const slashCommands = useSlashCommands();
   const commands = useMemo(() => withOrcastrateCommands(slashCommands), [slashCommands]);
 
-  // The same stop and reconnect paths, and so the same notifications, whichever
-  // control triggers them.
+  // The same start, stop and reconnect paths, and so the same notifications,
+  // whichever control triggers them. Start or Resume is the one path that
+  // opens a closed Pod: sending never does, and neither does activating it.
   const stopPod = usePodStop();
   const reconnectPod = usePodReconnect();
+  const startPod = usePodStart();
 
   // THE `/exit` STOP PATH'S TWO REFS (see `onSend` below). Neither is rendered,
   // so neither is state. `exitStopsInFlight` holds each Pod whose `/exit` stop
@@ -294,18 +296,25 @@ function Workspace(): JSX.Element {
           onReconnect={() => {
             void reconnectPod(podId);
           }}
+          onStart={() => {
+            // The control renders only while `startVerb` is non-null, so a null
+            // here is a stale activation and there is nothing to start.
+            const verb = composer.startVerb;
+            if (verb === null) return;
+            void startPod(podId, verb);
+          }}
           onSend={() => {
-            // `/exit`, exact once trimmed, STOPS the Pod instead of being sent,
-            // whatever the Pod's status: on a closed Pod main's stop is a no-op
-            // and the notification still shows. ONE STOP PER POD AT A TIME: an
-            // `/exit` for a Pod whose `/exit` stop has not resolved is ignored,
-            // and the Pod is released once that stop resolves, whether it
-            // succeeded or failed. The draft is cleared only when the stop
-            // succeeded AND the Pod's draft, as it stands when the stop
-            // resolves, is still an exit command; a draft the user replaced
-            // while the stop was pending is kept. A failed stop keeps the draft,
-            // and the failure is raised as a notification by `usePodStop`.
-            // Every other text goes to `sendComposer` verbatim.
+            // `/exit`, exact once trimmed, STOPS the Pod instead of being sent.
+            // A closed Pod's composer is disabled and cannot send, so this
+            // never runs for one: its Start or Resume control is what opens it.
+            // ONE STOP PER POD AT A TIME: an `/exit` for a Pod whose `/exit`
+            // stop has not resolved is ignored, and the Pod is released once
+            // that stop resolves, whether it succeeded or failed. The draft is
+            // cleared only when the stop succeeded AND the Pod's draft, as it
+            // stands when the stop resolves, is still an exit command; a draft
+            // the user replaced while the stop was pending is kept. A failed
+            // stop keeps the draft, and the failure is raised as a notification
+            // by `usePodStop`. Every other text goes to `sendComposer` verbatim.
             if (isExitCommand(composer.text)) {
               if (exitStopsInFlight.current.has(podId)) return;
               exitStopsInFlight.current.add(podId);

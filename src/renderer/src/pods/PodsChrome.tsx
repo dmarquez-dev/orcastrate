@@ -175,8 +175,8 @@ export function PodsChrome({
 
   /**
    * CREATE MAKES A ROW AND STOPS. There is no `pods.open` here and no "Create
-   * and open" option: the new Pod is selected, and the first message sent from
-   * its composer is what starts it.
+   * and open" option: the new Pod is selected, and its composer's Start
+   * control is what starts it.
    *
    * The error path is therefore create-failure ALONE. It used to fold in an
    * open failure too, which reported a spawn error as a failed create for a Pod
