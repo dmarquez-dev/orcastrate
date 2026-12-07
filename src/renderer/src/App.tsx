@@ -306,7 +306,7 @@ function Workspace(): JSX.Element {
           onSend={() => {
             // `/exit`, exact once trimmed, STOPS the Pod instead of being sent.
             // A closed Pod's composer is disabled and cannot send, so this
-            // never runs for one: its Start or Resume control is what opens it.
+            // never runs for one: its Start or Resume control opens it.
             // ONE STOP PER POD AT A TIME: an `/exit` for a Pod whose `/exit`
             // stop has not resolved is ignored, and the Pod is released once
             // that stop resolves, whether it succeeded or failed. The draft is
