@@ -3,11 +3,27 @@
  * Wording the product depends on, and the permission-mode surface (acceptance
  * criteria 7 and 8).
  *
- * The two strings asserted here are contract constants, not copy this suite
- * invented: `BYPASS_PERMISSIONS_WARNING` and whatever `steerPrefill` produces.
- * Both are compared with `toBe` against the imported value — never by
- * substring, and never against a literal retyped in this file, which would
- * pass while the app and the contract drifted apart together.
+ * Copy is pinned here in two ways, depending on where its words are declared.
+ *
+ * `BYPASS_PERMISSIONS_WARNING` and whatever `steerPrefill` produces are
+ * contract values, declared in `contracts/` rather than in this suite. What the
+ * app renders for each is compared with `toBe` against the imported value
+ * (for `steerPrefill`, what it returns for the lane under test) — never by
+ * substring, and never against a literal retyped here. These tests show that
+ * the app renders exactly what the contract declares; a rewording of the
+ * contract itself is not a failure in this file.
+ *
+ * Every other user-visible string asserted here is a literal typed out in this
+ * file: `BEACHED_SENTENCE`, `CLOSED_SENTENCE`, `DELETE_HISTORY_SENTENCE`, the
+ * `FILTER_*` labels, and the control names `RECONNECT_NAME`, `START_NAME` and
+ * `RESUME_NAME`. The sentences and the filter labels are each asserted twice:
+ * against the literal, so the WORDS are fixed, and against what the app
+ * renders them from (`disabledMessage`, `DELETE_POD_COPY`,
+ * `filterToggleLabel`), so the app and its own declaration cannot drift apart.
+ * The literal alone would not see that drift, and the app's value alone would
+ * pass whatever the sentence became. The control names are asserted against
+ * the literal only, by accessible name and text: this file imports no app
+ * constant for them. The block comments further down say the same.
  */
 
 import { act, screen, waitFor, within } from '@testing-library/react';
@@ -374,12 +390,15 @@ describe('the composer sentence for a Pod that is closed', () => {
 /**
  * USER-VISIBLE STRINGS, AND WHY EACH IS PINNED AS WORDS.
  *
- * Each is asserted TWICE: once against a literal typed out here, so the WORDS
- * are fixed and a rewording is a test failure rather than silent drift; and
- * once against the constant the app renders from, so the app and its own
- * declaration cannot drift apart while agreeing with each other. A single
- * comparison against the imported constant would be a tautology — it would
- * pass whatever the sentence became.
+ * Each sentence and filter label is asserted TWICE: once against a literal
+ * typed out here, so the WORDS are fixed and a rewording is a test failure
+ * rather than silent drift; and once against the constant the app renders
+ * from, so the app and its own declaration cannot drift apart while agreeing
+ * with each other. A single comparison against the imported constant would be
+ * a tautology — it would pass whatever the sentence became. The control names
+ * are the exception: they are asserted against the literal only, by
+ * accessible name and text, because this file imports no app constant for
+ * them.
  */
 
 /**
