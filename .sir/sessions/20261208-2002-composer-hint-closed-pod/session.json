@@ -1,0 +1,61 @@
+{
+  "id": "20261208-2002-composer-hint-closed-pod",
+  "name": "composer-hint-closed-pod",
+  "scope": "small",
+  "branchType": "fix",
+  "status": "WRAPPED",
+  "criteria": [
+    "C1: In `src/renderer/src/composer/Composer.tsx`, while the Pod is beached (`state.disabledReason === 'beached'`) or closed (`state.startVerb !== null`), the bottom row renders no key hint (no element holding `Enter sends · Shift+Enter newline · Esc interrupts`, and no empty stand-in for it) and the textarea's `placeholder` is exactly `Message this Pod.`. In every other state (an open idle Pod, a sending Pod, `awaiting-permission`, and `disabled: true` with `disabledReason: null`) the hint and the placeholder `Message this Pod. Enter sends, Shift+Enter adds a line.` are exactly as at base fd3cd91. The textarea's label, the disabled-note copy and which button renders are unchanged.",
+    "C2: In `src/renderer/src/composer/Composer.module.css`, `.send` gains `margin-inline-start: auto` (the form `src/renderer/src/transcript/Transcript.module.css:170` already ships) so a lone Start, Resume or Reconnect sits at the row's end; no other rule changes, no colour, font or spacing literal is added, and the stylesheet tests in `src/renderer/src/__tests__/hygiene.test.ts` pass.",
+    "C3: In `src/renderer/src/composer/Composer.test.tsx`, every `expect(` present at base fd3cd91 is kept with the same expected value. The four closed-or-beached uses of `hintRow()` at fd3cd91 (`:223`, `:431`, `:519`, `:556`) locate the bottom row by a route that goes through neither the hint text nor the control under test (never `control.parentElement`), for example as the composer section's last element child, so each `control.parentElement === row` assertion still tests something. `hintRow()` and its docblock stay true for the states that still show the hint.",
+    "C4: New tests in `src/renderer/src/composer/Composer.test.tsx`: for `beached`, and for `closed` with each `PodStartVerb` (`start`, `resume`), the composer section's text contains no `Enter sends`, the textarea's `placeholder` is exactly `Message this Pod.`, and the bottom row's only child is the Reconnect, Start or Resume button; for an open idle Pod and for `awaiting-permission`, the full hint is shown and the placeholder is the base text. Every absence assertion has, in the same test, a positive check that the composer and its bottom row are rendered.",
+    "C5: Two demonstrations, each an injection at the production site in `Composer.tsx` and never a change to a test's expected value: (a) render the hint span in every state again, and (b) keep the base placeholder for closed and beached Pods. For each, the implementer runs the composer tests, quotes the failing assertion's `file:line` and confirms it is one of C4's hint or placeholder assertions respectively (not an earlier assertion the injection also trips), then reverts and shows with `cmp` against a scratch copy that `Composer.tsx` is byte-identical to its post-change version.",
+    "C6: The implementer runs `npm --prefix C:/Users/dmarq/Development/Repos/orcastrate test -- src/renderer/src/composer` before the change (reporting the base totals it measures) and after it, then the full suite `npm --prefix C:/Users/dmarq/Development/Repos/orcastrate test` and `npm --prefix C:/Users/dmarq/Development/Repos/orcastrate run typecheck`; every test passes, typecheck exits 0, and each run's totals are reported.",
+    "C7: Comments state the new rule in place: the `THE BOTTOM ROW` paragraph of the `Composer.tsx` module docblock (`:14-17` at fd3cd91) and the comment above the action button (`:297-306`, which says the button sits after the hint) say that the hint and the long placeholder show only where Enter can send, and not while the Pod is closed or beached; the `.send` comment in `Composer.module.css` (`:67-71`) says why the button carries the auto margin. No comment cites a session id, a backlog row or a `.sir/` path.",
+    "C8: The only files changed are `src/renderer/src/composer/Composer.tsx`, `src/renderer/src/composer/Composer.module.css` and `src/renderer/src/composer/Composer.test.tsx`; the orchestrator checks this with `git status --porcelain` before the review, since the implementer runs no git command.",
+    "C9: Backlog row 38 of `.sir/backlog.md` (2026-12-08 20261208-1817-start-in-send-slot, the composer bottom-row hint) is removed at Gate 3, and the `.sir/log.md` line names its removal."
+  ],
+  "started": "2026-12-08T20:02:34Z",
+  "ended": "2026-12-08T20:26:52Z",
+  "integration": "pr",
+  "pushed": true,
+  "parent": null,
+  "children": [],
+  "escalations": [
+    {
+      "id": "E1",
+      "question": "While a Pod is closed or beached, Enter sends nothing, yet two places say it does: the bottom-row hint (`src/renderer/src/composer/Composer.tsx:393`, the backlog row's subject) and the textarea placeholder `Message this Pod. Enter sends, Shift+Enter adds a line.` (`Composer.tsx:370`, shown on a read-only composer whenever the draft is empty). What should the closed or beached composer say?",
+      "reason": "ambiguous",
+      "resolved": true,
+      "answer": "Hide the hint and shorten the placeholder to `Message this Pod.` while the Pod is closed or beached (answered at Gate 1, the recommended option).",
+      "options": [
+        {
+          "summary": "Hide the hint and shorten the placeholder to `Message this Pod.` while closed or beached",
+          "rationale": "The backlog row's own check (no `Enter sends` text on a closed or beached Pod's composer) fails to a person's eye while the placeholder still shows it; both edits are the same branch on the same state, and an open Pod keeps both texts unchanged.",
+          "evidence": { "kind": "repo", "sources": ["src/renderer/src/composer/Composer.tsx", ".sir/backlog.md"] }
+        },
+        {
+          "summary": "Hide the hint only, as the row words it, and carry the placeholder as a new backlog row",
+          "rationale": "Keeps the session to exactly the row's named subject; the placeholder's claim stays visible on an empty, read-only closed composer until a later session.",
+          "evidence": { "kind": "repo", "sources": [".sir/backlog.md"] }
+        },
+        {
+          "summary": "Reword the hint instead of hiding it, e.g. to name the button beside it",
+          "rationale": "Keeps the row's left side occupied, but repeats what the disabled note above it already says (`DISABLED_COPY` in `Composer.tsx`).",
+          "evidence": { "kind": "repo", "sources": ["src/renderer/src/composer/Composer.tsx"] }
+        }
+      ]
+    }
+  ],
+  "runs": [
+    {
+      "cc": "f03c78fb-2899-45a2-8db2-3ef87aee73b3",
+      "phase": "small",
+      "sir": "1.0.62",
+      "started": "2026-12-08T20:02:34Z",
+      "ended": "2026-12-08T20:26:52Z",
+      "outcome": "complete"
+    }
+  ],
+  "metrics": { "userInteractions": 2, "escalationsRaised": 1, "reviewRounds": 0 }
+}
