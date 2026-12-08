@@ -72,7 +72,7 @@ import { TEST_IDS } from '../contracts/renderer-view';
 // live word this file asserts on comes from the map the Pod tab uses rather
 // than being re-typed here.
 import { POD_STATUS_LABEL } from '../pods/pod-status';
-import { COMPOSER_RECONNECT_TEST_ID } from '../composer';
+import { COMPOSER_RECONNECT_TEST_ID, COMPOSER_START_TEST_ID } from '../composer';
 import { POD_TAB_DELETE_TEST_ID } from '../pods/PodTab';
 import { testId } from '../shell/contract-runtime';
 import { stubOrcastrateApi, type StubOrcastrateApi } from '../test-utils';
@@ -141,7 +141,10 @@ const BEACHED_NOTE = 'This Pod is beached. Reconnect it before sending a message
 const RECONCILIATION_REASON =
   'Orcastrate restarted while this Pod was still open. No Claude Code process ' +
   'survives an application restart, so lanes left running were marked ' +
-  'Orphaned. Send a message to start this Pod again.';
+  'Orphaned. Start or resume this Pod to run it again.';
+
+/** `disabledReason: 'closed'`, verbatim. */
+const CLOSED_NOTE = 'This Pod is stopped. Start or resume it before sending a message.';
 
 // ---------------------------------------------------------------------------
 // The runner double
@@ -407,7 +410,8 @@ async function relaunchScenario(): Promise<Scenario> {
   at(BOOT_AT);
   world.manager.reconcileStartup();
   // The other direction: this process opens one of them, exactly as a user
-  // sending it a message — or an HMR reload of a live workspace — leaves things.
+  // activating its Start control — or an HMR reload of a live workspace —
+  // leaves things.
   await world.manager.openPod(KEPT_ID);
 
   at(MOUNT_AT);
@@ -435,6 +439,21 @@ function tabRunControls(): Element[] {
 /** The active Pod's composer textarea. */
 function composerInput(): HTMLTextAreaElement {
   return screen.getByTestId(TEST_IDS.composerInput) as HTMLTextAreaElement;
+}
+
+/**
+ * The active closed Pod's composer as the user meets it: the textarea
+ * read-only, the stopped note, the Start or Resume control reading `label`,
+ * and Send disabled. Returns the control.
+ */
+function expectClosedComposer(label: 'Start' | 'Resume'): HTMLElement {
+  expect(composerInput().readOnly).toBe(true);
+  const note = screen.getByTestId('composer-disabled-note');
+  expect(note.textContent).toContain(CLOSED_NOTE);
+  const control = screen.getByTestId(COMPOSER_START_TEST_ID);
+  expect(control.textContent).toBe(label);
+  expect(screen.getByTestId(TEST_IDS.composerSend).hasAttribute('disabled')).toBe(true);
+  return control;
 }
 
 function laneRow(laneId: LaneId): HTMLElement {
@@ -484,7 +503,7 @@ afterEach(async () => {
 // ---------------------------------------------------------------------------
 
 describe('relaunching over a Pod the previous process left open', () => {
-  it('reads Orphaned, leaves the composer writable with no note, and offers delete with no run or stop control on the tab', async () => {
+  it('reads Orphaned, shows the closed composer read-only with the stopped note and its Start control, and offers delete with no run or stop control on the tab', async () => {
     const { world, relaunchedLaneId } = await relaunchScenario();
     mountWorkspace(world.api);
 
@@ -521,12 +540,14 @@ describe('relaunching over a Pod the previous process left open', () => {
     expect(laneRow(relaunchedLaneId).querySelector('[data-pod-status]')).toBeNull();
     expect(railText).not.toContain(LIVE_DURATION);
 
-    // SYMPTOM 2 — the way out is the composer itself: a closed Pod is started
-    // by sending it a message, so nothing stands in front of it.
+    // SYMPTOM 2 — the way out is in the composer: a closed Pod's composer is
+    // read-only, says the Pod is stopped, and offers the control that starts
+    // it. The sweep left no session id behind, so the control reads Start.
     expect(tabStatus(RELAUNCHED_ID)).toBe('closed');
-    expect(screen.queryByTestId('composer-disabled-note')).toBeNull();
-    expect(composerInput().readOnly).toBe(false);
-    expect(screen.getByTestId(TEST_IDS.composerSend).hasAttribute('disabled')).toBe(false);
+    expect(persisted(world, RELAUNCHED_ID).ccSessionId).toBeNull();
+    expectClosedComposer('Start');
+    // Showing the control opened nothing.
+    expect(world.calls.podOpen).toEqual([]);
 
     /*
      * SYMPTOM 3 — the tab's `x` refused with a not-running error, which was
@@ -555,6 +576,34 @@ describe('relaunching over a Pod the previous process left open', () => {
     // The Pod is still listed, and the renderer reads it closed.
     expect(podTab(RELAUNCHED_ID)).toBeDefined();
     expect(tabStatus(RELAUNCHED_ID)).toBe('closed');
+  });
+
+  it("starts the reconciled Pod through its composer's Start control with one pods.open, after which its composer is enabled", async () => {
+    const user = userEvent.setup();
+    const { world } = await relaunchScenario();
+    mountWorkspace(world.api);
+
+    await waitFor(() => {
+      expect(podTab(RELAUNCHED_ID).getAttribute('aria-current')).toBe('true');
+    });
+    const control = expectClosedComposer('Start');
+    // The startup auto-select opened nothing: the open below is the control's.
+    expect(world.calls.podOpen).toEqual([]);
+
+    await user.click(control);
+
+    // The REAL `PodManager.openPod` answered, and its status push reopened the
+    // composer: no note, a writable textarea, an enabled Send, no control.
+    await waitFor(() => {
+      expect(composerInput().readOnly).toBe(false);
+    });
+    expect(world.calls.podOpen).toEqual([RELAUNCHED_ID]);
+    expect(screen.queryByTestId('composer-disabled-note')).toBeNull();
+    expect(screen.queryByTestId(COMPOSER_START_TEST_ID)).toBeNull();
+    expect(screen.getByTestId(TEST_IDS.composerSend).hasAttribute('disabled')).toBe(false);
+    expect(tabStatus(RELAUNCHED_ID)).toBe('idle');
+    expect(persisted(world, RELAUNCHED_ID).status).toBe('idle');
+    expect(world.calls.podReconnect).toEqual([]);
   });
 
   it('keeps the reconciled duration frozen while the Pod that kept its session goes on counting', async () => {
@@ -626,7 +675,7 @@ describe('relaunching over a Pod the previous process left open', () => {
     expect(world.calls.podReconnect).toEqual([]);
   });
 
-  it('drops the live session when the surviving Pod is stopped with /exit, leaving its composer writable', async () => {
+  it('drops the live session when the surviving Pod is stopped with /exit, leaving its composer read-only with the stopped note and its Start control', async () => {
     const user = userEvent.setup();
     const { world, keptLaneId } = await relaunchScenario();
     mountWorkspace(world.api);
@@ -646,13 +695,16 @@ describe('relaunching over a Pod the previous process left open', () => {
 
     // A real close of a real session: the status push carries `'closed'` —
     // with no `pods.list` between, so the push alone did it — and the
-    // composer stays writable, because a message is what starts it again.
+    // composer turns read-only with the stopped note and the control that
+    // starts the Pod again. The inert runner never reported a session id, so
+    // the control reads Start.
     await waitFor(() => {
       expect(tabStatus(KEPT_ID)).toBe('closed');
     });
     expect(world.calls.podClose).toEqual([KEPT_ID]);
-    expect(screen.queryByTestId('composer-disabled-note')).toBeNull();
-    expect(composerInput().readOnly).toBe(false);
+    expect(persisted(world, KEPT_ID).ccSessionId).toBeNull();
+    expectClosedComposer('Start');
+    expect(world.calls.podOpen).toEqual([]);
     expect(persisted(world, KEPT_ID).status).toBe('closed');
     expect(world.calls.podList).toBe(1);
     expect(screen.queryByRole('alert')).toBeNull();
@@ -697,7 +749,7 @@ describe('relaunching over a Pod the previous process left open', () => {
 // ---------------------------------------------------------------------------
 
 describe('a startup sweep that finds nothing to reconcile', () => {
-  it('changes no Pod, writes no notice, and leaves the Pod at rest closed with a writable composer', async () => {
+  it('changes no Pod, writes no notice, and leaves the Pod at rest closed with a read-only composer offering its Start control', async () => {
     at(SEEDED_AT);
     const world = makeWorld();
     const laneId = seedPreviousProcess(world.store, {
@@ -724,8 +776,9 @@ describe('a startup sweep that finds nothing to reconcile', () => {
     // relaunch would carry no information.
     expect(screen.queryByText(RECONCILIATION_REASON)).toBeNull();
     expect(tabStatus(RELAUNCHED_ID)).toBe('closed');
-    expect(screen.queryByTestId('composer-disabled-note')).toBeNull();
-    expect(composerInput().readOnly).toBe(false);
+    expect(persisted(world, RELAUNCHED_ID).ccSessionId).toBeNull();
+    expectClosedComposer('Start');
+    expect(world.calls.podOpen).toEqual([]);
   });
 
   it('orphans the lane of a Pod already recorded closed without rewriting its status', async () => {

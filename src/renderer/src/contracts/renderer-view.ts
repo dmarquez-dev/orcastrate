@@ -369,6 +369,17 @@ export interface ComposerProps {
    */
   onReconnect(): void;
   /**
+   * Called when the user activates the Start or Resume control. The composer
+   * renders that control while `state.startVerb !== null`, which is exactly
+   * while `state.disabledReason === 'closed'`, and for no other state. Its
+   * `data-testid` is `COMPOSER_START_TEST_ID`.
+   *
+   * Activation (a click, or Enter or Space on the focused button) first moves
+   * focus to the composer's textarea and then calls `onStart` once. It calls
+   * neither `onSend` nor `onReconnect`.
+   */
+  onStart(): void;
+  /**
    * The active Pod's slash commands, in the order the Pod reported them. The
    * composer offers them as suggestions above the textarea, by these rules:
    *

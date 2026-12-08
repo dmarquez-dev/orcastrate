@@ -95,11 +95,13 @@
 }
 
 /*
- * A beached Pod's Reconnect control. It takes `.send` for its look (the two
- * classes are applied together) and adds only this: it is sized to its label
- * rather than stretched across the column.
+ * A beached Pod's Reconnect control and a closed Pod's Start or Resume
+ * control, which sit in the same place. Each takes `.send` for its look (the
+ * two classes are applied together) and adds only this: it is sized to its
+ * label rather than stretched across the column.
  */
-.reconnect {
+.reconnect,
+.start {
   align-self: flex-start;
 }
 

@@ -38,7 +38,7 @@ import { NOTIFICATION_TEST_IDS, type NotificationKind } from '../notifications';
 import { PODS_CHROME_TEST_ID } from '../pods/PodsChrome';
 import { DELETE_POD_TEST_IDS } from '../pods/DeletePodDialog';
 import { POD_TAB_DELETE_TEST_ID } from '../pods/PodTab';
-import { COMPOSER_RECONNECT_TEST_ID } from '../composer';
+import { COMPOSER_RECONNECT_TEST_ID, COMPOSER_START_TEST_ID } from '../composer';
 import { testId } from '../shell/contract-runtime';
 import {
   ipcError,
@@ -284,7 +284,7 @@ describe('a data-altering action that succeeds raises one transient notification
     await expectNotification('success', 'Pod deleted: Alpha');
   });
 
-  it('S4 raises no notification when a send opens a closed Pod: the message itself is the outcome', async () => {
+  it('S4 raises exactly one info notification, naming the Pod, when Start opens a closed Pod with no stored session', async () => {
     let opens = 0;
     const api = stubOrcastrateApi({
       pods: {
@@ -296,18 +296,52 @@ describe('a data-altering action that succeeds raises one transient notification
       },
     });
     const user = await mount(api);
+    expect(POD_ALPHA.ccSessionId).toBeNull();
 
-    await user.click(await screen.findByTestId(TEST_IDS.composerInput));
-    await user.keyboard('hello{Enter}');
-    await expectInvoked(api, 'podSend');
+    const start = await screen.findByTestId(COMPOSER_START_TEST_ID);
+    expect(start.textContent).toBe('Start');
+    await user.click(start);
+
+    await expectNotification('info', 'Pod started: Alpha');
     await flushPendingWork();
-
     expect(opens).toBe(1);
-    // The `Pod started:` notification went with the tab's play control.
+    // Exactly one item in the whole viewport, of any kind: the Start raised
+    // one notice and nothing else raised another.
     const viewport = screen.getByTestId(NOTIFICATION_TEST_IDS.viewport);
-    expect(within(viewport).queryAllByTestId(NOTIFICATION_TEST_IDS.item), describeViewport(viewport)).toEqual(
-      [],
+    expect(within(viewport).queryAllByTestId(NOTIFICATION_TEST_IDS.item), describeViewport(viewport)).toHaveLength(
+      1,
     );
+    expect(itemsReading('Pod started: Alpha')).toHaveLength(1);
+  });
+
+  it('S4 raises exactly one info notification, naming the Pod, when Resume opens a closed Pod with a stored session', async () => {
+    const resumable: Pod = { ...POD_ALPHA, ccSessionId: 'cc-session-alpha' };
+    let opens = 0;
+    const api = stubOrcastrateApi({
+      pods: {
+        ...listing(resumable),
+        open: async () => {
+          opens += 1;
+          return { ok: true, value: { ...resumable, status: 'running' } };
+        },
+      },
+    });
+    const user = await mount(api);
+
+    const resume = await screen.findByTestId(COMPOSER_START_TEST_ID);
+    expect(resume.textContent).toBe('Resume');
+    await user.click(resume);
+
+    await expectNotification('info', 'Pod resumed: Alpha');
+    await flushPendingWork();
+    expect(opens).toBe(1);
+    const viewport = screen.getByTestId(NOTIFICATION_TEST_IDS.viewport);
+    expect(within(viewport).queryAllByTestId(NOTIFICATION_TEST_IDS.item), describeViewport(viewport)).toHaveLength(
+      1,
+    );
+    expect(itemsReading('Pod resumed: Alpha')).toHaveLength(1);
+    // The Resume wording, not the Start one.
+    expect(itemsReading('Pod started: Alpha')).toEqual([]);
   });
 
   it('S5 raises an info notification naming the Pod when reconnectPod resolves ok', async () => {
@@ -402,7 +436,7 @@ describe('an unrecoverable failure raises an error notification carrying main\'s
     expectNoAlertInPodHeader();
   });
 
-  it('E2 reports an open that fails on a send where the user acted — the composer, not the viewport — and clears it once the next send starts', async () => {
+  it("E2 raises a failed Start's pods.open message verbatim in the viewport, shows no composer error, leaves no alert in the Pod header, and clears it once the next Start starts", async () => {
     const message = 'E2: the CLI would not start';
     const open = failThenHold<Pod>(ipcError('SPAWN_FAILED', message), {
       ...POD_ALPHA,
@@ -412,22 +446,18 @@ describe('an unrecoverable failure raises an error notification carrying main\'s
       stubOrcastrateApi({ pods: { ...listing(POD_ALPHA), open: open.invoke } }),
     );
 
-    await user.click(await screen.findByTestId(TEST_IDS.composerInput));
-    await user.keyboard('hello{Enter}');
-    await waitFor(() => {
-      expect(screen.getByTestId('composer-error').textContent).toContain(message);
-    });
-    await expectNoErrorNotification(message);
+    await user.click(await screen.findByTestId(COMPOSER_START_TEST_ID));
+    await expectNotification('error', message);
+    expect(open.calls).toBe(1);
+    // Reported in the viewport, not where a send failure goes.
+    expect(screen.queryByTestId('composer-error')).toBeNull();
     expectNoAlertInPodHeader();
 
-    // The next send starts and is held in flight: the standing error must
+    // The next Start starts and is held in flight: the standing error must
     // already be gone, before anything has settled.
-    await user.click(screen.getByTestId(TEST_IDS.composerInput));
-    await user.keyboard('{Enter}');
+    await user.click(screen.getByTestId(COMPOSER_START_TEST_ID));
     expect(open.calls).toBe(2);
-    await waitFor(() => {
-      expect(screen.queryByTestId('composer-error')).toBeNull();
-    });
+    await expectNoErrorNotification(message);
 
     open.release();
     await flushPendingWork();
@@ -542,7 +572,7 @@ const RECONCILIATION_EVENT: NormalizedEvent = {
       reason:
         'Orcastrate restarted while this Pod was still open. No Claude Code process ' +
         'survives an application restart, so lanes left running were marked ' +
-        'Orphaned. Send a message to start this Pod again.',
+        'Orphaned. Start or resume this Pod to run it again.',
       statusBefore: 'running',
       statusAfter: 'closed',
       orphanedLaneIds: [MATRIARCH_ID],

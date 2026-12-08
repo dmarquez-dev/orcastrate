@@ -514,8 +514,9 @@ describe('derived views', () => {
   });
 
   it('disables the composer with the most specific reason', async () => {
-    // The ladder: enabled while `'closed'` (sending is what opens the Pod),
-    // still enabled once open, then `awaiting-permission`, then `beached`.
+    // The ladder: disabled as `closed` until `openPod` (the Start or Resume
+    // control's action) opens the Pod, enabled once open, then
+    // `awaiting-permission`, then `beached`.
     const api = podsApi([makeStubPod({ id: POD, status: 'closed' })]);
     function Probe(): ReactNode {
       const composer = useComposer();
@@ -533,7 +534,7 @@ describe('derived views', () => {
     await act(async () => {
       renderWithWorkspace(<Probe />, { api });
     });
-    expect(screen.getByTestId('composer').textContent).toBe('false/null');
+    expect(screen.getByTestId('composer').textContent).toBe('true/closed');
 
     await act(async () => {
       screen.getByTestId('composer').click();
@@ -632,7 +633,10 @@ const OPENNESS: Readonly<Record<PodStatus, boolean>> = {
 
 const OPEN_STATUSES = ['idle', 'running', 'waiting'] as const satisfies readonly PodStatus[];
 
-/** Tabs as `id/status/opened`, plus the active Pod's composer verdict. */
+/**
+ * Tabs as `id/status/opened`, plus the active Pod's composer verdict and its
+ * start verb (`'none'` when no Pod is active).
+ */
 function LifecycleProbe(): ReactNode {
   const pods = usePods();
   const composer = useComposer();
@@ -646,6 +650,9 @@ function LifecycleProbe(): ReactNode {
       <button data-testid="composer" type="button" onClick={() => void actions.openPod(POD)}>
         {`${String(composer?.disabled)}/${composer?.disabledReason ?? 'null'}`}
       </button>
+      <div data-testid="start-verb">
+        {composer === undefined ? 'none' : (composer.startVerb ?? 'null')}
+      </div>
     </div>
   );
 }
@@ -656,6 +663,10 @@ function tabsText(): string {
 
 function composerText(): string {
   return screen.getByTestId('composer').textContent ?? '';
+}
+
+function startVerbText(): string {
+  return screen.getByTestId('start-verb').textContent ?? '';
 }
 
 describe('openness is derived from status (renderer-lifecycle section 6)', () => {
@@ -703,11 +714,12 @@ describe('openness is derived from status (renderer-lifecycle section 6)', () =>
     });
 
     expect(tabsText()).toBe(`${POD}/closed/false,pod-live/running/true`);
-    // Not open, yet its composer is enabled: sending is what opens it.
-    expect(composerText()).toBe('false/null');
+    // Not open, so its composer is disabled as closed: only its Start or
+    // Resume control opens it.
+    expect(composerText()).toBe('true/closed');
   });
 
-  it('I4: beached yields beached and closed yields an enabled composer, never confused', async () => {
+  it('I4: beached yields beached and closed yields closed, never confused', async () => {
     const api = podsApi([
       makeStubPod({ id: POD, tabOrder: 0, status: 'beached' }),
       makeStubPod({ id: 'pod-closed', tabOrder: 1, status: 'closed' }),
@@ -721,18 +733,18 @@ describe('openness is derived from status (renderer-lifecycle section 6)', () =>
       renderWithWorkspace(<Probe />, { api });
     });
 
-    // Both are not-open, and only the beached one disables the composer: a
-    // beached Pod needs a reconnect, a closed one opens on the next send.
+    // Both are not-open and both disable the composer, each for its own
+    // reason: a beached Pod needs a reconnect, a closed one a Start or Resume.
     expect(tabsText()).toBe(`${POD}/beached/false,pod-closed/closed/false`);
     expect(composerText()).toBe('true/beached');
 
     await act(async () => {
       actions?.setActivePod('pod-closed');
     });
-    expect(composerText()).toBe('false/null');
+    expect(composerText()).toBe('true/closed');
   });
 
-  it('I5: a podStatus push carrying closed closes the tab, composer still enabled, with no pods.list in between', async () => {
+  it('I5: a podStatus push carrying closed closes the tab and disables the composer as closed, with no pods.list in between', async () => {
     // Counted here rather than read off `api.calls`, because an override
     // replaces the recording wrapper the default channel installs.
     let lists = 0;
@@ -755,7 +767,7 @@ describe('openness is derived from status (renderer-lifecycle section 6)', () =>
     });
 
     expect(tabsText()).toBe(`${POD}/closed/false`);
-    expect(composerText()).toBe('false/null');
+    expect(composerText()).toBe('true/closed');
     // No refetch: the push alone carried the whole answer.
     expect(lists).toBe(1);
   });
@@ -807,8 +819,9 @@ describe('openness is derived from status (renderer-lifecycle section 6)', () =>
 
   it('does not open the tab until main answers the open, and opens it when it does', async () => {
     // Openness is main's answer, never an optimistic patch on click: the tab
-    // reads open only once the reply lands. The composer is enabled throughout
-    // — a closed Pod's composer is what opens it.
+    // reads open only once the reply lands. The composer follows the same
+    // answer: disabled as closed while the open is pending, enabled once the
+    // reply lands.
     let answer: ((pod: Pod) => void) | null = null;
     // Counted here rather than read off `api.calls`, because an override
     // replaces the recording wrapper the default channel installs.
@@ -831,7 +844,7 @@ describe('openness is derived from status (renderer-lifecycle section 6)', () =>
       renderWithWorkspace(<LifecycleProbe />, { api });
     });
     expect(tabsText()).toBe(`${POD}/closed/false`);
-    expect(composerText()).toBe('false/null');
+    expect(composerText()).toBe('true/closed');
 
     await act(async () => {
       screen.getByTestId('composer').click();
@@ -839,6 +852,7 @@ describe('openness is derived from status (renderer-lifecycle section 6)', () =>
     // The call is out; main has not answered; the tab is still not open.
     expect(opens).toBe(1);
     expect(tabsText()).toBe(`${POD}/closed/false`);
+    expect(composerText()).toBe('true/closed');
 
     await act(async () => {
       answer?.(makeStubPod({ id: POD, tabOrder: 0, status: 'idle' }));
@@ -866,9 +880,10 @@ describe('openness is derived from status (renderer-lifecycle section 6)', () =>
 // ---------------------------------------------------------------------------
 // The composer's verdict for every PodStatus
 //
-// A `'closed'` Pod's composer is ENABLED: sending a message is what opens it
-// (`sendComposer`). Only a beached Pod, or an open Pod holding a pending
-// permission, disables it.
+// A `'closed'` Pod's composer is DISABLED as `'closed'`: it opens only through
+// its Start or Resume control, and `startVerb` names which. A beached Pod, and
+// an open Pod holding a pending permission, disable it too; an open Pod with
+// nothing pending leaves it enabled.
 // ---------------------------------------------------------------------------
 
 /**
@@ -877,7 +892,7 @@ describe('openness is derived from status (renderer-lifecycle section 6)', () =>
  * here. Data rather than an import of the implementation, so it is an oracle.
  */
 const COMPOSER_BY_STATUS: Readonly<Record<PodStatus, string>> = {
-  closed: 'false/null',
+  closed: 'true/closed',
   idle: 'false/null',
   running: 'false/null',
   waiting: 'false/null',
@@ -916,6 +931,99 @@ describe('composer state for every PodStatus', () => {
       });
     });
     expect(composerText()).toBe('true/awaiting-permission');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The start verb a closed Pod's composer carries
+//
+// Non-null exactly while `disabledReason` is `'closed'`: `'start'` when the Pod
+// row's `ccSessionId` is null and for a Pod the list does not hold, `'resume'`
+// when it is a string. Derived on every read, never stored.
+// ---------------------------------------------------------------------------
+
+/**
+ * `startVerb` for each status, for a Pod whose `ccSessionId` is null (the
+ * `makeStubPod` default), as an exhaustive `Record<PodStatus, …>` so a sixth
+ * status fails to compile here. Data, not an import, so it is an oracle.
+ */
+const START_VERB_BY_STATUS: Readonly<Record<PodStatus, Contract.PodStartVerb | null>> = {
+  closed: 'start',
+  idle: null,
+  running: null,
+  waiting: null,
+  beached: null,
+};
+
+describe('the start verb for every PodStatus', () => {
+  it.each(Object.keys(START_VERB_BY_STATUS) as PodStatus[])(
+    'a Pod listed as %s derives the start verb the contract states',
+    async (status) => {
+      const api = podsApi([makeStubPod({ id: POD, tabOrder: 0, status })]);
+      await act(async () => {
+        renderWithWorkspace(<LifecycleProbe />, { api });
+      });
+
+      expect(startVerbText()).toBe(START_VERB_BY_STATUS[status] ?? 'null');
+      expect(api.calls.podOpen).toHaveLength(0);
+    },
+  );
+
+  it('reads start for a closed Pod with no session id and resume for one with a session id, in one reply', async () => {
+    const api = podsApi([
+      makeStubPod({ id: POD, tabOrder: 0, status: 'closed', ccSessionId: null }),
+      makeStubPod({
+        id: 'pod-resumable',
+        tabOrder: 1,
+        status: 'closed',
+        ccSessionId: 'cc-session-1',
+      }),
+    ]);
+    let actions: Contract.WorkspaceActions | null = null;
+    function Probe(): ReactNode {
+      actions = useWorkspaceActions();
+      return <LifecycleProbe />;
+    }
+    await act(async () => {
+      renderWithWorkspace(<Probe />, { api });
+    });
+
+    // The first tab is auto-selected: no session id yet, so it is started.
+    expect(composerText()).toBe('true/closed');
+    expect(startVerbText()).toBe('start');
+
+    await act(async () => {
+      actions?.setActivePod('pod-resumable');
+    });
+    expect(composerText()).toBe('true/closed');
+    expect(startVerbText()).toBe('resume');
+
+    // And back: the verb is read off the active Pod's row on every derivation.
+    await act(async () => {
+      actions?.setActivePod(POD);
+    });
+    expect(startVerbText()).toBe('start');
+  });
+
+  it('a Pod the list does not hold, made active, is closed and reads start', async () => {
+    const api = podsApi([]);
+    let actions: Contract.WorkspaceActions | null = null;
+    function Probe(): ReactNode {
+      actions = useWorkspaceActions();
+      return <LifecycleProbe />;
+    }
+    await act(async () => {
+      renderWithWorkspace(<Probe />, { api });
+    });
+    expect(startVerbText()).toBe('none');
+
+    await act(async () => {
+      actions?.setActivePod('pod-unlisted');
+    });
+    expect(tabsText()).toBe('');
+    expect(composerText()).toBe('true/closed');
+    expect(startVerbText()).toBe('start');
+    expect(api.calls.podOpen).toHaveLength(0);
   });
 });
 

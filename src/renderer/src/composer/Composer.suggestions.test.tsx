@@ -85,6 +85,7 @@ function composerState(overrides: Partial<ComposerState> = {}): ComposerState {
     error: null,
     disabled: false,
     disabledReason: null,
+    startVerb: null,
     ...overrides,
   };
 }
@@ -122,6 +123,7 @@ function Harness(props: {
       onSend={() => props.onSend?.()}
       onInterrupt={() => props.onInterrupt?.()}
       onReconnect={() => undefined}
+      onStart={() => undefined}
       commands={props.commands}
     />
   );
@@ -229,6 +231,35 @@ describe('Composer suggestions — what the list shows', () => {
   it('renders no listbox while the composer is disabled, even when commands match', () => {
     render(<Harness text="/" commands={THREE} disabled />);
     expect(screen.queryByRole('listbox')).toBeNull();
+  });
+
+  it("renders no listbox for a closed Pod's focused composer, and one for the same draft once enabled", async () => {
+    const user = userEvent.setup();
+    const view = (state: ComposerState): JSX.Element => (
+      <Composer
+        state={state}
+        onChange={() => undefined}
+        onSend={() => undefined}
+        onInterrupt={() => undefined}
+        onReconnect={() => undefined}
+        onStart={() => undefined}
+        commands={THREE}
+      />
+    );
+
+    const closed = render(
+      view(composerState({ text: '/', disabled: true, disabledReason: 'closed', startVerb: 'start' })),
+    );
+    await user.click(input());
+    expect(document.activeElement).toBe(input());
+    expect(screen.queryByRole('listbox')).toBeNull();
+    closed.unmount();
+
+    // Positive control: the same draft, commands and focus, enabled.
+    render(view(composerState({ text: '/' })));
+    await user.click(input());
+    expect(document.activeElement).toBe(input());
+    expect(screen.getByRole('listbox')).toBeTruthy();
   });
 });
 
@@ -476,6 +507,7 @@ describe('Composer suggestions — an Esc dismissal lasts only while the draft i
         onSend={() => undefined}
         onInterrupt={() => undefined}
         onReconnect={() => undefined}
+        onStart={() => undefined}
         commands={THREE}
       />
     );

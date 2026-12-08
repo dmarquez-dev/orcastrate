@@ -321,7 +321,13 @@ describe('/exit while that Pod is still stopping', () => {
     const held = deferredClose();
     const api = bravoApi('idle', {
       pods: {
-        list: async () => ({ ok: true, value: [POD_ALPHA, { ...POD_BRAVO, status: 'idle' }] }),
+        list: async () => ({
+          ok: true,
+          value: [
+            { ...POD_ALPHA, status: 'idle' },
+            { ...POD_BRAVO, status: 'idle' },
+          ],
+        }),
         close: held.close,
       },
     });

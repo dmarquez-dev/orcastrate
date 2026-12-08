@@ -1,0 +1,99 @@
+{
+  "session": "20261207-1844-open-pod-on-activate",
+  "updatedAt": "2026-12-08T18:04:39Z",
+  "worktree": "C:/Users/dmarq/Development/Repos/orcastrate/.claude-worktrees/20261207-1844-open-pod-on-activate",
+  "branch": "feat/open-pod-on-activate",
+  "verification": [
+    {
+      "command": "npm --prefix <worktree> test",
+      "runnable": true,
+      "probe": "Test Files  196 passed (196) / Tests  3113 passed (3113); RUN line names the worktree"
+    },
+    {
+      "command": "npm --prefix <worktree> run typecheck",
+      "runnable": true,
+      "probe": "tsc --noEmit -p tsconfig.node.json and -p tsconfig.web.json printed no diagnostics, exit=0"
+    }
+  ],
+  "tasks": [
+    { "id": "T1", "status": "done", "startRef": "a1fdaa2d8b7d671b0b46d2606ece44cc45acd292", "model": "opus", "revisionRounds": 0, "commit": "fee5d87e5497d7ec5c70d15136d46333598c34da" },
+    { "id": "T2", "status": "done", "startRef": "fee5d87e5497d7ec5c70d15136d46333598c34da", "model": "opus", "revisionRounds": 0, "commit": "f866d16133d1e8d1eed7cdc6e8c51ecb07cbe255" },
+    { "id": "T3", "status": "done", "startRef": "f866d16133d1e8d1eed7cdc6e8c51ecb07cbe255", "model": "opus", "revisionRounds": 0, "commit": "dc12f2ee17433157868305c1bb4c99d72acd581e" },
+    { "id": "T4", "status": "done", "startRef": "dc12f2ee17433157868305c1bb4c99d72acd581e", "model": "opus", "revisionRounds": 1, "commit": "57c4e6e299937fa987146b9b2a1708c546416674" },
+    { "id": "T5", "status": "done", "startRef": "3791ccb56f2a243f93f8012e2de06202658e8c25", "model": "opus", "revisionRounds": 0, "commit": "88616468c71fb5176a2d810fee494df80635b7e5" },
+    { "id": "T6", "status": "done", "startRef": "3791ccb56f2a243f93f8012e2de06202658e8c25", "model": "opus", "revisionRounds": 1, "commit": "e6ef37c0e5faf02e3cf06494b4cf42ce2ffe5efc" },
+    { "id": "T7", "status": "done", "startRef": "647d4c8f1d20d9dfcbc63d4833d8ad6625e6ba73", "model": "opus", "revisionRounds": 1, "commit": "93c1c59cde6d34e73b2b75f824c7b8667625405f" }
+  ],
+  "escalations": [
+    {
+      "id": "E1",
+      "question": "Which activations should open a closed Pod?",
+      "reason": "ambiguous",
+      "resolved": true,
+      "answer": "Answered at Gate 1: tab click and first message (whichever first) start the Pod. Superseded by E2 before the spec phase began; nothing was built on it.",
+      "options": [
+        { "summary": "A tab click only", "rationale": "Opens on deliberate selection without spawning on startup auto-select.", "evidence": { "kind": "judgment" } },
+        { "summary": "Every activation", "rationale": "Simplest rule: whatever makes a Pod active opens it.", "evidence": { "kind": "judgment" } },
+        { "summary": "Spawn nothing", "rationale": "Keeps today's open-on-send behaviour.", "evidence": { "kind": "judgment" } }
+      ]
+    },
+    {
+      "id": "E2",
+      "question": "Should a closed Pod show a read-only composer with a deliberate Start or Resume control, with sending never opening a Pod; and what should the control read?",
+      "reason": "ambiguous",
+      "resolved": true,
+      "answer": "Adopt it: a closed Pod's composer is read-only with a Start or Resume button in Send's place, the only thing that opens a closed Pod. The button reads \"Start\" when ccSessionId is null and \"Resume\" otherwise.",
+      "options": [
+        { "summary": "Adopt the read-only composer with a Start or Resume button", "rationale": "Mirrors the beached Pod's read-only composer and Reconnect button, so a process is spawned only by a deliberate click.", "evidence": { "kind": "repo", "sources": ["src/renderer/src/composer/Composer.tsx", "src/renderer/src/pods/pod-lifecycle-actions.ts", "src/renderer/src/state/workspace-provider.tsx"] } },
+        { "summary": "Keep E1's answer", "rationale": "Tab click and first message open the Pod, as answered at Gate 1.", "evidence": { "kind": "judgment" } }
+      ]
+    },
+    {
+      "id": "E3",
+      "question": "What should the last sentence of STARTUP_RECONCILIATION_REASON say, now that a message no longer starts a closed Pod? (Gate 2 D2)",
+      "reason": "ambiguous",
+      "resolved": true,
+      "answer": "Gate 2 D2: \"Start or resume this Pod to run it again.\", first two sentences unchanged (matches the draft).",
+      "options": [
+        { "summary": "\"Start or resume this Pod to run it again.\", first two sentences unchanged", "rationale": "The file's own docblock says to reword the sentence only together with the composer behaviour; the wording matches the control's verbs.", "evidence": { "kind": "repo", "sources": ["src/shared/startup-reconciliation-notice.ts"] } },
+        { "summary": "Drop the last sentence", "rationale": "The closed note and the Start or Resume control already explain the way back.", "evidence": { "kind": "judgment" } },
+        { "summary": "Leave the sentence as it is", "rationale": "No change to four verbatim pins, but the notice would tell users to do something that no longer starts the Pod.", "evidence": { "kind": "repo", "sources": ["src/shared/startup-reconciliation-notice.ts"] } }
+      ]
+    },
+    {
+      "id": "E4",
+      "question": "Where does the Start or Resume button sit on a closed Pod's composer: below the note as Reconnect does with Send still rendered disabled, or in Send's place? (Gate 2 D1)",
+      "reason": "ambiguous",
+      "resolved": true,
+      "answer": "Gate 2 D1: mirror Reconnect. The button sits below the note and Send stays rendered and disabled (matches the draft).",
+      "options": [
+        { "summary": "Mirror Reconnect: below the note, Send stays rendered and disabled", "rationale": "One layout rule for both disabled states; the discussion's Decisions place it where the beached Pod's Reconnect sits.", "evidence": { "kind": "repo", "sources": ["src/renderer/src/composer/Composer.tsx", ".sir/sessions/20261207-1844-open-pod-on-activate/discussion.md"] } },
+        { "summary": "Replace Send: the button takes Send's slot in the bottom row, no Send rendered for a closed Pod", "rationale": "Matches the discussion's opening paragraph, which says the button replaces Send.", "evidence": { "kind": "repo", "sources": [".sir/sessions/20261207-1844-open-pod-on-activate/discussion.md"] } }
+      ]
+    },
+    {
+      "id": "E5",
+      "taskId": "T5",
+      "question": "T5 C6 asks for both test files to fail when the base sentence is put back into STARTUP_RECONCILIATION_REASON, but the renderer test holds its own literal (C4) and never reads the constant, so only the unit test can fail. How should C6 be settled?",
+      "reason": "expensive-to-reverse",
+      "resolved": true,
+      "answer": "Amend C6 (recommended option): only the unit test file must fail on the constant injection; the renderer pin is a wording check against rendered output by design. Applied as A1; no revision round.",
+      "options": [
+        { "summary": "Amend C6 to require only the unit test to fail, recording that the renderer pin checks wording against rendered output by design", "rationale": "Matches what the renderer file is for; the unit test already ties the literal to the constant; no revision round, the unit-file failure is shown twice.", "evidence": { "kind": "repo", "sources": ["src/renderer/src/transcript/startup-reconciliation.test.tsx", "tests/unit/pod-manager/startup-reconciliation.test.ts"] } },
+        { "summary": "Send T5 back to add expect(REASON).toBe(STARTUP_RECONCILIATION_REASON) to the renderer test, keeping the literal", "rationale": "Meets C6 and C4 as written for one revision round, but adds an import the file's docblock argues against and duplicates the unit test's check.", "evidence": { "kind": "judgment" } },
+        { "summary": "Leave C6 not met, with the two reports as the evidence", "rationale": "No change to signed text, but a not-met row reaches Gate 3 for a gap the work could not close.", "evidence": { "kind": "judgment" } }
+      ]
+    }
+  ],
+  "amendments": [
+    {
+      "id": "A1",
+      "escalation": "E5",
+      "artifact": "manifest.json",
+      "before": "T5 C6: run the command and report both files failing on the literal; revert and read the site back.",
+      "after": "T5 C6: run the command and report the unit test file tests/unit/pod-manager/startup-reconciliation.test.ts failing on the literal; the renderer file, a local-literal wording pin that never reads the constant, is not expected to fail.",
+      "inFlight": ["T6"]
+    }
+  ],
+  "metrics": { "userInteractions": 5, "escalationsRaised": 5, "reviewRounds": 3 }
+}

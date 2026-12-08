@@ -1,0 +1,49 @@
+{
+  "id": "20261207-1844-open-pod-on-activate",
+  "name": "open-pod-on-activate",
+  "scope": "standard",
+  "branchType": "feat",
+  "integration": "pr",
+  "status": "WRAPPED",
+  "brief": "A closed Pod starts only through a deliberate Start or Resume. Today a message sent to a closed Pod opens it first. This session makes a closed Pod's composer read-only, with the note 'This Pod is stopped. Start or resume it before sending a message.' and a button reading Start (no ccSessionId) or Resume (a stored session). The button calls openPod, never reconnectPod, through a new usePodStart hook beside usePodReconnect, and raises 'Pod started/resumed: <title>' or main's error verbatim, keyed pod-open. sendComposer loses its open-first branch and refuses a closed Pod locally with NOT_RUNNING and no IPC. openPod keeps a deleted Pod deleted. Auto-select, post-Create activation and tab clicks open nothing. The startup-reconciliation sentence that says 'Send a message to start this Pod again' is reworded. Every test that pinned open-on-send or an enabled closed composer is rewritten across seven tasks (state layer, composer, start hook, App wiring, reconciliation sentence, two e2e rewrite tasks), and the last task runs the repo-wide census grep, full suite and typecheck. Renderer only; no main-process change. It supersedes the backlog row asking to open a closed Pod on tab activation.",
+  "started": "2026-12-07T18:44:39Z",
+  "ended": "2026-12-08T18:12:03Z",
+  "parent": null,
+  "children": [],
+  "runs": [
+    {
+      "cc": "887957fd-08c0-45af-8a61-b305283cfc26",
+      "phase": "discuss",
+      "sir": "1.0.62",
+      "started": "2026-12-07T18:44:39Z",
+      "ended": "2026-12-07T18:56:49Z",
+      "outcome": "complete"
+    },
+    {
+      "cc": "7d7597c6-037d-4d78-a8ea-ecfcf25148e6",
+      "phase": "spec",
+      "sir": "1.0.62",
+      "started": "2026-12-07T18:58:48Z",
+      "ended": "2026-12-07T19:53:11Z",
+      "outcome": "complete"
+    },
+    {
+      "cc": "a44fb9ef-98e5-40af-a938-6f3df44130e5",
+      "phase": "implement",
+      "sir": "1.0.62",
+      "started": "2026-12-07T19:55:44Z",
+      "ended": "2026-12-07T23:24:02Z",
+      "outcome": "complete"
+    },
+    {
+      "cc": "02b6b63b-0fbc-4b98-8236-c4d9686794e4",
+      "phase": "review",
+      "sir": "1.0.62",
+      "started": "2026-12-08T01:11:36Z",
+      "ended": "2026-12-08T18:12:03Z",
+      "outcome": "complete"
+    }
+  ],
+  "metrics": { "userInteractions": 5, "escalationsRaised": 5, "reviewRounds": 3 },
+  "pushed": true
+}

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
- * `usePodStop` and `usePodReconnect`: the notification each raises, under
- * which key, and what each resolves.
+ * `usePodStart`, `usePodStop` and `usePodReconnect`: the notification each
+ * raises, under which key, and what each resolves.
  *
  * WHY `useNotify` IS MOCKED, AND NOTHING ELSE. The notification KEY is not in
  * the DOM — the viewport renders a kind and a message, never the key a later
@@ -17,6 +17,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Pod, PodId } from '@shared/contracts/events';
 import type { IpcResult } from '@shared/contracts/ipc';
+import type { PodStartVerb } from '../contracts/renderer-state';
 import type { NotificationRequest, Notifier } from '../notifications';
 
 const notifier = vi.hoisted(() => ({
@@ -39,13 +40,16 @@ import {
   type StubApiOverrides,
   type StubOrcastrateApi,
 } from '../test-utils';
-import { usePodReconnect, usePodStop } from './pod-lifecycle-actions';
+import { usePodReconnect, usePodStart, usePodStop } from './pod-lifecycle-actions';
 
 const LISTED_ID = 'pod-listed';
 const LISTED_TITLE = 'Alpha';
 const UNLISTED_ID = 'pod-not-in-the-list';
 const BEACHED_ID = 'pod-beached';
 const RECONNECTED_TITLE = 'Bravo';
+// Differs from `LISTED_TITLE`, so a notice naming the listed title instead of
+// the resolved Pod's fails.
+const OPENED_TITLE = 'Charlie';
 
 beforeAll(() => {
   registerWorkspaceProvider(WorkspaceProvider);
@@ -57,6 +61,7 @@ beforeEach(() => {
 });
 
 interface Hooks {
+  start: (podId: PodId, verb: PodStartVerb) => Promise<boolean>;
   stop: (podId: PodId) => Promise<boolean>;
   reconnect: (podId: PodId) => Promise<boolean>;
   listedIds: PodId[];
@@ -73,6 +78,7 @@ async function mountHooks(
   let latest: Hooks | null = null;
   function Harness(): null {
     latest = {
+      start: usePodStart(),
       stop: usePodStop(),
       reconnect: usePodReconnect(),
       listedIds: usePods().value.map((tab) => tab.pod.id),
@@ -189,5 +195,85 @@ describe('usePodReconnect', () => {
     expect(api.calls.podReconnect).toEqual([[BEACHED_ID]]);
     expect(api.calls.podOpen).toEqual([]);
     expect(notifier.notify.mock.calls).toEqual([[{ kind: 'error', message, key: 'pod-open' }]]);
+  });
+});
+
+/**
+ * The hook does not read the Pod's status — which control offers Start is the
+ * composer's business — so these start the listed idle Pod `Alpha`.
+ */
+describe('usePodStart', () => {
+  it('calls pods.open exactly once and pods.reconnect never', async () => {
+    const { api, hooks } = await mountHooks();
+
+    const ok = await run(() => hooks().start(LISTED_ID, 'start'));
+
+    expect(ok).toBe(true);
+    expect(api.calls.podOpen).toEqual([[LISTED_ID]]);
+    expect(api.calls.podReconnect).toEqual([]);
+  });
+
+  it.each<{ verb: PodStartVerb; message: string }>([
+    { verb: 'start', message: `Pod started: ${OPENED_TITLE}` },
+    { verb: 'resume', message: `Pod resumed: ${OPENED_TITLE}` },
+  ])(
+    'raises $message keyed pod-open for verb $verb, titled from the resolved Pod, and resolves true',
+    async ({ verb, message }) => {
+      const open = vi.fn(
+        async (podId: PodId): Promise<IpcResult<Pod>> => ({
+          ok: true,
+          value: makeStubPod({ id: podId, title: OPENED_TITLE, status: 'idle' }),
+        }),
+      );
+      const { hooks } = await mountHooks({ open });
+
+      const ok = await run(() => hooks().start(LISTED_ID, verb));
+
+      expect(ok).toBe(true);
+      expect(open.mock.calls).toEqual([[LISTED_ID]]);
+      expect(notifier.notify.mock.calls).toEqual([[{ kind: 'info', message, key: 'pod-open' }]]);
+    },
+  );
+
+  it.each<PodStartVerb>(['start', 'resume'])(
+    "raises main's message verbatim as an error keyed pod-open, no info, and resolves false, when the open fails (verb %s)",
+    async (verb) => {
+      const { api, hooks } = await mountHooks();
+      const message = 'pods.open refused the Pod in pod-lifecycle-actions.test';
+      api.failInvoke('podOpen', ipcError('INTERNAL', message));
+
+      const ok = await run(() => hooks().start(LISTED_ID, verb));
+
+      expect(ok).toBe(false);
+      expect(api.calls.podOpen).toEqual([[LISTED_ID]]);
+      expect(api.calls.podReconnect).toEqual([]);
+      // The whole call list, so an info notice raised beside the error fails too.
+      expect(notifier.notify.mock.calls).toEqual([[{ kind: 'error', message, key: 'pod-open' }]]);
+    },
+  );
+
+  it('dismisses pod-open before pods.open is issued', async () => {
+    const { api, hooks } = await mountHooks();
+    // One log for the dismiss, the invoke and the notice, so their order is
+    // read from a single sequence. The invoke is wrapped after construction so
+    // the stub's own recording and default reply stay in place.
+    const log: string[] = [];
+    notifier.dismiss.mockImplementationOnce((key) => {
+      log.push(`dismiss ${key}`);
+    });
+    notifier.notify.mockImplementationOnce((request) => {
+      log.push(`notify ${request.key ?? '(no key)'}`);
+    });
+    const issueOpen = api.pods.open;
+    api.pods.open = async (podId) => {
+      log.push(`pods.open ${podId}`);
+      return issueOpen(podId);
+    };
+
+    const ok = await run(() => hooks().start(LISTED_ID, 'resume'));
+
+    expect(ok).toBe(true);
+    expect(log).toEqual(['dismiss pod-open', `pods.open ${LISTED_ID}`, 'notify pod-open']);
+    expect(api.calls.podOpen).toEqual([[LISTED_ID]]);
   });
 });
