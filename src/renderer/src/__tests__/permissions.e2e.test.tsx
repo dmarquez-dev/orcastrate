@@ -9,7 +9,7 @@
  */
 
 import { act, fireEvent, screen, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import type { NormalizedEvent, Seq } from '@shared/contracts/events';
@@ -42,6 +42,18 @@ installUnhandledRejectionGuard();
 const REQUEST_ID = 'req-bash-1';
 
 /**
+ * `delay: null` removes `user-event`'s yield between input events. Typing the
+ * deny reason below is one keystroke per character against the whole mounted
+ * workspace, and with the default yields that typing alone was about half of
+ * the first test's run time, enough to push it past vitest's timeout under a
+ * loaded suite. It changes no assertion: every `user` call is still awaited,
+ * and nothing in this file waits on a duration.
+ */
+function fastUser(): UserEvent {
+  return userEvent.setup({ delay: null });
+}
+
+/**
  * Two Pods; Bravo owns the three lanes. `lanes.list` answers for Bravo so the
  * lane registry survives activation — a `laneChanged` push is what criterion 3
  * exercises, and re-driving it here would only add a race to this test.
@@ -72,7 +84,7 @@ function requestPermissionOn(api: StubOrcastrateApi, laneId: string): void {
 
 describe('a permission request raised by a Calf lane', () => {
   it('badges the asking Pod while another Pod is active, then answers with a trimmed reason and clears', async () => {
-    const user = userEvent.setup();
+    const user = fastUser();
     const api = permissionApi();
     mountWorkspace(api);
 
@@ -180,7 +192,7 @@ describe('a permission request raised by a Calf lane', () => {
   });
 
   it('clears itself silently when the turn is interrupted and the request is aborted', async () => {
-    const user = userEvent.setup();
+    const user = fastUser();
     const api = permissionApi();
     mountWorkspace(api);
 
@@ -282,7 +294,7 @@ const AFTER_SAYS = 'after the permission';
 
 describe('a permission that has moved out of the default transcript', () => {
   it('hides its transcript row while keeping the card operable, still counts the arrival as unread, and reveals the row at its own seq when the filter is toggled', async () => {
-    const user = userEvent.setup();
+    const user = fastUser();
     const api = bravoOnlyApi();
     mountWorkspace(api);
 
