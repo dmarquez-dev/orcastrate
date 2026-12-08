@@ -5,7 +5,8 @@
  * `pods.list` restores Pod ROWS; it does not restore PROCESSES. A Pod that no
  * runner is behind comes back `status: 'closed'`. Such a Pod is started ONLY
  * BY ITS COMPOSER'S START OR RESUME CONTROL: its composer is read-only, with a
- * note saying it is stopped, and the control below the note issues `pods.open`.
+ * note saying it is stopped, and the control in Send's slot, where no Send is
+ * rendered, issues `pods.open`.
  * A message never opens it, and neither does activating it: the startup
  * auto-select and a tab click open nothing. The control reads `Start` for a
  * Pod with no stored session id and `Resume` for one with a session to resume.
@@ -149,7 +150,7 @@ describe('the Pod tab carries no run control', () => {
 });
 
 describe('starting a listed Pod that has no process', () => {
-  it("shows the active closed Pod's composer read-only with the stopped note, a Start control and a disabled Send, and the startup auto-select opens nothing", async () => {
+  it("shows the active closed Pod's composer read-only with the stopped note, a Start control and no Send, and the startup auto-select opens nothing", async () => {
     const user = userEvent.setup();
     const api = afterRestart();
     mountWorkspace(api);
@@ -168,7 +169,8 @@ describe('starting a listed Pod that has no process', () => {
     expect(within(note).getByText(CLOSED_NOTE)).toBe(note);
     const control = screen.getByTestId(COMPOSER_START_TEST_ID);
     expect(control.textContent).toBe('Start');
-    expect(screen.getByTestId(TEST_IDS.composerSend).hasAttribute('disabled')).toBe(true);
+    // The control stands in Send's slot: no Send is rendered for a closed Pod.
+    expect(screen.queryByTestId(TEST_IDS.composerSend)).toBeNull();
 
     // The startup auto-select made Alpha active and opened nothing.
     expect(api.calls.podOpen).toEqual([]);

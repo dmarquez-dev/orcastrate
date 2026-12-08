@@ -1,0 +1,58 @@
+{
+  "id": "20261208-1817-start-in-send-slot",
+  "name": "start-in-send-slot",
+  "scope": "small",
+  "status": "WRAPPED",
+  "integration": "pr",
+  "branchType": "feat",
+  "started": "2026-12-08T18:17:46Z",
+  "ended": "2026-12-08T18:47:34Z",
+  "parent": null,
+  "children": [],
+  "criteria": [
+    "C1: For a closed Pod (disabled true, disabledReason 'closed', startVerb 'start' and again 'resume'), the rendered Composer holds no element whose data-testid is TEST_IDS.composerSend, and the COMPOSER_START_TEST_ID button's parent element is the element that also holds the 'Enter sends · Shift+Enter newline · Esc interrupts' hint, with the button as that parent's last element child. New tests in Composer.test.tsx assert both halves for both verbs, locating the row through the hint text or the button's parentElement, never through a styles.<key> lookup (the CSS-module Proxy returns a string for any key).",
+    "C2 (E1): For a beached Pod (disabled true, disabledReason 'beached', startVerb null), the same holds with COMPOSER_RECONNECT_TEST_ID in place of the Start control: no TEST_IDS.composerSend element, and the Reconnect button is the last element child of the row that holds the hint. A new test in Composer.test.tsx asserts it.",
+    "C3: Every other state keeps Send where it is today, as the last element child of the hint's row: an open idle Pod renders an enabled Send; a sending Pod renders a disabled Send reading 'Sending…' with aria-busy 'true'; an awaiting-permission Pod renders a disabled Send that a click does not send. None of these renders a Start, Resume or Reconnect control. The existing tests at Composer.test.tsx:157-161 and the awaiting-permission case of the per-reason test at :163-191 (base ac54588) still assert their Send halves, and a test asserts the last-element-child placement for the open idle Pod.",
+    "C4: Unchanged behaviour of the moved controls: their test ids, the labels 'Start', 'Resume' and 'Reconnect', the disabled note's copy and its aria-describedby wiring, the read-only textarea, Start's focus-to-textarea-then-onStart order, and Tab from the textarea landing on the control. The existing tests that assert these pass without having their assertions weakened, including 'is reached by Tab from the textarea and operated by Enter, calling only onStart' (Composer.test.tsx:488) and \"renders a 'Reconnect' button for 'beached', reached by Tab from the textarea and operated by Enter\" (:360).",
+    "C5: The six measured assertions of a rendered, disabled Send on a closed or beached Pod are turned into assertions that no TEST_IDS.composerSend element is rendered (queryByTestId returns null), not deleted: pod-open.e2e.test.tsx:171, pod-stop.e2e.test.tsx:621, relaunch.e2e.test.tsx:455, wording.e2e.test.tsx:327 and :377, and the closed and beached cases of the per-reason test at Composer.test.tsx:184 (base ac54588). The test at Composer.test.tsx:478-486 no longer asserts a Send after the control and instead asserts the C1 row placement, still after the disabled note.",
+    "C6: Every styles.<key> that Composer.tsx reads names a class defined in Composer.module.css, checked by reading both files (the vitest CSS-module Proxy cannot fail on a missing key). The '.reconnect, .start { align-self: flex-start; }' rule at Composer.module.css:103-106 is removed or rewritten so nothing in it assumes the control sits in the column outside the row; the moved controls keep styles.send so they look like Send. Any new declaration uses only var(--oc-*) tokens.",
+    "C7: Every sentence about the controls' placement is true of the new layout: the Composer.tsx header docblock (:14-24), the inline comments above the Reconnect and Start buttons (:334-355), the COMPOSER_RECONNECT_TEST_ID and COMPOSER_START_TEST_ID docblocks (:67-78) where they speak to placement, the pod-open.e2e.test.tsx header (:8) and the title at :152 that names 'a disabled Send', and the title at Composer.test.tsx:478. None says the control sits below the note, above the error or the Send row, or that Send stays rendered while a Pod is closed or beached.",
+    "C8 (red step): The implementer writes the C1 and C2 tests first, runs them against the unchanged Composer.tsx, where they fail, and quotes each failure line.",
+    "C9: Only the seven files handed to the implementer change: src/renderer/src/composer/Composer.tsx, Composer.module.css and Composer.test.tsx, and src/renderer/src/__tests__/pod-open.e2e.test.tsx, pod-stop.e2e.test.tsx, relaunch.e2e.test.tsx and wording.e2e.test.tsx. The orchestrator checks this with git status --porcelain and git diff --stat.",
+    "C10: npm --prefix C:/Users/dmarq/Development/Repos/orcastrate test passes on the whole suite, with a file count equal to and a test count at or above the implementer's own run of the same command before the change, the difference being exactly the tests it added. npm --prefix C:/Users/dmarq/Development/Repos/orcastrate run typecheck exits 0.",
+    "C11: Human check H1, in the running app: a stopped Pod's composer shows the read-only draft, the '[!] This Pod is stopped…' note, then one bottom row with the keyboard hint on the left and a Start (or Resume) button on the right in Send's style, and no Send button; pressing it starts the Pod and puts focus in the textarea, and once the Pod is open an enabled Send stands in that place. A beached Pod shows Reconnect in the same right-hand slot."
+  ],
+  "runs": [
+    {
+      "phase": "small",
+      "cc": "f51501bc-458e-461a-8d73-1d74065a14ae",
+      "sir": "1.0.62",
+      "started": "2026-12-08T18:17:46Z",
+      "ended": "2026-12-08T18:47:34Z",
+      "outcome": "complete"
+    }
+  ],
+  "escalations": [
+    {
+      "id": "E1",
+      "question": "Does the beached Pod's Reconnect take Send's slot under the same rule as a closed Pod's Start or Resume, or stay below the note above a disabled Send?",
+      "reason": "ambiguous",
+      "resolved": true,
+      "answer": "Same rule for both (recommended option 1): while beached, Send is not rendered and Reconnect sits in Send's slot in the bottom row. Asked at Gate 1, answered 2026-12-08T18:21Z.",
+      "options": [
+        {
+          "summary": "One layout rule for both: while the Pod is beached, Send is not rendered and Reconnect sits in Send's slot in the bottom row, exactly as Start or Resume does for a closed Pod.",
+          "rationale": "Both are a disabled composer whose only way forward is one button, so one rule means one layout to learn; it is the backlog row's own recommendation (20261207-1844-open-pod-on-activate).",
+          "evidence": { "kind": "repo", "sources": [".sir/backlog.md", "src/renderer/src/composer/Composer.tsx"] }
+        },
+        {
+          "summary": "Closed Pod only: Reconnect stays below the note, above a rendered and disabled Send.",
+          "rationale": "Smallest change and the only one the user's H2 note asked for, at the cost of two disabled-composer layouts side by side.",
+          "evidence": { "kind": "repo", "sources": [".sir/backlog.md"] }
+        }
+      ]
+    }
+  ],
+  "pushed": true,
+  "metrics": { "userInteractions": 2, "escalationsRaised": 1, "reviewRounds": 0 }
+}

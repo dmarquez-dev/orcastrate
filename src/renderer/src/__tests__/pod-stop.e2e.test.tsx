@@ -618,7 +618,8 @@ describe('stopping a running Pod with /exit', () => {
     expect(composerInput().readOnly).toBe(true);
     expect(screen.getByTestId('composer-disabled-note').textContent).toContain(CLOSED_NOTE);
     expect(screen.getByTestId(COMPOSER_START_TEST_ID).textContent).toBe('Start');
-    expect(screen.getByTestId(TEST_IDS.composerSend).hasAttribute('disabled')).toBe(true);
+    // The control stands in Send's slot: no Send is rendered for a closed Pod.
+    expect(screen.queryByTestId(TEST_IDS.composerSend)).toBeNull();
     expect(world.calls.podOpen).toEqual([]);
     expect(document.querySelectorAll('[data-testid^="pod-tab-open:"]')).toHaveLength(0);
     expect(document.querySelectorAll('[data-testid^="pod-tab-stop:"]')).toHaveLength(0);
