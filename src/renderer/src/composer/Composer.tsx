@@ -11,13 +11,17 @@
  * It is a pure function of `ComposerProps`. It never touches
  * `window.orcastrate` and never imports from `../state`.
  *
+ * THE BOTTOM ROW holds the key hint and then exactly one button, in the slot
+ * Send occupies: Reconnect for a beached Pod, Start or Resume for a closed
+ * Pod, and Send for every other state. While a Pod is beached or closed no
+ * Send is rendered.
+ *
  * A BEACHED POD'S COMPOSER stays disabled with its note, and offers a
- * Reconnect button below the note that calls `onReconnect`. No other state
+ * Reconnect button in Send's slot that calls `onReconnect`. No other state
  * renders that button.
  *
  * A CLOSED POD'S COMPOSER stays disabled with its note and keeps its draft
- * visible, and offers a Start or Resume button in the place Reconnect takes:
- * below the note, above the error and the Send row. Its label is
+ * visible, and offers a Start or Resume button in Send's slot. Its label is
  * `state.startVerb`, and it renders exactly while that is non-null, which is
  * exactly while the Pod is closed. Activating it moves focus to the textarea
  * and then calls `onStart`; it never sends. A closed Pod is started or resumed
@@ -66,14 +70,16 @@ const DISABLED_FALLBACK = 'This Pod is not accepting messages right now.';
 
 /**
  * The `data-testid` of the Reconnect control. The composer renders that
- * control while `state.disabledReason === 'beached'`, and for no other state.
+ * control while `state.disabledReason === 'beached'`, and for no other state,
+ * in Send's slot at the end of the bottom row, with no Send rendered.
  */
 export const COMPOSER_RECONNECT_TEST_ID = 'composer-reconnect';
 
 /**
  * The `data-testid` of the Start or Resume control. The composer renders that
  * control while `state.startVerb !== null`, which is exactly while
- * `state.disabledReason === 'closed'`, and for no other state.
+ * `state.disabledReason === 'closed'`, and for no other state, in Send's slot
+ * at the end of the bottom row, with no Send rendered.
  */
 export const COMPOSER_START_TEST_ID = 'composer-start';
 
@@ -288,6 +294,49 @@ export function Composer({
     .filter((id): id is string => id !== null)
     .join(' ');
 
+  /*
+   * The one button at the end of the bottom row, after the hint. A beached Pod
+   * gets Reconnect and a closed Pod gets Start or Resume, each in Send's place
+   * and looking like Send, and neither renders Send at all: a message cannot
+   * go to a Pod in either state, so the row offers the way back instead. Every
+   * other state gets Send. Each is a plain button, reached by Tab from the
+   * textarea (read-only or not) and operated by Enter or Space. The way back
+   * sits outside the note rather than inside it, so the note the textarea is
+   * described by stays the note alone.
+   */
+  let action: JSX.Element;
+  if (state.disabledReason === 'beached') {
+    action = (
+      <button
+        type="button"
+        className={styles.send}
+        data-testid={COMPOSER_RECONNECT_TEST_ID}
+        onClick={onReconnect}
+      >
+        Reconnect
+      </button>
+    );
+  } else if (state.startVerb !== null) {
+    action = (
+      <button type="button" className={styles.send} data-testid={COMPOSER_START_TEST_ID} onClick={handleStart}>
+        {START_LABEL[state.startVerb]}
+      </button>
+    );
+  } else {
+    action = (
+      <button
+        type="button"
+        className={styles.send}
+        data-testid={TEST_IDS.composerSend}
+        onClick={handleSend}
+        disabled={blocked}
+        aria-busy={state.sending}
+      >
+        {state.sending ? 'Sending…' : 'Send'}
+      </button>
+    );
+  }
+
   return (
     <section className={styles.composer} data-testid={TEST_IDS.composer} aria-label="Message composer">
       <label className={styles.srOnly} id={labelId} htmlFor={`${labelId}-input`}>
@@ -331,39 +380,6 @@ export function Composer({
         </p>
       )}
 
-      {/*
-       * A beached Pod's way back. It sits after the note rather than inside
-       * it, so the note the textarea is described by stays the note alone. A
-       * plain button: reachable by Tab from the read-only textarea, and
-       * operated by Enter or Space.
-       */}
-      {state.disabledReason === 'beached' && (
-        <button
-          type="button"
-          className={`${styles.send} ${styles.reconnect}`}
-          data-testid={COMPOSER_RECONNECT_TEST_ID}
-          onClick={onReconnect}
-        >
-          Reconnect
-        </button>
-      )}
-
-      {/*
-       * A closed Pod's way back, in the place Reconnect takes and for the same
-       * reasons: after the note, reachable by Tab from the read-only textarea,
-       * operated by Enter or Space.
-       */}
-      {state.startVerb !== null && (
-        <button
-          type="button"
-          className={`${styles.send} ${styles.start}`}
-          data-testid={COMPOSER_START_TEST_ID}
-          onClick={handleStart}
-        >
-          {START_LABEL[state.startVerb]}
-        </button>
-      )}
-
       {error !== null && (
         <p className={styles.error} id={errorId} role="alert" data-testid="composer-error">
           <span className={styles.marker} aria-hidden="true">
@@ -375,16 +391,7 @@ export function Composer({
 
       <div className={styles.row}>
         <span className={styles.hint}>Enter sends · Shift+Enter newline · Esc interrupts</span>
-        <button
-          type="button"
-          className={styles.send}
-          data-testid={TEST_IDS.composerSend}
-          onClick={handleSend}
-          disabled={blocked}
-          aria-busy={state.sending}
-        >
-          {state.sending ? 'Sending…' : 'Send'}
-        </button>
+        {action}
       </div>
     </section>
   );

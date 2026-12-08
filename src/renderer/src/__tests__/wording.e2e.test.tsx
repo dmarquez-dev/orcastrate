@@ -324,7 +324,9 @@ describe('the composer sentence for a Pod that is beached', () => {
     const input = screen.getByTestId(TEST_IDS.composerInput) as HTMLTextAreaElement;
     expect(input.readOnly).toBe(true);
     expect(input.getAttribute('aria-describedby')).toContain(note.id);
-    expect(screen.getByTestId(TEST_IDS.composerSend).hasAttribute('disabled')).toBe(true);
+    // Reconnect stands in Send's slot: no Send is rendered for a beached Pod.
+    expect(screen.getByTestId(COMPOSER_RECONNECT_TEST_ID)).toBeDefined();
+    expect(screen.queryByTestId(TEST_IDS.composerSend)).toBeNull();
 
     // Nothing was opened or reconnected to learn this: the status came from
     // the reply.
@@ -374,7 +376,10 @@ describe('the composer sentence for a Pod that is closed', () => {
     const input = screen.getByTestId(TEST_IDS.composerInput) as HTMLTextAreaElement;
     expect(input.readOnly).toBe(true);
     expect(input.getAttribute('aria-describedby')).toContain(note.id);
-    expect(screen.getByTestId(TEST_IDS.composerSend).hasAttribute('disabled')).toBe(true);
+    // Start or Resume stands in Send's slot: no Send is rendered for a closed
+    // Pod.
+    expect(screen.getByTestId(COMPOSER_START_TEST_ID)).toBeDefined();
+    expect(screen.queryByTestId(TEST_IDS.composerSend)).toBeNull();
 
     // Nothing was opened or reconnected to learn this: the status came from
     // the reply.

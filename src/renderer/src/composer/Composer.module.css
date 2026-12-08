@@ -64,6 +64,11 @@
   font-size: var(--oc-text-xs);
 }
 
+/*
+ * The one button at the end of `.row`: Send, or in its slot a beached Pod's
+ * Reconnect or a closed Pod's Start or Resume. All three take this class, so
+ * the way back looks like the Send it stands in for.
+ */
 .send {
   padding: var(--oc-space-1) var(--oc-space-4);
   background: var(--oc-bg-selected);
@@ -94,17 +99,6 @@
   font-size: var(--oc-text-sm);
 }
 
-/*
- * A beached Pod's Reconnect control and a closed Pod's Start or Resume
- * control, which sit in the same place. Each takes `.send` for its look (the
- * two classes are applied together) and adds only this: it is sized to its
- * label rather than stretched across the column.
- */
-.reconnect,
-.start {
-  align-self: flex-start;
-}
-
 .error {
   display: flex;
   align-items: center;
@@ -125,7 +119,7 @@
  * Slash-command suggestions. The list is taken out of flow and hung from the
  * composer's top edge (`bottom: 100%` against the `position: relative` on
  * `.composer`), so it sits directly above the textarea and opening it moves
- * neither the textarea nor the send row. `z-index: 1` lifts it over the
+ * neither the textarea nor the bottom row. `z-index: 1` lifts it over the
  * transcript it overlaps.
  *
  * Each row is a three-track grid with every child pinned to its track, so the

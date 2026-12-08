@@ -444,7 +444,7 @@ function composerInput(): HTMLTextAreaElement {
 /**
  * The active closed Pod's composer as the user meets it: the textarea
  * read-only, the stopped note, the Start or Resume control reading `label`,
- * and Send disabled. Returns the control.
+ * and no Send, because the control stands in Send's slot. Returns the control.
  */
 function expectClosedComposer(label: 'Start' | 'Resume'): HTMLElement {
   expect(composerInput().readOnly).toBe(true);
@@ -452,7 +452,7 @@ function expectClosedComposer(label: 'Start' | 'Resume'): HTMLElement {
   expect(note.textContent).toContain(CLOSED_NOTE);
   const control = screen.getByTestId(COMPOSER_START_TEST_ID);
   expect(control.textContent).toBe(label);
-  expect(screen.getByTestId(TEST_IDS.composerSend).hasAttribute('disabled')).toBe(true);
+  expect(screen.queryByTestId(TEST_IDS.composerSend)).toBeNull();
   return control;
 }
 

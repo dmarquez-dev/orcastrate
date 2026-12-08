@@ -49,6 +49,20 @@ const input = (): HTMLTextAreaElement =>
 const sendButton = (): HTMLButtonElement =>
   screen.getByTestId(TEST_IDS.composerSend) as HTMLButtonElement;
 
+/** The composer's key hint, verbatim. It sits at the start of the bottom row. */
+const HINT = 'Enter sends · Shift+Enter newline · Esc interrupts';
+
+/**
+ * The composer's bottom row, located as the element that holds the hint. Found
+ * through the hint's text rather than a `styles.<key>` lookup, because the
+ * CSS-module stand-in under test answers a string for any key.
+ */
+function hintRow(): HTMLElement {
+  const row = screen.getByText(HINT).parentElement;
+  if (row === null) throw new Error('the composer hint has no parent row');
+  return row;
+}
+
 /**
  * A parent that behaves the way the frozen `WorkspaceActions` say the state
  * layer behaves: `setComposerText` is a local edit, `sendComposer` flips
@@ -160,11 +174,31 @@ describe('Composer — sending (criterion 2)', () => {
     expect(sendButton().getAttribute('aria-busy')).toBe('true');
   });
 
+  // Every state that keeps Send: open and idle, sending, and disabled while
+  // awaiting a permission decision.
+  it.each<[string, Partial<ComposerState>]>([
+    ['an open idle Pod', {}],
+    ['a sending Pod', { sending: true }],
+    ['a Pod awaiting permission', { disabled: true, disabledReason: 'awaiting-permission' }],
+  ])("keeps Send as the last element of the hint's row for %s, with no Start, Resume or Reconnect", (_label, overrides) => {
+    render(<Composer state={composerState(overrides)} onChange={vi.fn()} onSend={vi.fn()} onInterrupt={vi.fn()} onReconnect={vi.fn()} onStart={vi.fn()} commands={[]} />);
+    const row = hintRow();
+    expect(sendButton().parentElement).toBe(row);
+    expect(row.lastElementChild).toBe(sendButton());
+    expect(screen.queryByTestId(COMPOSER_START_TEST_ID)).toBeNull();
+    expect(screen.queryByTestId(COMPOSER_RECONNECT_TEST_ID)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Resume' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Reconnect' })).toBeNull();
+  });
+
+  // The third column says whether Send is rendered: a beached or closed Pod
+  // shows its way back in Send's slot instead.
   it.each([
-    ['beached' as const, 'beached'],
-    ['closed' as const, 'stopped'],
-    ['awaiting-permission' as const, 'permission'],
-  ])('explains a disabled composer (%s) instead of swallowing input', async (reason, fragment) => {
+    ['beached' as const, 'beached', false],
+    ['closed' as const, 'stopped', false],
+    ['awaiting-permission' as const, 'permission', true],
+  ])('explains a disabled composer (%s) instead of swallowing input', async (reason, fragment, sendRendered) => {
     const user = userEvent.setup();
     const onSend = vi.fn();
     render(
@@ -181,12 +215,24 @@ describe('Composer — sending (criterion 2)', () => {
 
     const note = screen.getByTestId('composer-disabled-note');
     expect(note.textContent).toContain(fragment);
-    expect(sendButton().disabled).toBe(true);
+    if (sendRendered) {
+      expect(sendButton().disabled).toBe(true);
+    } else {
+      // The row is on screen and ends in a button, so the absence of Send is
+      // not an unrendered row.
+      expect(hintRow().lastElementChild?.tagName).toBe('BUTTON');
+      expect(screen.queryByTestId(TEST_IDS.composerSend)).toBeNull();
+    }
     expect(input().readOnly).toBe(true);
     // The note is wired to the field, so it is announced and not merely painted.
     expect(input().getAttribute('aria-describedby')).toContain(note.id);
 
-    await user.click(sendButton());
+    if (sendRendered) {
+      await user.click(sendButton());
+    } else {
+      await user.click(input());
+      await user.keyboard('{Enter}');
+    }
     expect(onSend).not.toHaveBeenCalled();
   });
 
@@ -376,6 +422,18 @@ describe('Composer — Reconnect on a beached Pod', () => {
     expect(onReconnect).toHaveBeenCalledTimes(1);
   });
 
+  it("puts Reconnect in Send's slot for 'beached', as the last element of the hint's row, and renders no Send", () => {
+    renderFor('beached', vi.fn());
+
+    // Present first: the control and the row are on screen, so the absence
+    // below is about Send and not about an unrendered composer.
+    const control = screen.getByTestId(COMPOSER_RECONNECT_TEST_ID);
+    const row = hintRow();
+    expect(control.parentElement).toBe(row);
+    expect(row.lastElementChild).toBe(control);
+    expect(screen.queryByTestId(TEST_IDS.composerSend)).toBeNull();
+  });
+
   it("calls onReconnect once when the 'beached' control is clicked", async () => {
     const user = userEvent.setup();
     const onReconnect = vi.fn();
@@ -449,6 +507,22 @@ describe('Composer — Start or Resume on a closed Pod', () => {
     expect(screen.getByRole('button', { name })).toBe(startControl());
   });
 
+  // Both members of `PodStartVerb`.
+  it.each<PodStartVerb>(['start', 'resume'])(
+    "puts the control for startVerb '%s' in Send's slot, as the last element of the hint's row, and renders no Send",
+    (startVerb) => {
+      renderClosed(startVerb);
+
+      // Present first: the control and the row are on screen, so the absence
+      // below is about Send and not about an unrendered composer.
+      const control = startControl();
+      const row = hintRow();
+      expect(control.parentElement).toBe(row);
+      expect(row.lastElementChild).toBe(control);
+      expect(screen.queryByTestId(TEST_IDS.composerSend)).toBeNull();
+    },
+  );
+
   // Every member of `ComposerState['disabledReason']` other than 'closed', each
   // with the `startVerb` the contract pairs it with.
   it.each([null, 'awaiting-permission' as const, 'beached' as const])(
@@ -475,14 +549,16 @@ describe('Composer — Start or Resume on a closed Pod', () => {
     },
   );
 
-  it('places the control after the disabled note and before the disabled Send button', () => {
+  it("places the control after the disabled note, in Send's slot at the end of the hint's row", () => {
     renderClosed('start');
     const note = screen.getByTestId('composer-disabled-note');
     const control = startControl();
+    const row = hintRow();
 
     expect(note.compareDocumentPosition(control) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
-    expect(control.compareDocumentPosition(sendButton()) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
-    expect(sendButton().hasAttribute('disabled')).toBe(true);
+    expect(control.parentElement).toBe(row);
+    expect(row.lastElementChild).toBe(control);
+    expect(screen.queryByTestId(TEST_IDS.composerSend)).toBeNull();
   });
 
   it('is reached by Tab from the textarea and operated by Enter, calling only onStart', async () => {
