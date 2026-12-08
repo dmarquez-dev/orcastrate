@@ -10,24 +10,26 @@
  * code into the renderer program to buy one string. What was NOT sound was the
  * test coverage over it: the filter's copy was pinned against a hard-coded
  * literal and against a fixture whose payload was also hard-coded, so NOTHING
- * IN THE CHAIN READ THE PRODUCER. Verified this session by renaming the
- * producer's marker to `startup_reconciliation_v2` on the pre-change tree: all
- * 199 renderer transcript tests stayed green while the reconciliation notice
- * went back to being hidden by the default filter — the exact regression
- * escalation E5 was raised to prevent.
+ * IN THE CHAIN READ THE PRODUCER. Renaming the producer's marker to
+ * `startup_reconciliation_v2` on that tree left the renderer's transcript tests
+ * green while the reconciliation notice went back to being hidden by the
+ * default filter — the regression a single definition exists to prevent.
  *
  * `src/shared/**` is included by BOTH `tsconfig.node.json` and
  * `tsconfig.web.json`, which makes it the only place a value can sit and be
  * read by main and renderer alike. The duplication is therefore deleted rather
  * than re-justified, and both sites now re-export this binding.
  *
- * WHY IT IS NOT UNDER `contracts/`. It is a RUNTIME VALUE, not a contract.
- * Everything under `src/shared/contracts/` is a frozen interface copied
- * verbatim out of an earlier session's artifacts and never edited afterwards;
- * adding a live const there would make a frozen file mutable. This module is
- * consequently THE FIRST NON-CONTRACT MEMBER of `src/shared/`, a convention
- * change the user ratified at Gate 2 of session
- * `2026-10-09-orcastrate-guard-hardening`.
+ * WHY IT IS NOT UNDER `contracts/`. A module belongs under
+ * `src/shared/contracts/` when it is the INTERFACE OF A BOUNDARY between a
+ * producer and its consumers: such a file opens with a `CONTRACT —` header that
+ * names the boundary and declares the file frozen. Holding a runtime value does
+ * not keep a module out of `contracts/` — `contracts/ipc.ts` exports
+ * `INVOKE_CHANNELS` — but this module is no boundary's interface. No contract
+ * declares the marker: `contracts/events.ts` leaves `SystemPayload.subtype` a
+ * free string, and this module supplies one value for it that both programs
+ * read. So it sits directly under `src/shared/`, outside `contracts/`, with no
+ * `CONTRACT` header.
  *
  * WHAT MAY BE IMPORTED HERE: nothing, or `import type` from
  * `src/shared/contracts/**` only. A reach into `src/main/**` or

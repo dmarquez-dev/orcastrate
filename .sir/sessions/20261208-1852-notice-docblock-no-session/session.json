@@ -1,0 +1,32 @@
+{
+  "id": "20261208-1852-notice-docblock-no-session",
+  "name": "notice-docblock-no-session",
+  "scope": "small",
+  "branchType": "docs",
+  "status": "WRAPPED",
+  "criteria": [
+    "C1: `git grep -n guard-hardening -- src` prints nothing (1 line at base 751a868: `src/shared/startup-reconciliation-notice.ts:30`).",
+    "C2: `grep -nE 'this session|escalation E[0-9]|Gate [0-9]|[0-9]{4}-[0-9]{2}-[0-9]{2}-|[0-9]{8}-[0-9]{4}' src/shared/startup-reconciliation-notice.ts` prints nothing (4 lines at base 751a868: 13, 17, 29, 30).",
+    "C3: The `WHY IT IS NOT UNDER contracts/` paragraph (base lines 24-30) states the placement rule for this module without naming a session, a gate or a ratification, and without either premise that is false at base 751a868: that files under `src/shared/contracts/` are never edited after they are copied in (`git log --oneline -- src/shared/contracts | wc -l` prints 31), or that a runtime value under `src/shared/contracts/` would be new (`git grep -n \"^export const\" -- src/shared/contracts | wc -l` prints 8). It does not state as a present rule that this module is the only non-contract member of `src/shared/` (`src/shared/conversation-boundary.ts` is a second at base).",
+    "C4: The opening paragraphs (base lines 5-17) keep the history they record: the marker had two declarations, the tests over the filter's copy never read the producer, and renaming the producer's marker left the renderer's transcript tests green while the notice went back to being hidden. They drop `this session`, `escalation E5` and the count `199`, which this session did not measure.",
+    "C5: Nothing outside the opening docblock (base lines 1-36) changes: `STARTUP_RECONCILIATION_SUBTYPE`, `STARTUP_RECONCILIATION_REASON` and their docblocks (base lines 38-64) are byte-identical, and `WHAT MAY BE IMPORTED HERE` (base lines 32-35) is unchanged. Instrument: the reviewer runs `git -C <repo> diff 751a868 -- src/shared/startup-reconciliation-notice.ts` and checks that every hunk lies inside base lines 1-31.",
+    "C6: `npm --prefix C:/Users/dmarq/Development/Repos/orcastrate run typecheck` exits 0, and `npm --prefix C:/Users/dmarq/Development/Repos/orcastrate test -- tests/unit/pod-manager/marker-single-definition.test.ts src/main/lane/purity.test.ts` passes, its RUN line naming the repository root."
+  ],
+  "started": "2026-12-08T18:52:41Z",
+  "ended": "2026-12-08T19:10:02Z",
+  "integration": "pr",
+  "pushed": true,
+  "parent": null,
+  "children": [],
+  "runs": [
+    {
+      "cc": "bb7f0c93-96aa-4e32-8b76-b6294ef82e8a",
+      "phase": "small",
+      "sir": "1.0.62",
+      "started": "2026-12-08T18:52:41Z",
+      "ended": "2026-12-08T19:10:02Z",
+      "outcome": "complete"
+    }
+  ],
+  "metrics": { "userInteractions": 2, "escalationsRaised": 0, "reviewRounds": 0 }
+}
