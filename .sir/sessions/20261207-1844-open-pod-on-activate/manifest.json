@@ -1,0 +1,228 @@
+{
+  "session": "20261207-1844-open-pod-on-activate",
+  "createdAt": "2026-12-07T19:52:02Z",
+  "track": "standard",
+  "baseBranch": "main",
+  "contracts": [
+    "contracts/composer-closed.ts",
+    "contracts/start-actions.ts",
+    "contracts/reconciliation-reason.ts"
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "State layer: a closed Pod's composer is disabled with a start verb, sending never opens a Pod, openPod keeps a deleted Pod deleted",
+      "agent": "sir-frontend-engineer",
+      "domain": "frontend",
+      "owns": [
+        "src/renderer/src/contracts/renderer-state.ts",
+        "src/renderer/src/contracts/renderer-view.ts",
+        "src/renderer/src/state/store.ts",
+        "src/renderer/src/state/workspace-provider.tsx",
+        "src/renderer/src/state/workspace-provider.test.tsx",
+        "src/renderer/src/state/composer-send-open.test.ts",
+        "src/renderer/src/state/closed-pod-start.test.ts"
+      ],
+      "dependsOn": [],
+      "acceptance": [
+        "C1: `src/renderer/src/contracts/renderer-state.ts` exports `type PodStartVerb = 'start' | 'resume'`, its `ComposerState.disabledReason` is exactly `'beached' | 'closed' | 'awaiting-permission' | null`, and `ComposerState` has a member `startVerb: PodStartVerb | null`, each as declared in contract `composer-closed.ts`. Read from the file.",
+        "C2: `ComposerProps` in `src/renderer/src/contracts/renderer-view.ts` has a member `onStart(): void` whose docblock states the rule of `ComposerPropsAddition.onStart` in contract `composer-closed.ts`: rendered while `state.startVerb !== null` and for no other state, `data-testid` `COMPOSER_START_TEST_ID`, activation focuses the textarea and then calls `onStart` once. Read from the file.",
+        "C3: The docblocks of `ComposerState.sending`, `ComposerState.error`, `ComposerState.disabledReason`, `WorkspaceActions.openPod` and `WorkspaceActions.sendComposer` in `renderer-state.ts` state the rules of contracts `composer-closed.ts` and `start-actions.ts` in place, without naming a session or a path under `.sir/` (lesson 27). Evidence: `grep -c 'ENABLED' <worktree>/src/renderer/src/contracts/renderer-state.ts` prints 0 (1 at base, line 523); `grep -cE '20261207|\\.sir/' <worktree>/src/renderer/src/contracts/renderer-state.ts <worktree>/src/renderer/src/contracts/renderer-view.ts <worktree>/src/renderer/src/state/store.ts <worktree>/src/renderer/src/state/workspace-provider.tsx` prints 0 for each file (0 at base).",
+        "C4: `deriveComposer` derives `disabled: true`, `disabledReason: 'closed'` for a Pod listed as `'closed'`. Tested in `workspace-provider.test.tsx` by the `COMPOSER_BY_STATUS` table (`closed: 'false/null'` at base line 880), whose `closed` row now expects `'true/closed'`. Demonstrated discrimination: in `deriveComposer` (`src/renderer/src/state/workspace-provider.tsx`) make the `'closed'` branch derive `null`; run `npm --prefix <worktree> test -- src/renderer/src/state/workspace-provider.test.tsx` and report the `closed` row failing; revert and read the site back.",
+        "C5: `deriveComposer` derives `startVerb` per contract `composer-closed.ts`. A test in `workspace-provider.test.tsx` mounts ONE `pods.list` reply holding two closed Pods, one with `ccSessionId: null` and one with a string `ccSessionId`, and reads `startVerb` `'start'` for the first and `'resume'` for the second by switching the active Pod with `setActivePod`. Demonstrated discrimination: swap the two values in the `startVerb` derivation in `deriveComposer`; the same command fails this test; revert and read the site back.",
+        "C6: `startVerb` is covered for every member of `PodStatus`: a test in `workspace-provider.test.tsx` keyed by an exhaustive `Record<PodStatus, …>` (the `COMPOSER_BY_STATUS` shape) expects `null` for `'idle'`, `'running'`, `'waiting'` and `'beached'`, and a non-null verb for `'closed'`. Read from the file.",
+        "C7: A Pod that the Pod list does not hold, made active, derives `disabledReason: 'closed'` and `startVerb: 'start'`, as contract `composer-closed.ts` states. Tested in `workspace-provider.test.tsx`.",
+        "C8: `startVerb` is computed, never stored (frontend discipline, State ownership: \"Derived values are computed, never stored\"): `grep -c 'startVerb' <worktree>/src/renderer/src/state/store.ts` prints 0.",
+        "C9: The workspace-provider tests that pinned an enabled closed composer are rewritten to the new verdict, keeping each test's subject: I3 (`:694-708` at base), I4 (`:710-733`), I5 (`:735`), the ladder test `disables the composer with the most specific reason` (`:516-558`), and `does not open the tab until main answers the open, and opens it when it does` (`:808`), with their comments (`:517`, `:706`, `:724-725`, `:810-811`, `:866-872`). Evidence: `grep -ciE 'is what opens|opened only by a send|opens on the next send|SENDING OPENS|opensFirst|Send a message to start|first message sent from its composer|started by sending|by sending it a message' <worktree>/src/renderer/src/state/workspace-provider.test.tsx` prints 0 (5 at base).",
+        "C10: `sendComposer` on a Pod listed as `'closed'`, with non-empty text, issues no IPC: `api.calls.podSend`, `api.calls.podOpen` and `api.calls.podReconnect` are all empty, and it resolves `{ ok: false, error }` with `error` equal to `{ code: 'NOT_RUNNING', message: 'Start or resume this Pod before sending a message.' }`. Tested in `src/renderer/src/state/closed-pod-start.test.ts`. Demonstrated discrimination: delete the closed-Pod refusal in `sendComposer` (`src/renderer/src/state/store.ts`); run `npm --prefix <worktree> test -- src/renderer/src/state/closed-pod-start.test.ts` and report this test failing on `podSend`; revert and read the site back.",
+        "C11: In the same closed-Pod refusal, the error object resolved and the object in the Pod's `ComposerState.error` (`composerError`) are the same object (`toBe`). Tested in `closed-pod-start.test.ts`.",
+        "C12: In the same closed-Pod refusal, the Pod's draft is kept (`composerText` unchanged) and `composerSending` is `false` both while and after the call. Tested in `closed-pod-start.test.ts`.",
+        "C13: `sendComposer` on a closed Pod with whitespace-only text resolves the base `INVALID_ARGUMENT` error `'Type a message before sending.'`, not the closed refusal, so the empty-text check stays first. Tested in `closed-pod-start.test.ts`.",
+        "C14: For each of `'idle'`, `'running'`, `'waiting'` and `'beached'`, `sendComposer` issues exactly `pods.send(podId, text)` and no `pods.open` and no `pods.reconnect` (the four cases carried from `composer-send-open.test.ts:154-172` at base). Tested in `closed-pod-start.test.ts`.",
+        "C15: `sendComposer` for a Pod that `deletePod` removed, with a draft typed before the delete, issues no `pods.open` and no `pods.send`, and the Pod stays absent from `pods` (the case carried from `composer-send-open.test.ts:175-191` at base). Tested in `closed-pod-start.test.ts`.",
+        "C16: `store.ts` no longer holds the open-first branch: `grep -cE 'opensFirst|SENDING OPENS' <worktree>/src/renderer/src/state/store.ts` prints 0 (3 at base: lines 809, 838, 848), and `grep -c 'api.pods.open' <worktree>/src/renderer/src/state/store.ts` prints 1, the call in `openPod` (2 at base: lines 744 and 849).",
+        "C17: `openPod` keeps a deleted Pod deleted: with `pods.open` held pending, `deletePod` succeeding, and the open then resolving ok, the Pod is absent from `pods`, its runtime is `undefined`, and `openPod` resolves rather than rejects. Tested in `closed-pod-start.test.ts`, which also holds a positive control: the same held open, with no delete, applies the resolved Pod's status to the list. Isolating injection (lesson 20 shape): in `openPod` in `store.ts`, remove the tombstone check that guards `store.applyPod(result.value)`; the same command fails this test on the Pod being present; revert and read the site back.",
+        "C18: `openPod` whose `pods.open` fails resolves `{ ok: false, error }` with the bridge's own `IpcError` object (`toBe`), leaves the Pod's status in the list `'closed'`, and issues no `pods.reconnect`. Tested in `closed-pod-start.test.ts`.",
+        "C19: Activation opens nothing, preserved, newly tested in `closed-pod-start.test.ts`: (a) `refreshPods` whose reply lists a closed Pod first auto-selects it and `api.calls.podOpen` stays empty; (b) `createPod` followed by its `setActivePod` leaves `api.calls.podOpen` empty; (c) `setActivePod` on a listed closed Pod leaves `api.calls.podOpen` empty. Each is its own `it`, and the file holds a positive control in which a direct `openPod` call does record one `podOpen`, so an empty record is not a broken instrument.",
+        "C20: `src/renderer/src/state/composer-send-open.test.ts` no longer exists, and the header docblock of `closed-pod-start.test.ts` names every case of the base file and what became of it: the open-then-send and the sending-while-open-pending cases are replaced by the closed refusal (C10-C12), the failed-open case moved to `openPod` (C18), the other-statuses and deleted-Pod cases are carried (C14, C15), and the delete-while-open-pending case moved to `openPod` (C17). The header names no session (lesson 27). Read from the files.",
+        "C21: `grep -ciE 'is what opens|opened only by a send|opens on the next send|SENDING OPENS|opensFirst|Send a message to start|first message sent from its composer|started by sending|by sending it a message' <worktree>/src/renderer/src/contracts/renderer-state.ts <worktree>/src/renderer/src/state/store.ts <worktree>/src/renderer/src/state/workspace-provider.tsx <worktree>/src/renderer/src/state/closed-pod-start.test.ts` prints 0 for each file (1, 3 and 1 at base for the first three; `closed-pod-start.test.ts` does not exist at base). These phrasings are prohibited in new text too, the header C20 requires included: it describes the base file's cases without them.",
+        "C22: `npm --prefix <worktree> test -- src/renderer/src/state/ src/renderer/src/pods/wording.test.ts` exits 0. At base it printed 14 files and 342 tests passed. After this task it runs 14 files (composer-send-open.test.ts replaced by closed-pod-start.test.ts), and its `RUN` line names the worktree (lesson 30).",
+        "C23: `npm --prefix <worktree> run typecheck` prints no error line naming a file this task owns (errors in `src/renderer/src/composer/`, `src/renderer/src/App.tsx` and `src/renderer/src/__tests__/wording.e2e.test.tsx` are expected until T2, T4 and T6 land; the repo-wide gate is T7's). Evidence: the command's output piped to `grep -cE 'contracts/renderer-(state|view)\\.ts|state/(store|workspace-provider|closed-pod-start)'` prints 0, and the same output piped to `grep -c 'typecheck:web'` prints 2, so the web program ran (it runs only after `typecheck:node` passes; at base the output holds exactly 2 such lines)."
+      ]
+    },
+    {
+      "id": "T2",
+      "title": "Composer: closed note, Start or Resume control in Reconnect's position, focus to the textarea on activation",
+      "agent": "sir-frontend-engineer",
+      "domain": "frontend",
+      "owns": [
+        "src/renderer/src/composer/Composer.tsx",
+        "src/renderer/src/composer/Composer.module.css",
+        "src/renderer/src/composer/index.ts",
+        "src/renderer/src/composer/Composer.test.tsx",
+        "src/renderer/src/composer/Composer.suggestions.test.tsx",
+        "src/renderer/src/composer/Composer.styles.test.ts"
+      ],
+      "dependsOn": ["T1"],
+      "acceptance": [
+        "C1: `Composer.tsx` exports `COMPOSER_START_TEST_ID` with the value `'composer-start'`, and `src/renderer/src/composer/index.ts` re-exports it beside `COMPOSER_RECONNECT_TEST_ID`. Asserted by value in `Composer.test.tsx`.",
+        "C2: `DISABLED_COPY` in `Composer.tsx` has a `closed` entry, and `disabledMessage` returns exactly `'This Pod is stopped. Start or resume it before sending a message.'` for `{ disabled: true, disabledReason: 'closed' }`. Asserted against that literal in `Composer.test.tsx`.",
+        "C3: The `it.each` over disabled reasons in `Composer.test.tsx` (`:155-158` at base, `beached` and `awaiting-permission`) gains `closed`, so for a closed state the note shows, the textarea is read-only and described by the note, and Send is disabled and calls no `onSend` when clicked.",
+        "C4: A closed composer shows its draft: rendered with `text: 'kept'` and `disabledReason: 'closed'`, the textarea's `value` is `'kept'` and it is read-only. Tested in `Composer.test.tsx`.",
+        "C5: The Start control's text and accessible name are `'Start'` for `startVerb: 'start'` and `'Resume'` for `startVerb: 'resume'`, both rendered by ONE parameterized test over both members of `PodStartVerb`, each asserting `getByRole('button', { name })` is the element with `COMPOSER_START_TEST_ID`. Demonstrated discrimination: swap the two labels in `Composer.tsx`'s Start control; run `npm --prefix <worktree> test -- src/renderer/src/composer/Composer.test.tsx` and report both cases failing; revert and read the site back.",
+        "C6: The Start control is rendered for no state other than a closed one: a test over every member of `ComposerState['disabledReason']` with its contract-consistent `startVerb` (`null`, `'awaiting-permission'` and `'beached'` with `startVerb: null`) finds no `COMPOSER_START_TEST_ID` element and no button named `Start` or `Resume`. Demonstrated discrimination: widen the render condition so the control also renders when `disabledReason === 'beached'`; the same command fails the `beached` case; revert and read the site back.",
+        "C7: The Reconnect control is rendered for no closed state: the `it.each` at `Composer.test.tsx:350` (`null` and `'awaiting-permission'` at base, commented 'Every other member') gains `'closed'`, so a closed composer offers no Reconnect and Tab never reaches one.",
+        "C8: Placement mirrors Reconnect (contract `composer-closed.ts`, PLACEMENT): in a closed composer the Start control follows the `composer-disabled-note` element in document order and precedes the `TEST_IDS.composerSend` button, which is rendered with the `disabled` attribute. Tested with `compareDocumentPosition` in `Composer.test.tsx`.",
+        "C9: Keyboard alone (frontend discipline, Accessibility floor: \"Every interactive element is reachable and operable by keyboard alone\"): in a closed composer, Tab from the textarea lands on the Start control, and Enter on it calls `onStart` exactly once and calls neither `onSend` nor `onReconnect`. Tested in `Composer.test.tsx`.",
+        "C10: A click on the Start control calls `onStart` exactly once. Tested in `Composer.test.tsx`.",
+        "C11: Focus moves to the textarea when the Start control is activated (frontend discipline, Accessibility floor: \"Focus is visible, and it moves predictably after an action that changes what is on screen\"; precedent `handleSend` at `Composer.tsx:225-231`): after a click on the control, `document.activeElement` is the textarea. Demonstrated discrimination: remove the focus call from the Start control's handler; the C5 command fails this test; revert and read the site back.",
+        "C12: The slash-command list does not open for a closed composer, preserved, newly tested in `Composer.suggestions.test.tsx`: with `disabled: true`, `disabledReason: 'closed'`, `startVerb: 'start'`, text `'/'`, a non-empty `commands` list and the textarea focused, no listbox is rendered; the same test renders the same text, commands and focus with `disabled: false` and finds the listbox (positive control).",
+        "C13: `Composer.tsx`'s header docblock (`:14-16` at base) states the closed Pod's Start or Resume control beside the beached Pod's Reconnect, and the `COMPOSER_START_TEST_ID` docblock states when it renders, without naming a session or a `.sir/` path: `grep -cE '20261207|\\.sir/' <worktree>/src/renderer/src/composer/Composer.tsx` prints 0.",
+        "C14: `Composer` stays a pure function of its props (frontend discipline, Component boundaries: \"Props are an interface. A component reaching around its props into global state cannot be reused or tested\"): `grep -cE \"^import .*from '\\.\\./state\" <worktree>/src/renderer/src/composer/Composer.tsx` prints 0 (0 at base), and the control's label comes from `state.startVerb`.",
+        "C15: `npm --prefix <worktree> test -- src/renderer/src/composer/Composer.test.tsx src/renderer/src/composer/Composer.suggestions.test.tsx src/renderer/src/composer/Composer.styles.test.ts` exits 0, its `RUN` line naming the worktree. At base it printed 3 files and 54 tests passed. It does not include `exit-command.app.test.tsx`, which mounts `App` and is T4's.",
+        "C16: `npm --prefix <worktree> run typecheck` prints no error line naming a file this task owns: the output piped to `grep -cE 'src/renderer/src/composer/(Composer|index)'` prints 0, and piped to `grep -c 'typecheck:web'` prints 2 (the web program ran). Every `ComposerState` literal in the owned tests carries `startVerb` and every `<Composer>` render passes `onStart`."
+      ]
+    },
+    {
+      "id": "T3",
+      "title": "usePodStart: Start or Resume through openPod, notifications keyed pod-open",
+      "agent": "sir-frontend-engineer",
+      "domain": "frontend",
+      "owns": [
+        "src/renderer/src/pods/pod-lifecycle-actions.ts",
+        "src/renderer/src/pods/pod-lifecycle-actions.test.tsx"
+      ],
+      "dependsOn": ["T1"],
+      "acceptance": [
+        "C1: `src/renderer/src/pods/pod-lifecycle-actions.ts` exports `usePodStart(): (podId: PodId, verb: PodStartVerb) => Promise<boolean>`, importing `PodStartVerb` from `../contracts/renderer-state`, as contract `start-actions.ts` declares. Read from the file.",
+        "C2: The returned function issues `pods.open(podId)` exactly once and `pods.reconnect` never: `api.calls.podOpen` equals `[[podId]]` and `api.calls.podReconnect` equals `[]`. Tested in `pod-lifecycle-actions.test.tsx`. Demonstrated discrimination: in `usePodStart` call `actions.reconnectPod` in place of `actions.openPod`; run `npm --prefix <worktree> test -- src/renderer/src/pods/pod-lifecycle-actions.test.tsx` and report this test failing; revert and read the site back.",
+        "C3: On success the notice is worded for the verb: one parameterized test over both members of `PodStartVerb` expects `{ kind: 'info', message: 'Pod started: <title>', key: 'pod-open' }` for `'start'` and `'Pod resumed: <title>'` for `'resume'`, `<title>` taken from the resolved Pod (the stub resolves a title that differs from the listed one), and the function resolves `true`. Demonstrated discrimination: swap the two prefixes in `usePodStart`; the C2 command fails both cases; revert and read the site back.",
+        "C4: On a failed `pods.open` the function raises `{ kind: 'error', message: <the IpcError message verbatim>, key: 'pod-open' }`, raises no info notice, and resolves `false`. Tested in `pod-lifecycle-actions.test.tsx`. Demonstrated discrimination (lesson 55, on the failure path): change the key in `usePodStart`'s failure branch to `'pod-close'`; the C2 command fails this test; revert and read the site back.",
+        "C5: The function dismisses `'pod-open'` before `pods.open` is issued: the test records the dismiss and the invoke in one log and asserts their order.",
+        "C6: The file's header docblock (`:7-16` at base) names the start path beside the stop and reconnect paths, and `usePodStart` has a docblock stating contract `start-actions.ts`'s rules, without naming a session or a `.sir/` path: `grep -cE '20261207|\\.sir/' <worktree>/src/renderer/src/pods/pod-lifecycle-actions.ts` prints 0.",
+        "C7: `usePodStop` and `usePodReconnect` keep their behaviour: their existing tests in `pod-lifecycle-actions.test.tsx` (5 tests at base) are unchanged and pass. `npm --prefix <worktree> test -- src/renderer/src/pods/pod-lifecycle-actions.test.tsx` exits 0, its `RUN` line naming the worktree; at base it printed 1 file and 5 tests passed.",
+        "C8: `npm --prefix <worktree> run typecheck` prints no error line naming a file this task owns: the output piped to `grep -c 'pods/pod-lifecycle-actions'` prints 0, and piped to `grep -c 'typecheck:web'` prints 2 (the web program ran)."
+      ]
+    },
+    {
+      "id": "T4",
+      "title": "App wiring for Start or Resume, and the source docblocks that said a message starts a closed Pod",
+      "agent": "sir-frontend-engineer",
+      "domain": "frontend",
+      "owns": [
+        "src/renderer/src/App.tsx",
+        "src/renderer/src/pods/PodTab.tsx",
+        "src/renderer/src/pods/PodsChrome.tsx",
+        "src/renderer/src/composer/exit-command.app.test.tsx",
+        "src/renderer/src/pods/pod-start.app.test.tsx"
+      ],
+      "dependsOn": ["T2", "T3"],
+      "acceptance": [
+        "C1: `App.tsx` calls `usePodStart()` beside `usePodReconnect()` and passes `Composer` an `onStart` that calls the returned function with the active Pod's id and `composer.startVerb` (contract `start-actions.ts`, App wiring). Read from the file.",
+        "C2: In the assembled app, activating the control of a closed Pod whose `ccSessionId` is a string reads `Resume`, issues `pods.open` once for that Pod and no `pods.reconnect`, and raises the notice `Pod resumed: <title>`. Tested in the new `src/renderer/src/pods/pod-start.app.test.tsx`. Demonstrated discrimination: make `App.tsx`'s `onStart` call the reconnect function instead; run `npm --prefix <worktree> test -- src/renderer/src/pods/pod-start.app.test.tsx` and report this test failing; revert and read the site back.",
+        "C3: In the same file, ONE `pods.list` reply holds the C2 Pod and a closed Pod with `ccSessionId: null`; after a tab click to the second, its control reads `Start`, and activating it raises `Pod started: <title>`.",
+        "C4: After a successful Start in the assembled app (the stub's `pods.open` resolves a Pod whose status is open), the composer is enabled, the control is gone, and typing `hello` with the keyboard and no click lands in the textarea (`value` `'hello'`). Tested in `pod-start.app.test.tsx`.",
+        "C5: `App.tsx`'s `onSend` comment (`:297-308` at base) no longer describes `/exit` on a closed Pod, since a closed Pod's composer cannot send: `grep -c \"on a closed Pod main's stop is a no-op\" <worktree>/src/renderer/src/App.tsx` prints 0 (1 at base, line 299).",
+        "C6: `PodTab.tsx`'s docblock (`:63-66` at base) names the composer's Start or Resume control as what starts a closed Pod: `grep -c 'Sending a message' <worktree>/src/renderer/src/pods/PodTab.tsx` prints 0 (1 at base) and `grep -c 'Resume' <worktree>/src/renderer/src/pods/PodTab.tsx` prints at least 1 (0 at base).",
+        "C7: `PodsChrome.tsx`'s `handleCreate` docblock (`:176-180` at base) says the new Pod is selected and started by its composer's Start control: `grep -c 'first message sent from' <worktree>/src/renderer/src/pods/PodsChrome.tsx` prints 0 (1 at base) and `grep -c 'Start' <worktree>/src/renderer/src/pods/PodsChrome.tsx` prints at least 1. `handleSelect` (`:94-96`) is unchanged.",
+        "C8: `exit-command.app.test.tsx`'s `invokes pods.close for Alpha on /exit while Bravo's stop is still pending` (`:319-344` at base) lists Alpha with an open status, so no test in the file types into a closed Pod; the test's subject, two concurrent stops, is unchanged.",
+        "C9: No file this task owns names a session or a `.sir/` path: `grep -cE '20261207|\\.sir/' <worktree>/src/renderer/src/App.tsx <worktree>/src/renderer/src/pods/PodTab.tsx <worktree>/src/renderer/src/pods/PodsChrome.tsx <worktree>/src/renderer/src/pods/pod-start.app.test.tsx` prints 0 for each file.",
+        "C10: `npm --prefix <worktree> test -- src/renderer/src/pods/pod-start.app.test.tsx src/renderer/src/composer/exit-command.app.test.tsx src/renderer/src/pods/PodTab.source.test.ts src/renderer/src/pods/wording.test.ts` exits 0, its `RUN` line naming the worktree. At base, with `pod-start.app.test.tsx` not yet existing, it printed 3 files and 23 tests passed (`exit-command.app.test.tsx` holding 12 of them); after this task it runs 4 files.",
+        "C11: `npm --prefix <worktree> run typecheck` prints no error line naming a file this task owns: the output piped to `grep -cE 'App\\.tsx|pods/(PodTab|PodsChrome|pod-start)|exit-command'` prints 0, and piped to `grep -c 'typecheck:web'` prints 2 (the web program ran)."
+      ]
+    },
+    {
+      "id": "T5",
+      "title": "Startup-reconciliation notice: its last sentence follows the composer",
+      "agent": "sir-backend-engineer",
+      "domain": "backend",
+      "owns": [
+        "src/shared/startup-reconciliation-notice.ts",
+        "tests/unit/pod-manager/startup-reconciliation.test.ts",
+        "src/renderer/src/transcript/startup-reconciliation.test.tsx"
+      ],
+      "dependsOn": [],
+      "acceptance": [
+        "C1: `STARTUP_RECONCILIATION_REASON` in `src/shared/startup-reconciliation-notice.ts` equals exactly the value contract `reconciliation-reason.ts` declares, whose last sentence is `Start or resume this Pod to run it again.`; its first two sentences are unchanged from base character for character. Asserted verbatim as a literal in `tests/unit/pod-manager/startup-reconciliation.test.ts`.",
+        "C2: The constant's docblock (`:49-59` at base) ties the last sentence to the closed Pod's read-only composer and its Start or Resume control, keeps the rule to reword it only together with that composer behaviour, and names no session or `.sir/` path: `grep -cE '20261207|\\.sir/' <worktree>/src/shared/startup-reconciliation-notice.ts` prints 0.",
+        "C3: The comment at `tests/unit/pod-manager/startup-reconciliation.test.ts:134-139` (base) states the new reason for the sentence, and the verbatim literal at `:140-144` is the new sentence, written as a literal and not an import.",
+        "C4: The verbatim literal at `src/renderer/src/transcript/startup-reconciliation.test.tsx:63` (base) is the new last sentence, written as a literal and not an import.",
+        "C5: `grep -rciE 'is what opens|opened only by a send|opens on the next send|SENDING OPENS|opensFirst|Send a message to start|first message sent from its composer|started by sending|by sending it a message' <worktree>/src/shared/startup-reconciliation-notice.ts <worktree>/tests/unit/pod-manager/startup-reconciliation.test.ts <worktree>/src/renderer/src/transcript/startup-reconciliation.test.tsx` prints 0 for each file (3, 2 and 1 at base).",
+        "C6: Demonstrated discrimination: with the pins updated, put the base last sentence back into `STARTUP_RECONCILIATION_REASON` (the constant's last string fragment); run `npm --prefix <worktree> test -- tests/unit/pod-manager/startup-reconciliation.test.ts src/renderer/src/transcript/startup-reconciliation.test.tsx` and report the unit test file `tests/unit/pod-manager/startup-reconciliation.test.ts` failing on the literal; revert and read the site back. The renderer file is not expected to fail: it pins the wording as its own local literal against rendered output by design (C4) and never reads the constant.",
+        "C7: The same command exits 0 after the change, its `RUN` line naming the worktree. At base it printed 2 files and 18 tests passed.",
+        "C8: Main still reads the value through the constant, preserved: `grep -c 'reason: STARTUP_RECONCILIATION_REASON' <worktree>/src/main/pod-manager/pod-manager.ts` prints 1 (1 at base, line 348).",
+        "C9: `npm --prefix <worktree> run typecheck` prints no error line naming a file this task owns: the output piped to `grep -c 'startup-reconciliation'` prints 0, and piped to `grep -c 'typecheck:web'` prints 2 (both programs ran: `src/shared/**` is in both)."
+      ]
+    },
+    {
+      "id": "T6",
+      "title": "Rewrite the integration tests that start a closed Pod by sending: pod-open, pod-controls, pod-lifecycle, wording",
+      "agent": "sir-test-engineer",
+      "domain": "test",
+      "owns": [
+        "src/renderer/src/__tests__/pod-open.e2e.test.tsx",
+        "src/renderer/src/__tests__/pod-controls.e2e.test.tsx",
+        "src/renderer/src/__tests__/wording.e2e.test.tsx",
+        "src/renderer/src/pods/pod-lifecycle.test.tsx"
+      ],
+      "dependsOn": ["T4"],
+      "acceptance": [
+        "C1: `pod-open.e2e.test.tsx`'s header (`:2-28` at base) states that a listed closed Pod is started only by its composer's Start or Resume control, and that a message never opens it. Read from the file.",
+        "C2: After a restart (`pods.list` of `POD_ALPHA` and `POD_BRAVO`), the active closed Pod's composer is read-only, its note reads exactly `This Pod is stopped. Start or resume it before sending a message.`, its control reads `Start` (`POD_ALPHA.ccSessionId` is null), Send has the `disabled` attribute, and `api.calls.podOpen` is empty, so the startup auto-select opened nothing. Tested in `pod-open.e2e.test.tsx`, replacing `:138-151` at base.",
+        "C3: ONE `pods.list` reply holding a closed Pod with `ccSessionId: null` and a closed Pod with a string `ccSessionId`: the first's control reads `Start`; after a tab click the second's reads `Resume`, and `api.calls.podOpen` is still empty, so a tab click opened nothing. Tested in `pod-open.e2e.test.tsx`.",
+        "C4: Keyboard alone: from the read-only textarea, Tab reaches the control and Enter issues `pods.open` once for the active Pod and no `pods.reconnect`. Tested in `pod-open.e2e.test.tsx`, replacing `:153-184` at base.",
+        "C5: The restart drive (`:285-304` at base) goes from an unopened Pod to a sent message through the control: Start, then once the composer is enabled, `hello` and Enter issue `pods.send(ALPHA_ID, 'hello')`, and `api.calls.podOpen` equals `[[ALPHA_ID]]`, issued by the Start and not by the send.",
+        "C6: A failed Start (`failInvoke('podOpen', …)`) shows main's message verbatim in the notification viewport, issues no `pods.send`, keeps the Pod listed with its control offered, and a second activation after `clearInvokeFailure('podOpen')` issues the second `pods.open`. Tested in `pod-open.e2e.test.tsx`, replacing `:255-283` at base.",
+        "C7: From ONE reply holding a beached and a closed Pod (`afterBeaching`), the beached Pod's composer offers Reconnect and no Start or Resume control, and Reconnect issues `pods.reconnect` and no `pods.open`. Tested in `pod-open.e2e.test.tsx` (`:186-253` at base).",
+        "C8: From the same reply, the closed Pod's composer offers the Start control and no Reconnect, and the control issues `pods.open` and no further `pods.reconnect`.",
+        "C9: An open Pod (status `'idle'`) shows an enabled Send and neither a Start or Resume control nor Reconnect. Tested in `pod-open.e2e.test.tsx`.",
+        "C10: A draft survives a close: an `'idle'` Pod with the draft `half` typed, then a `podStatus` push carrying `'closed'`, shows a read-only textarea whose value is `half`, with the closed note; Enter then issues no `pods.send` and no `pods.open`. Tested in `pod-open.e2e.test.tsx`.",
+        "C11: `pod-controls.e2e.test.tsx`: the header item 3 (`:19-22` at base) and the test `records pods.create and no pods.open, then opens on the first message sent` (`:346-381`) are rewritten so creating records `pods.create` and no `pods.open` (the post-Create activation opens nothing), the created Pod's composer is read-only with a Start control, and the Start control then records `pods.open` for the created id before a send records `pods.send`.",
+        "C12: `pod-controls.e2e.test.tsx`'s `routes the beached Pod to reconnect and the stopped one to open, from the same list reply` (`:266-283` at base) reaches `pods.open` for the closed Pod through its Start control, not through a send.",
+        "C13: `pod-lifecycle.test.tsx`: the header item 1 (`:6-10` at base) and the tests at `:86-103`, `:119-136`, `:170-187`, `:243-262` and `:454-474` are rewritten so a closed Pod is started by its control, its composer is read-only with the note and the control, and the delete-route test reaches its send through Start. Each named test still exists under a name that states the new behaviour (test discipline, Naming: \"The name must not claim more than the test checks\").",
+        "C14: `wording.e2e.test.tsx`: the docblock at `:234-238` (base) states that a beached Pod's and a closed Pod's composers are both disabled by status, each with its own sentence and control; the loop at `:303-321` covers `idle`, `running` and `waiting` only; and a new test pins the closed sentence twice, against the literal `This Pod is stopped. Start or resume it before sending a message.` and against `disabledMessage` for a closed state, then shows it verbatim in the note of a Pod main reported as closed.",
+        "C15: `wording.e2e.test.tsx`: the control names `Start` and `Resume` are pinned as local literals against the rendered buttons of a closed Pod with a null and with a string `ccSessionId`, and `offers Reconnect, by name, … nothing in a merely closed one's` (`:417-433` at base) is renamed and asserts the closed Pod offers its Start control and no Reconnect.",
+        "C16: `grep -ciE 'is what opens|opened only by a send|opens on the next send|SENDING OPENS|opensFirst|Send a message to start|first message sent from its composer|started by sending|by sending it a message' <worktree>/src/renderer/src/__tests__/pod-open.e2e.test.tsx <worktree>/src/renderer/src/__tests__/pod-controls.e2e.test.tsx <worktree>/src/renderer/src/__tests__/wording.e2e.test.tsx <worktree>/src/renderer/src/pods/pod-lifecycle.test.tsx` prints 0 for each file (0, 1, 2 and 1 at base).",
+        "C17: Reviewer-reproduced discrimination (the defects live in peer files this task cannot write): (a) in `deriveComposer` (`src/renderer/src/state/workspace-provider.tsx`) make status `'closed'` derive `null`; run the C18 command and record which of C2, C3, C8, C11, C13 and C14's tests fail (each must); revert and read back. (b) In `App.tsx`'s `onStart`, call the reconnect function; C4's and C8's tests must fail; revert and read back. One injection live at a time, output kept in `reviews/T6.md`.",
+        "C18: `npm --prefix <worktree> test -- src/renderer/src/__tests__/pod-open.e2e.test.tsx src/renderer/src/__tests__/pod-controls.e2e.test.tsx src/renderer/src/__tests__/wording.e2e.test.tsx src/renderer/src/pods/pod-lifecycle.test.tsx` exits 0, its `RUN` line naming the worktree. At base it printed 4 files and 52 tests passed.",
+        "C19: `npm --prefix <worktree> run typecheck` prints no error line naming a file this task owns: the output piped to `grep -cE '__tests__/(pod-open|pod-controls|wording)|pods/pod-lifecycle\\.test'` prints 0, and piped to `grep -c 'typecheck:web'` prints 2 (the web program ran). `wording.e2e.test.tsx`'s `ComposerState` literal (`:249-256` at base) carries `startVerb: null`."
+      ]
+    },
+    {
+      "id": "T7",
+      "title": "Rewrite failure-paths, message-alerting, relaunch and pod-stop for Start or Resume; repo-wide gates",
+      "agent": "sir-test-engineer",
+      "domain": "test",
+      "owns": [
+        "src/renderer/src/__tests__/failure-paths.e2e.test.tsx",
+        "src/renderer/src/__tests__/message-alerting.e2e.test.tsx",
+        "src/renderer/src/__tests__/relaunch.e2e.test.tsx",
+        "src/renderer/src/__tests__/pod-stop.e2e.test.tsx"
+      ],
+      "dependsOn": ["T5", "T6"],
+      "acceptance": [
+        "C1: `failure-paths.e2e.test.tsx`: the every-affordance drive (`:455-464` at base) activates the created Pod's Start control before it types and sends, and its comment says so, so the sweep `puts the %s failure on screen if and only if that channel is not on the surface-less allowlist` (`:574-575`) passes for `podOpen`.",
+        "C2: The same sweep passes for `podSend`.",
+        "C3: The same sweep passes for `podClose`.",
+        "C4: `failure-paths.e2e.test.tsx`'s `shows the pods.open failure in the composer when a send cannot start the Pod, keeping the draft` (`:717-740` at base) and its comment (`:701-716`) are replaced by a test in which a failed Start shows main's message verbatim in the notification viewport, issues no `pods.send`, and keeps the Pod listed.",
+        "C5: `failure-paths.e2e.test.tsx`'s `shows the pods.send failure in the composer without losing the draft` (`:864-895` at base) reaches its send through create, then Start, then the send; `api.calls.podOpen` has length 1, issued by Start; its comment (`:872-875`) says so.",
+        "C6: `message-alerting.e2e.test.tsx` row S4 (`:287-311` at base) becomes: a successful Start raises exactly one info notification, `Pod started: Alpha`, as a local literal.",
+        "C7: A successful Resume (a closed Pod with a string `ccSessionId`) raises exactly one info notification, `Pod resumed: <title>`, as a local literal. Tested in `message-alerting.e2e.test.tsx`.",
+        "C8: `message-alerting.e2e.test.tsx` row E2 (`:405-434` at base) becomes: a failed Start raises main's message verbatim as an error notification in the viewport, shows no `composer-error`, and leaves no alert in the Pod header.",
+        "C9: The verbatim reconciliation sentences at `message-alerting.e2e.test.tsx:545` and `relaunch.e2e.test.tsx:144` (base) are T5's new last sentence, written as literals.",
+        "C10: `relaunch.e2e.test.tsx`'s `reads Orphaned, leaves the composer writable…` (`:487` at base, symptom 2 at `:524-529`) asserts the reconciled closed Pod's composer is read-only with the closed note and its Start or Resume control, and is renamed to say so.",
+        "C11: In the relaunch world, activating that control issues `pods.open` once for the reconciled Pod (`world.calls.podOpen`), after which its composer is enabled. Tested in `relaunch.e2e.test.tsx`.",
+        "C12: `relaunch.e2e.test.tsx`'s `drops the live session when the surviving Pod is stopped with /exit, leaving its composer writable` (`:629-659` at base) asserts that after the stop the composer is read-only with the closed note and the control, and is renamed to say so.",
+        "C13: `relaunch.e2e.test.tsx`'s `changes no Pod, writes no notice, and leaves the Pod at rest closed with a writable composer` (`:700` at base) asserts the at-rest closed Pod's composer is read-only with the control, and is renamed to say so.",
+        "C14: `pod-stop.e2e.test.tsx`'s `offers Delete and a writable composer on the stopped Pod, …` (`:598` at base) asserts the stopped Pod's composer is read-only with its control, and is renamed to say so.",
+        "C15: `pod-stop.e2e.test.tsx`'s describe `reopening a stopped Pod by sending it a message` (`:909` at base) and its test `restarts the Matriarch row from zero …` (`:910`, comment `:936`) reopen the Pod through its control, and `world.calls.podOpen` equals the stopped Pod once.",
+        "C16: Reviewer-reproduced discrimination (the defect lives in a peer file): in `deriveComposer` (`src/renderer/src/state/workspace-provider.tsx`) make status `'closed'` derive `null`; run the C18 command and record that the tests of C4, C6, C8, C10, C12, C13 and C14 fail; revert and read back. Output kept in `reviews/T7.md`.",
+        "C17: Repo-wide census guard: `grep -rniE 'is what opens|opened only by a send|opens on the next send|SENDING OPENS|opensFirst|Send a message to start|first message sent from its composer|started by sending|by sending it a message' <worktree>/src <worktree>/tests` prints nothing (24 lines in 13 files at base). Control in the same run: `grep -c 'Reconnect it before sending a message' <worktree>/src/renderer/src/composer/Composer.tsx` prints 1, so the beached copy is preserved and the instrument reads the tree.",
+        "C18: `npm --prefix <worktree> test -- src/renderer/src/__tests__/failure-paths.e2e.test.tsx src/renderer/src/__tests__/message-alerting.e2e.test.tsx src/renderer/src/__tests__/relaunch.e2e.test.tsx src/renderer/src/__tests__/pod-stop.e2e.test.tsx` exits 0, its `RUN` line naming the worktree. At base it printed 4 files and 113 tests passed.",
+        "C19: Repo-wide: `npm --prefix <worktree> test` exits 0. At base it printed 196 files and 3113 tests passed; after the session it runs 197 files (`composer-send-open.test.ts` replaced by `closed-pod-start.test.ts`, and `pod-start.app.test.tsx` added).",
+        "C20: Repo-wide: `npm --prefix <worktree> run typecheck` exits 0.",
+        "C21: No session id or `.sir/` path entered `src` or `tests`: `grep -rnE '20261207-1844|open-pod-on-activate|\\.sir/' <worktree>/src <worktree>/tests` prints nothing (nothing at base)."
+      ]
+    }
+  ]
+}
