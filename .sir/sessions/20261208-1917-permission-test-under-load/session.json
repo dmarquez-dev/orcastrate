@@ -1,0 +1,35 @@
+{
+  "id": "20261208-1917-permission-test-under-load",
+  "name": "permission-test-under-load",
+  "scope": "small",
+  "branchType": "fix",
+  "status": "WRAPPED",
+  "criteria": [
+    "C1: Before changing anything, the implementer runs the test alone three times with `npm --prefix C:/Users/dmarq/Development/Repos/orcastrate test -- src/renderer/src/__tests__/permissions.e2e.test.tsx --reporter=verbose`, measures where `badges the asking Pod while another Pod is active, then answers with a trimmed reason and clears` spends its time, and names in its report the step or steps that account for most of it, with figures; after the change it reports three alone runs again (this session measured 1178 ms alone at base 804c255).",
+    "C2: The fix removes the measured cost rather than raising a limit: no explicit timeout on any test, no change to `vitest.config.ts` or any other config, and no sleep or fake timer. `userEvent.setup({ delay: null })`, already used for this reason at `src/renderer/src/__tests__/failure-paths.e2e.test.tsx:114-127`, is available if keystroke yields are the cost. Any comment added states its reason in place and cites no session id and no `.sir/` path.",
+    "C3: The test keeps every assertion: each `expect(` in its body at base 804c255 is still there with the same expected value; the reason still reaches the Deny field through `user-event`, not `fireEvent`, still carries leading and trailing spaces, and `permissionRespond` is still expected to receive `'force pushes are not allowed here'`. The file's other two tests are unchanged except for a shared setup helper the fix introduces, which they may use.",
+    "C4: After the change, in each of four consecutive full-suite runs of `npm --prefix C:/Users/dmarq/Development/Repos/orcastrate test -- --reporter=verbose`, every test passes and this test's reported duration is at most 2500 ms, half vitest's 5000 ms default (one such run at base 804c255 in this session failed it at 5076 ms, 1 failed of 3163). The implementer reports each run's figure for the test and the run's totals.",
+    "C5: `npm --prefix C:/Users/dmarq/Development/Repos/orcastrate run typecheck` exits 0 after the change.",
+    "C6: The only file changed is `src/renderer/src/__tests__/permissions.e2e.test.tsx`; the orchestrator checks this with `git status --porcelain` before the review, since the implementer runs no git command.",
+    "C7: The backlog row for this test in `.sir/backlog.md` (2026-12-08 20261207-1844-open-pod-on-activate, naming `permissions.e2e.test.tsx`) is removed at Gate 3, and the `.sir/log.md` line names its removal.",
+    "C8: (added at Gate 3 for the fix-now on the docblock correctness risk) No comment in `src/renderer/src/__tests__/permissions.e2e.test.tsx` claims or implies that each step awaits the DOM it produced, and every claim the `fastUser()` docblock makes holds against the file.",
+    "C9: (added at Gate 3 for the same fix-now) Since the version round 1's review passed, only comment text in `src/renderer/src/__tests__/permissions.e2e.test.tsx` changed."
+  ],
+  "started": "2026-12-08T19:17:15Z",
+  "ended": "2026-12-08T19:55:53Z",
+  "integration": "pr",
+  "pushed": true,
+  "parent": null,
+  "children": [],
+  "runs": [
+    {
+      "cc": "ae123a7f-de95-4595-af8e-d36e127e4ae7",
+      "phase": "small",
+      "sir": "1.0.62",
+      "started": "2026-12-08T19:17:15Z",
+      "ended": "2026-12-08T19:55:53Z",
+      "outcome": "complete"
+    }
+  ],
+  "metrics": { "userInteractions": 2, "escalationsRaised": 0, "reviewRounds": 1 }
+}
