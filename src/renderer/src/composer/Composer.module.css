@@ -68,8 +68,14 @@
  * The one button at the end of `.row`: Send, or in its slot a beached Pod's
  * Reconnect or a closed Pod's Start or Resume. All three take this class, so
  * the way back looks like the Send it stands in for.
+ *
+ * The auto start margin keeps the button at the row's end when it is the row's
+ * only child. A closed or beached Pod renders no key hint, and `space-between`
+ * on `.row` puts a lone item at the start; the margin takes the free space
+ * instead, and beside the hint it changes nothing.
  */
 .send {
+  margin-inline-start: auto;
   padding: var(--oc-space-1) var(--oc-space-4);
   background: var(--oc-bg-selected);
   color: var(--oc-fg-primary);

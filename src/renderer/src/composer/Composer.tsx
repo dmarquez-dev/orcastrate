@@ -11,10 +11,13 @@
  * It is a pure function of `ComposerProps`. It never touches
  * `window.orcastrate` and never imports from `../state`.
  *
- * THE BOTTOM ROW holds the key hint and then exactly one button, in the slot
- * Send occupies: Reconnect for a beached Pod, Start or Resume for a closed
- * Pod, and Send for every other state. While a Pod is beached or closed no
- * Send is rendered.
+ * THE BOTTOM ROW holds exactly one button, in the slot Send occupies:
+ * Reconnect for a beached Pod, Start or Resume for a closed Pod, and Send for
+ * every other state. While a Pod is beached or closed no Send is rendered.
+ * The key hint before that button, and the long placeholder that names Enter
+ * and Shift+Enter, show only where Enter can send: while the Pod is closed or
+ * beached the row holds the button alone, and the placeholder is the short
+ * `Message this Pod.`, because there Enter sends nothing.
  *
  * A BEACHED POD'S COMPOSER stays disabled with its note, and offers a
  * Reconnect button in Send's slot that calls `onReconnect`. No other state
@@ -295,15 +298,18 @@ export function Composer({
     .join(' ');
 
   /*
-   * The one button at the end of the bottom row, after the hint. A beached Pod
-   * gets Reconnect and a closed Pod gets Start or Resume, each in Send's place
-   * and looking like Send, and neither renders Send at all: a message cannot
-   * go to a Pod in either state, so the row offers the way back instead. Every
-   * other state gets Send. Each is a plain button, reached by Tab from the
-   * textarea (read-only or not) and operated by Enter or Space. The way back
-   * sits outside the note rather than inside it, so the note the textarea is
-   * described by stays the note alone.
+   * The one button at the end of the bottom row. A beached Pod gets Reconnect
+   * and a closed Pod gets Start or Resume, each in Send's place and looking
+   * like Send, and neither renders Send at all: a message cannot go to a Pod in
+   * either state, so the row offers the way back instead. Every other state
+   * gets Send, after the key hint. The hint and the long placeholder show only
+   * where Enter can send, so a closed or beached Pod renders neither: its row
+   * holds the way back alone and its placeholder is the short one. Each button
+   * is a plain button, reached by Tab from the textarea (read-only or not) and
+   * operated by Enter or Space. The way back sits outside the note rather than
+   * inside it, so the note the textarea is described by stays the note alone.
    */
+  const closedOrBeached = state.disabledReason === 'beached' || state.startVerb !== null;
   let action: JSX.Element;
   if (state.disabledReason === 'beached') {
     action = (
@@ -367,7 +373,7 @@ export function Composer({
         aria-autocomplete={listOpen ? 'list' : undefined}
         aria-controls={listOpen ? listboxId : undefined}
         aria-activedescendant={listOpen ? slashOptionId(listboxId, selectedIndex) : undefined}
-        placeholder="Message this Pod. Enter sends, Shift+Enter adds a line."
+        placeholder={closedOrBeached ? 'Message this Pod.' : 'Message this Pod. Enter sends, Shift+Enter adds a line.'}
         spellCheck
       />
 
@@ -390,7 +396,7 @@ export function Composer({
       )}
 
       <div className={styles.row}>
-        <span className={styles.hint}>Enter sends · Shift+Enter newline · Esc interrupts</span>
+        {!closedOrBeached && <span className={styles.hint}>Enter sends · Shift+Enter newline · Esc interrupts</span>}
         {action}
       </div>
     </section>

@@ -49,17 +49,41 @@ const input = (): HTMLTextAreaElement =>
 const sendButton = (): HTMLButtonElement =>
   screen.getByTestId(TEST_IDS.composerSend) as HTMLButtonElement;
 
-/** The composer's key hint, verbatim. It sits at the start of the bottom row. */
+/**
+ * The composer's key hint, verbatim. It sits at the start of the bottom row in
+ * every state where Enter can send, and is not rendered while the Pod is
+ * closed or beached.
+ */
 const HINT = 'Enter sends · Shift+Enter newline · Esc interrupts';
 
+/** The textarea's placeholder wherever Enter can send. */
+const PLACEHOLDER = 'Message this Pod. Enter sends, Shift+Enter adds a line.';
+
+/** The textarea's placeholder while the Pod is closed or beached. */
+const SHORT_PLACEHOLDER = 'Message this Pod.';
+
 /**
- * The composer's bottom row, located as the element that holds the hint. Found
- * through the hint's text rather than a `styles.<key>` lookup, because the
- * CSS-module stand-in under test answers a string for any key.
+ * The composer's bottom row, located as the element that holds the hint, so it
+ * finds the row only in the states that show the hint: every state where Enter
+ * can send. Found through the hint's text rather than a `styles.<key>` lookup,
+ * because the CSS-module stand-in under test answers a string for any key.
  */
 function hintRow(): HTMLElement {
   const row = screen.getByText(HINT).parentElement;
   if (row === null) throw new Error('the composer hint has no parent row');
+  return row;
+}
+
+/**
+ * The composer's bottom row in any state, located as the composer section's
+ * last element child. It goes through neither the hint, which a closed or
+ * beached Pod does not render, nor the button the row holds, so a test that
+ * asserts that button's parent is this row still tests something. Not through
+ * a `styles.<key>` lookup either, for the reason `hintRow` gives.
+ */
+function bottomRow(): HTMLElement {
+  const row = screen.getByTestId(TEST_IDS.composer).lastElementChild;
+  if (!(row instanceof HTMLElement)) throw new Error('the composer section has no bottom row');
   return row;
 }
 
@@ -220,7 +244,7 @@ describe('Composer — sending (criterion 2)', () => {
     } else {
       // The row is on screen and ends in a button, so the absence of Send is
       // not an unrendered row.
-      expect(hintRow().lastElementChild?.tagName).toBe('BUTTON');
+      expect(bottomRow().lastElementChild?.tagName).toBe('BUTTON');
       expect(screen.queryByTestId(TEST_IDS.composerSend)).toBeNull();
     }
     expect(input().readOnly).toBe(true);
@@ -422,13 +446,13 @@ describe('Composer — Reconnect on a beached Pod', () => {
     expect(onReconnect).toHaveBeenCalledTimes(1);
   });
 
-  it("puts Reconnect in Send's slot for 'beached', as the last element of the hint's row, and renders no Send", () => {
+  it("puts Reconnect in Send's slot for 'beached', as the last element of the bottom row, and renders no Send", () => {
     renderFor('beached', vi.fn());
 
     // Present first: the control and the row are on screen, so the absence
     // below is about Send and not about an unrendered composer.
     const control = screen.getByTestId(COMPOSER_RECONNECT_TEST_ID);
-    const row = hintRow();
+    const row = bottomRow();
     expect(control.parentElement).toBe(row);
     expect(row.lastElementChild).toBe(control);
     expect(screen.queryByTestId(TEST_IDS.composerSend)).toBeNull();
@@ -509,14 +533,14 @@ describe('Composer — Start or Resume on a closed Pod', () => {
 
   // Both members of `PodStartVerb`.
   it.each<PodStartVerb>(['start', 'resume'])(
-    "puts the control for startVerb '%s' in Send's slot, as the last element of the hint's row, and renders no Send",
+    "puts the control for startVerb '%s' in Send's slot, as the last element of the bottom row, and renders no Send",
     (startVerb) => {
       renderClosed(startVerb);
 
       // Present first: the control and the row are on screen, so the absence
       // below is about Send and not about an unrendered composer.
       const control = startControl();
-      const row = hintRow();
+      const row = bottomRow();
       expect(control.parentElement).toBe(row);
       expect(row.lastElementChild).toBe(control);
       expect(screen.queryByTestId(TEST_IDS.composerSend)).toBeNull();
@@ -549,11 +573,11 @@ describe('Composer — Start or Resume on a closed Pod', () => {
     },
   );
 
-  it("places the control after the disabled note, in Send's slot at the end of the hint's row", () => {
+  it("places the control after the disabled note, in Send's slot at the end of the bottom row", () => {
     renderClosed('start');
     const note = screen.getByTestId('composer-disabled-note');
     const control = startControl();
-    const row = hintRow();
+    const row = bottomRow();
 
     expect(note.compareDocumentPosition(control) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
     expect(control.parentElement).toBe(row);
@@ -601,5 +625,62 @@ describe('Composer — Start or Resume on a closed Pod', () => {
     expect(onStart).toHaveBeenCalledTimes(1);
     expect(focusedWhenCalled).toBe(input());
     expect(document.activeElement).toBe(input());
+  });
+});
+
+describe('Composer — the key hint and the long placeholder show only where Enter can send', () => {
+  function renderState(overrides: Partial<ComposerState>): void {
+    render(
+      <Composer
+        state={composerState(overrides)}
+        onChange={vi.fn()}
+        onSend={vi.fn()}
+        onInterrupt={vi.fn()}
+        onReconnect={vi.fn()}
+        onStart={vi.fn()}
+        commands={[]}
+      />,
+    );
+  }
+
+  // `beached`, and `closed` with each member of `PodStartVerb`: every state
+  // whose row holds a way back instead of Send.
+  it.each<[string, Partial<ComposerState>, string]>([
+    ['a beached Pod', { disabled: true, disabledReason: 'beached', startVerb: null }, COMPOSER_RECONNECT_TEST_ID],
+    ["a closed Pod with startVerb 'start'", { disabled: true, disabledReason: 'closed', startVerb: 'start' }, COMPOSER_START_TEST_ID],
+    ["a closed Pod with startVerb 'resume'", { disabled: true, disabledReason: 'closed', startVerb: 'resume' }, COMPOSER_START_TEST_ID],
+  ])('renders no key hint and the short placeholder for %s, with the way back alone in the bottom row', (_label, overrides, controlTestId) => {
+    renderState(overrides);
+
+    // Present first: the composer and its bottom row are on screen, so the
+    // absences below are not an unrendered composer.
+    const section = screen.getByTestId(TEST_IDS.composer);
+    const control = screen.getByTestId(controlTestId);
+    const row = bottomRow();
+    expect(row.contains(control)).toBe(true);
+
+    expect(section.textContent).not.toContain('Enter sends');
+    expect(input().placeholder).toBe(SHORT_PLACEHOLDER);
+    // The button is the row's only child: no hint, and no empty stand-in.
+    expect(row.childNodes).toHaveLength(1);
+    expect(row.firstChild).toBe(control);
+  });
+
+  // Every state that keeps Send: open and idle, sending, awaiting a permission
+  // decision, and disabled with no attributed reason.
+  it.each<[string, Partial<ComposerState>]>([
+    ['an open idle Pod', {}],
+    ['a sending Pod', { sending: true }],
+    ['a Pod awaiting permission', { disabled: true, disabledReason: 'awaiting-permission' }],
+    ['a Pod disabled with no attributed reason', { disabled: true, disabledReason: null }],
+  ])('shows the full key hint and the long placeholder for %s', (_label, overrides) => {
+    renderState(overrides);
+
+    const section = screen.getByTestId(TEST_IDS.composer);
+    const row = bottomRow();
+    expect(section.contains(row)).toBe(true);
+    expect(screen.getByText(HINT).parentElement).toBe(row);
+    expect(row.lastElementChild).toBe(sendButton());
+    expect(input().placeholder).toBe(PLACEHOLDER);
   });
 });
