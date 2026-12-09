@@ -14,10 +14,32 @@
  * THE BOTTOM ROW holds exactly one button, in the slot Send occupies:
  * Reconnect for a beached Pod, Start or Resume for a closed Pod, and Send for
  * every other state. While a Pod is beached or closed no Send is rendered.
- * The key hint before that button, and the long placeholder that names Enter
- * and Shift+Enter, show only where Enter can send: while the Pod is closed or
- * beached the row holds the button alone, and the placeholder is the short
- * `Message this Pod.`, because there Enter sends nothing.
+ * The key hint before that button shows only where Enter can send: while the
+ * Pod is closed or beached the row holds the button alone, because there Enter
+ * sends nothing.
+ *
+ * THE PLACEHOLDER follows three cases, checked in this order:
+ *   - while the Pod is closed or beached it is the short `Message this Pod.`;
+ *   - otherwise, while `state.disabled` is false and `commands` is non-empty,
+ *     it is `Message this Pod. Type / for commands. Enter sends, Shift+Enter
+ *     adds a line.`. Those are the states in which typing `/` opens the
+ *     slash-command list, because `/` alone matches every command;
+ *   - in every other state (disabled awaiting a permission decision, disabled
+ *     with no attributed reason, or no commands) it is `Message this Pod.
+ *     Enter sends, Shift+Enter adds a line.`.
+ *
+ * A POINTER PRESS ON A CLOSED OR BEACHED POD'S TEXTAREA does not focus it, and
+ * leaves no other element focused: in exactly those states the textarea
+ * prevents the default of its own mousedown, so a click shows no focus ring on
+ * a field that takes no input, and then blurs whatever other element had
+ * focus. Preventing the default also cancels the blur a click would cause, so
+ * without that second step focus would stay on the last control, such as the
+ * Start, Resume or Reconnect button, and a following Enter or Space would
+ * activate it. A textarea that already has focus keeps it, since Enter is
+ * refused there. Tab still focuses the textarea, and the Start or Resume
+ * button still moves focus to it. A Pod awaiting a permission decision is
+ * neither, so a click there still focuses the textarea, which is what lets Esc
+ * interrupt.
  *
  * A BEACHED POD'S COMPOSER stays disabled with its note, and offers a
  * Reconnect button in Send's slot that calls `onReconnect`. No other state
@@ -339,14 +361,25 @@ export function Composer({
    * and a closed Pod gets Start or Resume, each in Send's place and looking
    * like Send, and neither renders Send at all: a message cannot go to a Pod in
    * either state, so the row offers the way back instead. Every other state
-   * gets Send, after the key hint. The hint and the long placeholder show only
-   * where Enter can send, so a closed or beached Pod renders neither: its row
-   * holds the way back alone and its placeholder is the short one. Each button
+   * gets Send, after the key hint. The hint shows only where Enter can send,
+   * so a closed or beached Pod renders none: its row holds the way back alone.
+   * The placeholder follows three cases: the short one while the Pod is closed
+   * or beached; otherwise the one that also names `/` while the composer is not
+   * disabled and has commands, which is when typing `/` opens the list; and in
+   * every other state the long one without the `/` clause. Each button
    * is a plain button, reached by Tab from the textarea (read-only or not) and
    * operated by Enter or Space. The way back sits outside the note rather than
    * inside it, so the note the textarea is described by stays the note alone.
    */
   const closedOrBeached = state.disabledReason === 'beached' || state.startVerb !== null;
+  let placeholder: string;
+  if (closedOrBeached) {
+    placeholder = 'Message this Pod.';
+  } else if (!state.disabled && commands.length > 0) {
+    placeholder = 'Message this Pod. Type / for commands. Enter sends, Shift+Enter adds a line.';
+  } else {
+    placeholder = 'Message this Pod. Enter sends, Shift+Enter adds a line.';
+  }
   let action: JSX.Element;
   if (state.disabledReason === 'beached') {
     action = (
@@ -405,6 +438,25 @@ export function Composer({
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
           /*
+           * While the Pod is closed or beached a pointer press does not focus
+           * the textarea, so a click draws no focus ring on a field that takes
+           * no input. Preventing the default also cancels the blur the click
+           * would cause, so the press then blurs whatever other element had
+           * focus: otherwise focus stays on the last control and a following
+           * Enter or Space activates it. A textarea that already has focus
+           * keeps it, since Enter is refused there. Tab and the Start or
+           * Resume button still focus the textarea.
+           */
+          onMouseDown={
+            closedOrBeached
+              ? (event) => {
+                  event.preventDefault();
+                  const active = document.activeElement;
+                  if (active instanceof HTMLElement && active !== event.currentTarget) active.blur();
+                }
+              : undefined
+          }
+          /*
            * `readOnly` rather than `disabled`: a disabled textarea leaves the
            * keyboard with nowhere to land, and Esc-to-interrupt needs the
            * composer focusable even while the Pod is waiting on a permission
@@ -416,9 +468,7 @@ export function Composer({
           aria-autocomplete={listOpen ? 'list' : undefined}
           aria-controls={listOpen ? listboxId : undefined}
           aria-activedescendant={listOpen ? slashOptionId(listboxId, selectedIndex) : undefined}
-          placeholder={
-            closedOrBeached ? 'Message this Pod.' : 'Message this Pod. Enter sends, Shift+Enter adds a line.'
-          }
+          placeholder={placeholder}
           spellCheck
         />
         {ghost !== '' && (

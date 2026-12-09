@@ -1,0 +1,162 @@
+{
+  "id": "20261209-1841-composer-slash-placeholder",
+  "name": "composer-slash-placeholder",
+  "scope": "small",
+  "branchType": "feat",
+  "status": "WRAPPED",
+  "started": "2026-12-09T18:41:36Z",
+  "ended": "2026-12-09T19:53:03Z",
+  "integration": "pr",
+  "pushed": true,
+  "parent": null,
+  "children": [],
+  "criteria": [
+    "C1: The textarea's placeholder follows three cases (E1, Gate 1). While the Pod is closed or beached (`closedOrBeached` in `Composer.tsx`) it is `Message this Pod.`, unchanged. Otherwise, while `state.disabled` is false and `commands.length > 0` (exactly when typing `/` would open the list), it is `Message this Pod. Type / for commands. Enter sends, Shift+Enter adds a line.`. In every other state (disabled awaiting permission, disabled with no attributed reason, or no commands) it is `Message this Pod. Enter sends, Shift+Enter adds a line.`, unchanged.",
+    "C2: New tests in `Composer.test.tsx` pin each C1 case to its exact string. With at least one command: an open idle Pod and a sending Pod show the slash placeholder; a Pod awaiting permission and a Pod disabled with no attributed reason show the long placeholder without the slash clause; a beached Pod and a closed Pod with each `startVerb` show the short placeholder. With `commands={[]}`, an open idle Pod shows the long placeholder (the existing table at `:671-685` already covers this and keeps its assertions).",
+    "C3: While the Pod is closed or beached, a pointer press on the textarea does not focus it (E2): the textarea's `mousedown` default is prevented in exactly those states. New tests: for a beached Pod and a closed Pod with each `startVerb`, `await user.click(input())` leaves `document.activeElement` not the textarea, and `fireEvent.mouseDown(input())` returns `false`. Positive controls in the same describe: for an open idle Pod and a Pod awaiting permission, the same click leaves the textarea focused and `fireEvent.mouseDown(input())` returns `true`.",
+    "C4: Keyboard focus is unchanged (E2): a test shows that Tab, driven by `user.tab()`, still focuses a closed Pod's read-only textarea, asserting `document.activeElement` is the textarea. The existing Start/Resume test that checks focus moves to the textarea before `onStart` (`Composer.test.tsx:626-627`) still passes unchanged.",
+    "C5: No stylesheet changes: `Composer.module.css` and `src/renderer/src/styles/global.css` are untouched, no `outline` declaration is added anywhere, and `Composer.styles.test.ts` passes unchanged.",
+    "C6: Existing tests: in the `explains a disabled composer` `it.each` (`Composer.test.tsx:221`), the branch that runs when Send is not rendered now focuses the textarea without a click (for example `input().focus()` or `user.tab()`). It asserts that `document.activeElement` is the textarea before `{Enter}`, so Enter still lands on the read-only textarea. Comments in `Composer.test.tsx` that C1 makes false are reworded, such as the `PLACEHOLDER` doc at `:59-60` (\"wherever Enter can send\"). No other existing `it` in `Composer.test.tsx` or `Composer.suggestions.test.tsx` is deleted or has an assertion changed. Changes are additions only. The orchestrator checks this with `git diff` at Gate 3.",
+    "C7: In `Composer.tsx`, the header docblock (`:14-20`) and the bottom-row comment (`:337-348`) restate the placeholder rule as C1's three cases. The header also gains the C3/C4 rule: while the Pod is closed or beached, a pointer press does not focus the textarea, Tab still does, and the Start/Resume button still moves focus to it. The `readOnly` comment (`:407-412`) is re-read and stays true. Run `grep -rn placeholder src/renderer/src/composer` before and after, and read each hit.",
+    "C8: Demonstrations, each quoting the failing assertion with its line and then restoring the file: (a) drop `!state.disabled` from the slash-placeholder condition, which fails C2's awaiting-permission-with-commands assertion; (b) remove the `preventDefault` from the textarea's mousedown handler, which fails C3's closed-Pod click assertion on `document.activeElement`. Pick each injection so that no earlier assertion in the same test fails first.",
+    "C9: `npm --prefix <repo> test` passes the whole suite, and its `RUN` line names the repository root. `npm --prefix <repo> run typecheck` exits 0. The implementer records the test count from its own first run, before the change. The count after the change is that number plus the tests it added.",
+    "C10: `.sir/backlog.md:36` is narrowed by removing \"changing the Composer placeholder\", which leaves commands for Calf lanes, stamping `origin` on prompts, and persisting command lists. This is the orchestrator's edit, applied after approval.",
+    "C11: While the Pod is closed or beached, a pointer press on the textarea also takes focus off whatever element had it, so a following Enter or Space activates nothing (Gate 3, correctness risk 1, fixed now). The mousedown handler blurs `document.activeElement` when it is an `HTMLElement` other than the textarea itself, after preventing the default, and `document.body` ends up active; a textarea that already has focus keeps it, since Enter is refused there. New tests cover a beached Pod and a closed Pod with each `startVerb`. Each test focuses the Reconnect or Start/Resume button first and asserts that it is `document.activeElement`, then runs `await user.click(input())`. It then asserts `document.activeElement` is `document.body`, and that `await user.keyboard('{Enter}')` calls neither `onStart` nor `onReconnect`. The `Composer.tsx` header (`:31-36`) and the handler comment state the rule. Demonstration: dropping the blur call fails the new tests first on their `document.body` assertion, and the file is restored afterwards and checked with `cmp`. The whole suite and typecheck pass as in C9."
+  ],
+  "escalations": [
+    {
+      "id": "E1",
+      "question": "When does the Composer placeholder name the `/` command list, and in what words?",
+      "reason": "ambiguous",
+      "resolved": true,
+      "answer": "Only while typing / would open the list (composer enabled and at least one command): `Message this Pod. Type / for commands. Enter sends, Shift+Enter adds a line.`; otherwise unchanged (Gate 1).",
+      "options": [
+        {
+          "summary": "Only while typing `/` would open the list (composer enabled and at least one command): `Message this Pod. Type / for commands. Enter sends, Shift+Enter adds a line.`; otherwise the placeholder is unchanged",
+          "rationale": "The list opens only when the composer is not disabled and a command matches (`Composer.tsx:188-189`), and `commands` is empty until the Pod reports its catalog, so an unconditional clause would promise a list that does not open for an awaiting-permission Pod or one with no catalog yet.",
+          "evidence": {
+            "kind": "repo",
+            "sources": [
+              "src/renderer/src/composer/Composer.tsx",
+              "src/renderer/src/contracts/renderer-view.ts"
+            ]
+          }
+        },
+        {
+          "summary": "Always, wherever the long placeholder shows: `Message this Pod. Type / for commands. Enter sends, Shift+Enter adds a line.`",
+          "rationale": "One fixed string and no new condition, at the cost of naming a list that will not open while the composer is disabled or before the catalog arrives.",
+          "evidence": {
+            "kind": "judgment"
+          }
+        },
+        {
+          "summary": "Leave the placeholder as it is and add `/ commands` to the bottom-row key hint instead",
+          "rationale": "The key hint already lists keys and stays visible while typing, but it is the bottom row's text, not the placeholder the backlog item names.",
+          "evidence": {
+            "kind": "repo",
+            "sources": [
+              "src/renderer/src/composer/Composer.tsx"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "E2",
+      "question": "Gate 1 added scope: clicking a stopped (closed) or beached Pod's read-only composer shows the focus ring, and the user asked for no visual change there. How should that be met, given the renderer's rule that focus is always visible (`global.css:54-58`) and that the read-only textarea is focusable on purpose (`Composer.tsx:407-412`)?",
+      "reason": "ambiguous",
+      "resolved": true,
+      "answer": "While the Pod is closed or beached, a mouse press on the textarea does not focus it, so a click shows no ring. Tab still reaches it and shows the ring. A Pod awaiting permission is unchanged. Asked as a batched escalation right after Gate 1, whose track answer added this scope and read 'when the Composer is active' as inactive.",
+      "options": [
+        {
+          "summary": "While the Pod is closed or beached, a mouse press on the textarea does not focus it, so a click shows no ring. Tab still reaches it and shows the ring. A Pod awaiting permission is unchanged",
+          "rationale": "This removes the click's visual change and keeps the accessibility floor for keyboard users. A closed or beached Pod runs nothing that Esc could interrupt, so nothing needs the click to focus the textarea. The cost is that the kept draft cannot be selected with the mouse while the Pod is closed or beached.",
+          "evidence": {
+            "kind": "repo",
+            "sources": [
+              "src/renderer/src/styles/global.css",
+              "src/renderer/src/composer/Composer.tsx"
+            ]
+          }
+        },
+        {
+          "summary": "The same, for every disabled state, including a Pod awaiting a permission decision",
+          "rationale": "It covers every read-only composer, but clicking the composer while a permission is pending no longer focuses it, and that click is what lets Esc interrupt from there (`Composer.tsx:407-412`).",
+          "evidence": {
+            "kind": "repo",
+            "sources": [
+              "src/renderer/src/composer/Composer.tsx"
+            ]
+          }
+        },
+        {
+          "summary": "Hide the ring on the closed or beached textarea however it is focused, by mouse or by keyboard",
+          "rationale": "Nothing changes visually on any route, but keyboard users lose the focus indicator, against `global.css:54-58`. The no-`outline: none` guard (`Composer.styles.test.ts:102`) would have to be bypassed with a transparent outline colour.",
+          "evidence": {
+            "kind": "repo",
+            "sources": [
+              "src/renderer/src/styles/global.css",
+              "src/renderer/src/composer/Composer.styles.test.ts"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "E3",
+      "taskId": "T1",
+      "question": "C11 says the press blurs `document.activeElement` whenever it is an `HTMLElement`. Revision round 1 skips the textarea itself, so a closed or beached textarea that already has focus keeps it when clicked. Amend C11 to that, or apply the literal blur?",
+      "reason": "expensive-to-reverse",
+      "resolved": true,
+      "answer": "Keep the exemption and amend C11 (Gate 3, D1); recorded as A1.",
+      "options": [
+        {
+          "summary": "Keep the exemption and amend C11's mechanism sentence to blur `document.activeElement` when it is an `HTMLElement` other than the textarea itself",
+          "rationale": "Enter and Space do nothing on a focused read-only textarea, so the risk C11 closes cannot occur there. A click on that textarea changes nothing visible, which is what E2 asked for, and no file outside the two handed to the implementer changes.",
+          "evidence": {
+            "kind": "repo",
+            "sources": [
+              "src/renderer/src/composer/Composer.tsx",
+              "src/renderer/src/composer/Composer.suggestions.test.tsx"
+            ]
+          }
+        },
+        {
+          "summary": "Apply the literal blur, and delete the click at `Composer.suggestions.test.tsx:304`, keeping the assertion at `:305`",
+          "rationale": "This matches C11 as written, but a click on a focused closed or beached textarea then drops its ring, a test outside the handed files has to change, and `pod-open.e2e.test.tsx:369-374` stops exercising the textarea's Enter refusal while still passing.",
+          "evidence": {
+            "kind": "repo",
+            "sources": [
+              "src/renderer/src/composer/Composer.suggestions.test.tsx",
+              "src/renderer/src/__tests__/pod-open.e2e.test.tsx"
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "amendments": [
+    {
+      "id": "A1",
+      "escalation": "E3",
+      "criterion": "C11",
+      "before": "The mousedown handler blurs `document.activeElement` when it is an `HTMLElement`, after preventing the default, and `document.body` ends up active.",
+      "after": "The mousedown handler blurs `document.activeElement` when it is an `HTMLElement` other than the textarea itself, after preventing the default, and `document.body` ends up active; a textarea that already has focus keeps it, since Enter is refused there."
+    }
+  ],
+  "runs": [
+    {
+      "cc": "bf954903-4138-439d-b607-36fd31cfaa10",
+      "phase": "small",
+      "sir": "1.0.62",
+      "started": "2026-12-09T18:41:36Z",
+      "ended": "2026-12-09T19:53:03Z",
+      "outcome": "complete"
+    }
+  ],
+  "metrics": {
+    "userInteractions": 3,
+    "escalationsRaised": 3,
+    "reviewRounds": 1
+  }
+}

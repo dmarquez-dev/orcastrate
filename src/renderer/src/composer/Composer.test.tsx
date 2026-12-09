@@ -10,11 +10,11 @@
  */
 
 import { useState, type JSX } from 'react';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { IpcError } from '@shared/contracts/ipc';
+import type { IpcError, SlashCommandInfo } from '@shared/contracts/ipc';
 import type { ComposerState, PodStartVerb } from '../contracts/renderer-state';
 import { STEER_PREFILL_PREFIX } from '../contracts/renderer-state';
 import { TEST_IDS } from '../contracts/renderer-view';
@@ -56,8 +56,19 @@ const sendButton = (): HTMLButtonElement =>
  */
 const HINT = 'Enter sends · Shift+Enter newline · Esc interrupts';
 
-/** The textarea's placeholder wherever Enter can send. */
+/**
+ * The textarea's placeholder where the Pod is neither closed nor beached and
+ * typing `/` would open no list: the composer is disabled (awaiting a
+ * permission decision, or with no attributed reason), or it has no commands.
+ */
 const PLACEHOLDER = 'Message this Pod. Enter sends, Shift+Enter adds a line.';
+
+/**
+ * The textarea's placeholder where typing `/` would open the slash-command
+ * list: the Pod is neither closed nor beached, the composer is not disabled,
+ * and it has at least one command.
+ */
+const SLASH_PLACEHOLDER = 'Message this Pod. Type / for commands. Enter sends, Shift+Enter adds a line.';
 
 /** The textarea's placeholder while the Pod is closed or beached. */
 const SHORT_PLACEHOLDER = 'Message this Pod.';
@@ -254,7 +265,13 @@ describe('Composer — sending (criterion 2)', () => {
     if (sendRendered) {
       await user.click(sendButton());
     } else {
-      await user.click(input());
+      // A pointer press does not focus a closed or beached Pod's textarea, so
+      // focus is put there directly, and the check below shows Enter lands on
+      // it.
+      act(() => {
+        input().focus();
+      });
+      expect(document.activeElement).toBe(input());
       await user.keyboard('{Enter}');
     }
     expect(onSend).not.toHaveBeenCalled();
@@ -667,7 +684,8 @@ describe('Composer — the key hint and the long placeholder show only where Ent
   });
 
   // Every state that keeps Send: open and idle, sending, awaiting a permission
-  // decision, and disabled with no attributed reason.
+  // decision, and disabled with no attributed reason. `renderState` passes no
+  // commands, so each shows the long placeholder without the `/` clause.
   it.each<[string, Partial<ComposerState>]>([
     ['an open idle Pod', {}],
     ['a sending Pod', { sending: true }],
@@ -682,5 +700,200 @@ describe('Composer — the key hint and the long placeholder show only where Ent
     expect(screen.getByText(HINT).parentElement).toBe(row);
     expect(row.lastElementChild).toBe(sendButton());
     expect(input().placeholder).toBe(PLACEHOLDER);
+  });
+});
+
+/** One command: enough for `/` alone to match, and so to open the list. */
+const HELP_COMMAND: SlashCommandInfo = {
+  name: 'help',
+  description: 'Show help and available commands',
+  argumentHint: '',
+  aliases: [],
+};
+
+/**
+ * Every closed or beached state, each with the `startVerb` the contract pairs
+ * it with: `beached`, and `closed` with each member of `PodStartVerb`.
+ */
+const CLOSED_OR_BEACHED: [string, Partial<ComposerState>][] = [
+  ['a beached Pod', { disabled: true, disabledReason: 'beached', startVerb: null }],
+  ["a closed Pod with startVerb 'start'", { disabled: true, disabledReason: 'closed', startVerb: 'start' }],
+  ["a closed Pod with startVerb 'resume'", { disabled: true, disabledReason: 'closed', startVerb: 'resume' }],
+];
+
+/**
+ * Every state that is neither closed nor beached: open and idle, sending,
+ * awaiting a permission decision, and disabled with no attributed reason.
+ */
+const NEITHER_CLOSED_NOR_BEACHED: [string, Partial<ComposerState>][] = [
+  ['an open idle Pod', {}],
+  ['a sending Pod', { sending: true }],
+  ['a Pod awaiting permission', { disabled: true, disabledReason: 'awaiting-permission' }],
+  ['a Pod disabled with no attributed reason', { disabled: true, disabledReason: null }],
+];
+
+function renderWithCommands(overrides: Partial<ComposerState>, commands: readonly SlashCommandInfo[]): void {
+  render(
+    <Composer
+      state={composerState(overrides)}
+      onChange={vi.fn()}
+      onSend={vi.fn()}
+      onInterrupt={vi.fn()}
+      onReconnect={vi.fn()}
+      onStart={vi.fn()}
+      commands={commands}
+    />,
+  );
+}
+
+describe('Composer — the placeholder names `/` only where typing `/` would open the list', () => {
+  // The two states that are not disabled and not closed or beached.
+  it.each<[string, Partial<ComposerState>]>([
+    ['an open idle Pod', {}],
+    ['a sending Pod', { sending: true }],
+  ])('shows the placeholder that names `/` for %s with a command', (_label, overrides) => {
+    renderWithCommands(overrides, [HELP_COMMAND]);
+    expect(input().placeholder).toBe(SLASH_PLACEHOLDER);
+  });
+
+  // The two disabled states that are not closed or beached.
+  it.each<[string, Partial<ComposerState>]>([
+    ['a Pod awaiting permission', { disabled: true, disabledReason: 'awaiting-permission' }],
+    ['a Pod disabled with no attributed reason', { disabled: true, disabledReason: null }],
+  ])('shows the long placeholder without the `/` clause for %s, even with a command', (_label, overrides) => {
+    renderWithCommands(overrides, [HELP_COMMAND]);
+    expect(input().placeholder).toBe(PLACEHOLDER);
+  });
+
+  it.each(CLOSED_OR_BEACHED)('shows the short placeholder for %s, even with a command', (_label, overrides) => {
+    renderWithCommands(overrides, [HELP_COMMAND]);
+    expect(input().placeholder).toBe(SHORT_PLACEHOLDER);
+  });
+
+  it('shows the long placeholder without the `/` clause for an open idle Pod with no commands', () => {
+    renderWithCommands({}, []);
+    expect(input().placeholder).toBe(PLACEHOLDER);
+  });
+
+  // Every state with a command, and the open idle Pod with none. A draft of
+  // `/` is a prefill, so the composer focuses itself, and the list opens
+  // wherever it can. The third column is whether it should.
+  it.each<[string, Partial<ComposerState>, readonly SlashCommandInfo[], boolean]>([
+    ...NEITHER_CLOSED_NOR_BEACHED.map(
+      ([label, overrides]): [string, Partial<ComposerState>, readonly SlashCommandInfo[], boolean] => [
+        label,
+        overrides,
+        [HELP_COMMAND],
+        overrides.disabled !== true,
+      ],
+    ),
+    ...CLOSED_OR_BEACHED.map(
+      ([label, overrides]): [string, Partial<ComposerState>, readonly SlashCommandInfo[], boolean] => [
+        label,
+        overrides,
+        [HELP_COMMAND],
+        false,
+      ],
+    ),
+    ['an open idle Pod with no commands', {}, [], false],
+  ])('for %s, `/` opens the list exactly when the placeholder names `/`', (_label, overrides, commands, opens) => {
+    renderWithCommands({ ...overrides, text: '/' }, commands);
+    expect(document.activeElement).toBe(input());
+    expect(input().placeholder === SLASH_PLACEHOLDER).toBe(opens);
+    expect(screen.queryByRole('listbox') !== null).toBe(opens);
+  });
+});
+
+describe("Composer — a pointer press does not focus a closed or beached Pod's textarea", () => {
+  it.each(CLOSED_OR_BEACHED)(
+    'leaves the textarea of %s unfocused after a click, because its mousedown default is prevented',
+    async (_label, overrides) => {
+      const user = userEvent.setup();
+      renderWithCommands(overrides, [HELP_COMMAND]);
+
+      await user.click(input());
+      expect(document.activeElement).not.toBe(input());
+      expect(fireEvent.mouseDown(input())).toBe(false);
+    },
+  );
+
+  // Positive controls: the same click does focus every other state's textarea,
+  // so the absence of focus above is the prevented default and not a click
+  // that never focuses.
+  it.each(NEITHER_CLOSED_NOR_BEACHED)(
+    'focuses the textarea of %s on a click, and leaves its mousedown default alone',
+    async (_label, overrides) => {
+      const user = userEvent.setup();
+      renderWithCommands(overrides, [HELP_COMMAND]);
+
+      await user.click(input());
+      expect(document.activeElement).toBe(input());
+      expect(fireEvent.mouseDown(input())).toBe(true);
+    },
+  );
+
+  // Preventing mousedown's default also cancels the blur a click would cause,
+  // so the press blurs whatever other element had focus itself. Each case puts
+  // focus on the way back first, the control a following Enter or Space would
+  // otherwise activate, and checks it is there, so the `document.body` check
+  // after the click cannot pass on focus that was never anywhere else.
+  it.each<[string, Partial<ComposerState>, string]>([
+    ['a beached Pod', { disabled: true, disabledReason: 'beached', startVerb: null }, COMPOSER_RECONNECT_TEST_ID],
+    ["a closed Pod with startVerb 'start'", { disabled: true, disabledReason: 'closed', startVerb: 'start' }, COMPOSER_START_TEST_ID],
+    ["a closed Pod with startVerb 'resume'", { disabled: true, disabledReason: 'closed', startVerb: 'resume' }, COMPOSER_START_TEST_ID],
+  ])(
+    'takes focus off the way back of %s on a click, so a following Enter or Space activates nothing',
+    async (_label, overrides, controlTestId) => {
+      const user = userEvent.setup();
+      const onStart = vi.fn();
+      const onReconnect = vi.fn();
+      render(
+        <Composer
+          state={composerState(overrides)}
+          onChange={vi.fn()}
+          onSend={vi.fn()}
+          onInterrupt={vi.fn()}
+          onReconnect={onReconnect}
+          onStart={onStart}
+          commands={[HELP_COMMAND]}
+        />,
+      );
+      const control = screen.getByTestId(controlTestId);
+      act(() => {
+        control.focus();
+      });
+      expect(document.activeElement).toBe(control);
+
+      await user.click(input());
+      expect(document.activeElement).toBe(document.body);
+
+      await user.keyboard('{Enter}');
+      await user.keyboard(' ');
+      expect(onStart).not.toHaveBeenCalled();
+      expect(onReconnect).not.toHaveBeenCalled();
+    },
+  );
+
+  // The one element the press does not blur is the textarea itself: one that
+  // already has focus keeps it.
+  it.each(CLOSED_OR_BEACHED)('keeps focus on the textarea of %s when it already had it', async (_label, overrides) => {
+    const user = userEvent.setup();
+    renderWithCommands(overrides, [HELP_COMMAND]);
+    act(() => {
+      input().focus();
+    });
+    expect(document.activeElement).toBe(input());
+
+    await user.click(input());
+    expect(document.activeElement).toBe(input());
+  });
+
+  it.each(CLOSED_OR_BEACHED)('still focuses the read-only textarea of %s on Tab', async (_label, overrides) => {
+    const user = userEvent.setup();
+    renderWithCommands(overrides, [HELP_COMMAND]);
+
+    expect(input().readOnly).toBe(true);
+    await user.tab();
+    expect(document.activeElement).toBe(input());
   });
 });
