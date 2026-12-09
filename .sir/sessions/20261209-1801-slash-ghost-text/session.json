@@ -1,0 +1,69 @@
+{
+  "id": "20261209-1801-slash-ghost-text",
+  "name": "slash-ghost-text",
+  "scope": "small",
+  "branchType": "feat",
+  "status": "WRAPPED",
+  "started": "2026-12-09T18:01:10Z",
+  "ended": "2026-12-09T18:38:07Z",
+  "integration": "pr",
+  "pushed": true,
+  "parent": null,
+  "children": [],
+  "criteria": [
+    "C1: While the slash-command list is open and the SELECTED row's lowercased `name` starts with the lowercased text after `/`, `Composer` renders one ghost element inside the composer section that holds the draft text followed by the remainder `name.slice(<length of the text after />)` in an element of its own. With `[HELP, CLEAR, COMPACT]` and the draft `/c`, the remainder reads `lear`; with `/COM` it reads `pact`. Where the remainder would be empty (draft `/compact`), no ghost element renders.",
+    "C2: The ghost follows the selection (E1, Gate 1): with `[HELP, CLEAR, COMPACT]` and the draft `/c`, one ArrowDown changes the remainder from `lear` to `ompact`, and one ArrowUp from there changes it back.",
+    "C3: No ghost renders when the selected row matched only through an alias (draft `/st` against `USAGE` with alias `stats`, nothing else matching) or only as a subsequence (draft `/cpt` against `COMPACT`). Each of these tests first asserts, in the same test, that the list is open with that row selected, so the absence is not vacuous.",
+    "C4: No ghost renders while the list is closed: after Esc, after the textarea blurs, after Tab accepts (draft `/compact `), while the composer is disabled with a draft that would otherwise show one, and for a draft that matches nothing. Every absence assertion has a positive control in the same test that finds the ghost present (for the disabled case, the same draft enabled before a rerender). The ghost lookup in these tests must be able to fail: it locates the element by a `data-testid` or by its text, never only by a CSS-module class, because `styles.<key>` is a Proxy that returns a string for any key in this repository's vitest config (lesson, `.sir/lessons.md`).",
+    "C5: The ghost stays out of the accessibility tree and out of the way: its layer carries `aria-hidden=\"true\"`, is not focusable, and is styled `pointer-events: none`; the textarea keeps its accessible name `Message this Pod`, its `aria-activedescendant`, `aria-controls` and `aria-autocomplete` exactly as before; a test asserts `getByRole('textbox', { name: 'Message this Pod' })` still resolves while a ghost is shown.",
+    "C6: Tab, Enter, ArrowDown, ArrowUp, Esc, row presses and sending behave exactly as at base. No existing `it` in `Composer.suggestions.test.tsx` or `Composer.test.tsx` is deleted or has an assertion changed; additions only (the orchestrator checks this with `git diff` at Gate 3).",
+    "C7: `Composer.module.css` gives the ghost layer the textarea's box: the same padding, border width (transparent), font family and font size tokens, positioned over the textarea so the typed text overlays it exactly; the typed part is `color: transparent` and the remainder uses `var(--oc-fg-muted)`. Every value is a token from `TOKENS` or a keyword, no length literal. `Composer.styles.test.ts` passes; where its pinned border-declaration list changes, the list is updated to the new population as its own comment says, never relaxed.",
+    "C8: The header docblock of `Composer.tsx` gains a sentence stating the ghost rule (selected row, name prefix ignoring case, none for alias-only or subsequence matches, visual only); the header of `Composer.suggestions.test.tsx` gains the same rule in its list of rules under test. No other docblock in the tree states a rule this change makes false: `grep -rn` over `src` for `Tab and Enter write` and for `writes it` is read before and after, and each hit is read.",
+    "C9: Demonstrations: (a) changing the ghost to read `rows[0]` instead of the selected row fails C2's test, and (b) dropping the name-prefix condition so a subsequence match shows a ghost fails C3's subsequence test; for each, the failing assertion is the one named, quoted with its line, and the file is restored afterwards.",
+    "C10: `npm --prefix <repo> test` passes the whole suite (its `RUN` line names the repository root) and `npm --prefix <repo> run typecheck` exits 0. The implementer records the pre-change test count from its own first run, and the post-change count is that plus the tests it added."
+  ],
+  "escalations": [
+    {
+      "id": "E1",
+      "question": "Which suggestion does the inline ghost text complete, and when does it show none?",
+      "reason": "ambiguous",
+      "resolved": true,
+      "answer": "The selected row, only where its name starts with the typed text ignoring case; no ghost for an alias-only or subsequence match (Gate 1).",
+      "options": [
+        {
+          "summary": "The selected row, only where its name starts with the typed text ignoring case; no ghost for an alias-only or subsequence match",
+          "rationale": "The ghost then previews exactly what Tab writes: acceptRow writes '/' + name + ' ' for the selected row, the canonical name even when only an alias matched, so a ghost drawn from an alias or a subsequence match would show text Tab does not write.",
+          "evidence": {
+            "kind": "repo",
+            "sources": [
+              "src/renderer/src/composer/Composer.tsx",
+              "src/renderer/src/composer/slash-suggestions.ts"
+            ]
+          }
+        },
+        {
+          "summary": "Always the first row, whatever the selection, with the same name-prefix condition",
+          "rationale": "Steadier while arrowing through the list, but the ghost and the highlighted row then disagree as soon as the selection moves, and Tab writes the highlighted one.",
+          "evidence": {
+            "kind": "judgment"
+          }
+        }
+      ]
+    }
+  ],
+  "runs": [
+    {
+      "cc": "2568415c-ca88-435e-be61-dda985ad851d",
+      "phase": "small",
+      "sir": "1.0.62",
+      "started": "2026-12-09T18:01:10Z",
+      "ended": "2026-12-09T18:38:07Z",
+      "outcome": "complete"
+    }
+  ],
+  "metrics": {
+    "userInteractions": 2,
+    "escalationsRaised": 1,
+    "reviewRounds": 0
+  }
+}
