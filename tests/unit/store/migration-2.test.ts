@@ -51,8 +51,8 @@ describe('migration 1 is frozen (criterion 4)', () => {
   });
 
   it('migration 2 widens the permission_mode CHECK to the four modes', () => {
-    expect(MIGRATIONS.map((m) => m.version)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
-    expect(CURRENT_SCHEMA_VERSION).toBe(9);
+    expect(MIGRATIONS.map((m) => m.version)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    expect(CURRENT_SCHEMA_VERSION).toBe(10);
     expect(migration(2)).toContain(
       `CHECK (permission_mode IN ${sqlIn(['default', 'acceptEdits', 'plan', 'bypassPermissions'])})`,
     );
@@ -272,7 +272,7 @@ describe('migration 2 preserves data (criterion 5)', () => {
     ).toThrowError(/CHECK constraint failed/i);
   });
 
-  it('does not disturb the rest of the schema: only pods is rebuilt', () => {
+  it('keeps every object migration 1 created, adds only pod_terminal_slash_commands, and changes the DDL of pods and lanes only', () => {
     const fixture = makeV1Database();
 
     const ddl = (path: string): Record<string, string | null> =>
@@ -292,8 +292,10 @@ describe('migration 2 preserves data (criterion 5)', () => {
     const after = ddl(fixture.path);
 
     // Migration 5's index on pods is dropped again by migration 8, so the set
-    // of objects at the head is the set migration 1 created.
-    expect(Object.keys(after)).toEqual(Object.keys(before));
+    // of objects at the head is the set migration 1 created plus the one table
+    // migration 10 adds (its automatic index is named `sqlite_%`, which this
+    // query leaves out).
+    expect(Object.keys(after)).toEqual([...Object.keys(before), 'pod_terminal_slash_commands'].sort());
     for (const name of Object.keys(before)) {
       // `pods` is rebuilt by migrations 2, 3, 6 and 8, `lanes` by migration 4. The
       // four lane indexes are dropped with the old table and recreated
@@ -342,7 +344,7 @@ describe('migrate() at version 2 (criterion 6)', () => {
           "SELECT group_concat(version, ',') AS versions FROM (SELECT version FROM schema_version ORDER BY version)",
         )
         .get()?.versions,
-    ).toBe('1,2,3,4,5,6,7,8,9');
+    ).toBe('1,2,3,4,5,6,7,8,9,10');
   });
 
   it('is idempotent on a fresh file migrated straight to 2', () => {

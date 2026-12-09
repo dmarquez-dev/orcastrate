@@ -30,8 +30,8 @@ import type {
 } from '../../shared/contracts/events';
 import { CONVERSATION_CLEARED_SUBTYPE, CONVERSATION_COMPACTED_SUBTYPE } from '../../shared/conversation-boundary';
 import { EventStoreError, guard } from './errors';
-import { toEvent, toLane, toPod } from './rows';
-import type { EventRow, LaneRow, PodRow } from './rows';
+import { parseJson, toEvent, toLane, toPod } from './rows';
+import type { EventRow, LaneRow, PodRow, TerminalSlashCommandsRow } from './rows';
 import { CURRENT_SCHEMA_VERSION, MIGRATIONS, SCHEMA_VERSION_DDL } from './schema';
 
 const DEFAULT_READ_LIMIT = 500;
@@ -458,6 +458,55 @@ class SqliteEventStore implements EventStore {
         compactedMarker: CONVERSATION_COMPACTED_SUBTYPE,
       });
       return row?.seq ?? null;
+    });
+  }
+
+  // -- terminal slash commands ---------------------------------------------
+
+  /**
+   * The Pod's stored set from its `pod_terminal_slash_commands` row, or `[]`
+   * when it has none (an unknown Pod included). A stored `names` that is not
+   * a JSON array of strings is corrupt and throws IO; nothing is repaired.
+   * `JSON.parse` builds a new array on every call, so the caller owns it.
+   */
+  getTerminalSlashCommands(podId: PodId): string[] {
+    return guard('getTerminalSlashCommands', () => {
+      const row = this.stmt<TerminalSlashCommandsRow>(
+        'SELECT names FROM pod_terminal_slash_commands WHERE pod_id = ?',
+      ).get(podId);
+      if (row === undefined) return [];
+      const names = parseJson('names', row.names);
+      if (!Array.isArray(names)) {
+        throw new EventStoreError('IO', `getTerminalSlashCommands: stored names for pod ${podId} is not a JSON array`);
+      }
+      if (!names.every((name): name is string => typeof name === 'string')) {
+        throw new EventStoreError(
+          'IO',
+          `getTerminalSlashCommands: stored names for pod ${podId} holds a member that is not a string`,
+        );
+      }
+      return names;
+    });
+  }
+
+  /**
+   * Replaces the Pod's stored set in one upsert on the primary key, so a
+   * failure leaves the previous row as it was. Writes no `pods` row: the Pod's
+   * `lastActiveAt` does not move.
+   */
+  setTerminalSlashCommands(podId: PodId, names: readonly string[]): void {
+    guard('setTerminalSlashCommands', () => {
+      // Pre-checked so a missing Pod reports NOT_FOUND rather than the
+      // foreign-key CONFLICT the database would otherwise raise.
+      const pod = this.stmt<{ id: string }>('SELECT id FROM pods WHERE id = ?').get(podId);
+      if (pod === undefined) {
+        throw new EventStoreError('NOT_FOUND', `setTerminalSlashCommands: no pod with id ${podId}`);
+      }
+
+      this.stmt(
+        `INSERT INTO pod_terminal_slash_commands (pod_id, names) VALUES (?, ?)
+         ON CONFLICT (pod_id) DO UPDATE SET names = excluded.names`,
+      ).run(podId, JSON.stringify(names));
     });
   }
 

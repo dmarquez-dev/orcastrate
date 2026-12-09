@@ -134,11 +134,11 @@ describe('migration 7 preserves every lane row', () => {
 });
 
 describe('migration 7 is appended, not edited in', () => {
-  it('adds schema_version rows 7 to 9 on a v6 database, and leaves the applied_at of 1-6 as it was', () => {
+  it('adds schema_version rows 7 to 10 on a v6 database, and leaves the applied_at of 1-6 as it was', () => {
     const path = makeV6Database();
     migrate(path);
     const after = versions(path);
-    expect(after.map((r) => r.version)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    expect(after.map((r) => r.version)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
     for (const v of [1, 2, 3, 4, 5, 6]) {
       expect(after.find((r) => r.version === v)?.applied_at, `version ${v}`).toBe(V6_APPLIED_AT[v]);
     }

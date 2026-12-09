@@ -231,13 +231,13 @@ describe('migration 3 does not rewrite an already-migrated database', () => {
     store.close();
 
     const after = appliedStamps(fixture.path);
-    expect(Object.keys(after).map(Number)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    expect(Object.keys(after).map(Number)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
     // The proof that migrations 1 and 2 were NOT re-run: re-running them would
     // insert (or replace) their schema_version rows with a fresh stamp.
     expect(after[1]).toBe(fixture.applied[1]);
     expect(after[2]).toBe(fixture.applied[2]);
     expect(after[3]).not.toBe(fixture.applied[2]);
-    expect(CURRENT_SCHEMA_VERSION).toBe(9);
+    expect(CURRENT_SCHEMA_VERSION).toBe(10);
   });
 
   it('carries every pod and lane across the rebuild byte-identically, and every event with only events.raw cleared by migration 9', () => {
@@ -280,7 +280,7 @@ describe('migration 3 does not rewrite an already-migrated database', () => {
     expect(appliedStamps(fixture.path)).toEqual(stampsAfterFirst);
   });
 
-  it('rebuilds pods and nothing else in the schema', () => {
+  it('keeps every object the v2 fixture had, adds only pod_terminal_slash_commands, and changes the DDL of pods and lanes only', () => {
     const fixture = makeV2Database();
 
     const ddl = (path: string): Record<string, string | null> =>
@@ -300,8 +300,10 @@ describe('migration 3 does not rewrite an already-migrated database', () => {
     const after = ddl(fixture.path);
 
     // Migration 5's index on pods is dropped again by migration 8, so the set
-    // of objects at the head is the set the v2 fixture already had.
-    expect(Object.keys(after)).toEqual(Object.keys(before));
+    // of objects at the head is the set the v2 fixture already had plus the
+    // one table migration 10 adds (its automatic index is named `sqlite_%`,
+    // which this query leaves out).
+    expect(Object.keys(after)).toEqual([...Object.keys(before), 'pod_terminal_slash_commands'].sort());
     for (const name of Object.keys(before)) {
       // `lanes` joins `pods` here: migration 4 rebuilds it. Its four indexes
       // are recreated verbatim, so they stay in the equality loop.

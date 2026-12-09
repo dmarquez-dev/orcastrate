@@ -250,6 +250,48 @@ export interface EventStore {
    */
   latestClearSeq(podId: PodId): Seq | null;
 
+  // -- terminal slash commands ---------------------------------------------
+
+  /**
+   * The Pod's stored terminal slash-command set, in the order it was written,
+   * or `[]` when nothing is stored for the Pod (never written, or written as
+   * an empty set). The array returned is a fresh copy.
+   *
+   * Stored in the `pod_terminal_slash_commands` table (migration 10), one row
+   * per Pod, `names` holding a JSON array of strings.
+   *
+   * Errors:
+   *   - an unknown `podId` is not an error: it returns `[]`, as `readEvents`
+   *     does for an unknown Pod.
+   *   - a stored `names` value that is not a JSON array whose every member is
+   *     a string throws `EventStoreError` (IO), as the store does for corrupt
+   *     JSON in any other column. Nothing is repaired or rewritten.
+   *   - a database failure throws `EventStoreError` (IO), like every other read.
+   *
+   * Read-only: writes nothing.
+   */
+  getTerminalSlashCommands(podId: PodId): string[];
+
+  /**
+   * REPLACES the Pod's stored terminal slash-command set with `names`, in the
+   * order given. `[]` is stored as an empty set, not as "nothing stored"; the
+   * two read back the same through `getTerminalSlashCommands`.
+   *
+   * Writes the `pod_terminal_slash_commands` row and nothing else: the `pods`
+   * row is untouched, so `lastActiveAt` (which `updatePod` refreshes) does not
+   * move, and no lane or event row is written.
+   *
+   * Idempotent: writing the same `names` twice leaves the same row.
+   *
+   * Errors:
+   *   - no Pod row has `podId`: throws NOT_FOUND and writes nothing. Pre-checked,
+   *     as `createLane` is, so a missing Pod is reported as NOT_FOUND and not as
+   *     the foreign-key CONFLICT the database would otherwise raise.
+   *   - a database failure throws `EventStoreError` (IO) and leaves the
+   *     previously stored set as it was.
+   */
+  setTerminalSlashCommands(podId: PodId, names: readonly string[]): void;
+
   // -- lifecycle -----------------------------------------------------------
 
   close(): void;
@@ -263,4 +305,10 @@ export interface EventStore {
 export type OpenEventStore = (filename: string) => EventStore;
 
 /** Table/column names the SQLite schema must use, so tests can assert on them. */
-export const SCHEMA_TABLES = ['pods', 'lanes', 'events', 'schema_version'] as const;
+export const SCHEMA_TABLES = [
+  'pods',
+  'lanes',
+  'events',
+  'schema_version',
+  'pod_terminal_slash_commands',
+] as const;
