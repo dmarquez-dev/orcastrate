@@ -297,8 +297,8 @@ set for those six; 07 adds these two subtypes.
 
 Not as `user_message`. `src/main/lane/lane-router.ts`:
 
-- `cliUserMessageSubtype` (line 988) classifies a `user` message as CLI-added
-  when `isSynthetic` or `isReplay` is the boolean `true` (lines 990–991;
+- `cliUserMessageSubtype` (line 1010) classifies a `user` message as CLI-added
+  when `isSynthetic` or `isReplay` is the boolean `true` (lines 1012–1013;
   `isSynthetic` wins when both are). `routeTranscript` (line 361) then turns the
   message's first text block into ONE `system` event on its owner lane — here
   the Matriarch — with subtype `synthetic_user_message` (line 15) or
@@ -306,7 +306,7 @@ Not as `user_message`. `src/main/lane/lane-router.ts`:
   `src/main/lane/messages.ts` lines 60–61, and never emits a `user_message` for
   it. `readContentBlocks` (`messages.ts` line 156) reads the string `content`
   as one text block, which is how these lines reach that branch at all.
-- `compact_boundary` (line 572) becomes one Matriarch `system` event with
+- `compact_boundary` (line 576) becomes one Matriarch `system` event with
   subtype `conversation_compacted`, the conversation-boundary divider.
 - The two `status` lines are kept as ordinary Matriarch `system` events.
 
@@ -315,3 +315,83 @@ are `tests/router/cli-user-messages.test.ts`; the replay through the assembled
 pipeline is the `07-compact.ndjson` iteration in
 `tests/unit/ipc/user-prompt.test.ts`, whose zero baseline fails at 2 if the two
 flag checks are disabled.
+
+---
+
+## `08-slash-commands.ndjson` — what typed slash commands and a skill emit
+
+Captured 2026-12-08 with the CLI the SDK bundles (2.1.235), by
+`probe/capture-slash.mjs`; provenance in `tests/fixtures/protocol/README.md`.
+One session, seven turns, and no Calves: a model prompt; `/context`, `/model`,
+`/effort` and `/theme`; the throwaway project skill `capture-echo`, invoked as
+`/capture-echo`; a second model prompt. Turns 2–6 are lines 5–26:
+
+| Line | Message | Notes |
+| --- | --- | --- |
+| 5 | `system/init` | `/context`; as at the start of every turn in this capture (lines 1, 5, 8, 11, 14, 17, 27) |
+| 6 | `assistant`, `message.model: "<synthetic>"` | one `text` block: the context-usage report |
+| 7 | `result`, `subtype: success`, `num_turns: 0` | no `terminal_reason` key |
+| 8 | `system/init` | `/model` |
+| 9 | `assistant`, `message.model: "<synthetic>"` | one `text` block: the current model and a usage line |
+| 10 | `result`, `subtype: success`, `num_turns: 0` | no `terminal_reason` key |
+| 11 | `system/init` | `/effort` |
+| 12 | `assistant`, `message.model: "<synthetic>"` | one `text` block: a usage line listing the effort levels |
+| 13 | `result`, `subtype: success`, `num_turns: 0` | no `terminal_reason` key |
+| 14 | `system/init` | `/theme` |
+| 15 | `assistant`, `message.model: "<synthetic>"` | one `text` block: `/theme` is not available in this environment |
+| 16 | `result`, `subtype: success`, `num_turns: 0` | no `terminal_reason` key |
+| 17 | `system/init` | `/capture-echo` |
+| 18–23 | `system`, `subtype: thinking_tokens` | six lines, each carrying `estimated_tokens` and `estimated_tokens_delta` |
+| 24 | `assistant`, `message.model: "claude-sonnet-5"` | one `thinking` block whose `thinking` text is empty |
+| 25 | `assistant`, `message.model: "claude-sonnet-5"` | one `text` block: the skill's reply |
+| 26 | `result`, `subtype: success`, `num_turns: 1`, `terminal_reason: "completed"` | |
+
+**Four commands bypassed the model loop, and none sent `local_command_output`.**
+Each of the `/context`, `/model`, `/effort` and `/theme` turns is a
+`system/init`, then one `assistant` message whose `message.model` is
+`<synthetic>` carrying a single `text` block, then a `result` with `subtype`
+`success`, `num_turns` 0 and no `terminal_reason` key. `/theme`, which the CLI
+does not offer here, is answered the same way. No line of the capture has
+`subtype` `local_command_output`: `grep -c '"subtype":"local_command_output"'`
+on the fixture prints 0, for the four commands tried — `/context`, `/model`,
+`/effort` and `/theme`. The same key form finds the six `thinking_tokens` lines,
+so the 0 is not a mis-shaped predicate.
+
+**The skill turn ran the model and echoed nothing.** It is a `system/init`, six
+`system` `thinking_tokens` lines, an `assistant` `thinking` block with empty
+text, the text reply, and a `result` with `terminal_reason` `completed`. The
+capture has no `user` line (`grep -c '"type":"user"'` prints 0 on it, and 2 on
+07), so the CLI echoed neither the typed prompts nor the expanded skill prompt.
+
+**`thinking_tokens` is a `system` subtype no earlier fixture records.**
+`grep -c '"subtype":"thinking_tokens"'` prints 0 for each of 01–07 and 6 for 08.
+The bare word `thinking_tokens` does occur in 01–07, as the key inside
+`output_tokens_details`, so a count without the `subtype` key is the wrong
+predicate. Like 07's two, this subtype lies outside the set under **What the
+router must tolerate**.
+
+### How the router stores them
+
+`src/main/lane/lane-router.ts`:
+
+- Each bypassed turn's `<synthetic>` `assistant` message routes through
+  `routeTranscript` (line 361) like any Matriarch reply, as one Matriarch
+  `assistant_text` carrying its text block. `emit` (line 954) records that
+  Matriarch text, setting `matriarchTextSinceResult` (lines 961–962), which is
+  the Matriarch-text record `routeResult` reads.
+- `routeResult` (line 753) takes that record as `matriarchTextThisTurn`
+  (line 755) and computes `loopBypassed` (line 770: `terminal_reason` unset).
+  Its result-string branch emits the `result` string as Matriarch
+  `assistant_text` only when both halves of the bypass discriminator agree:
+  `loopBypassed`, and no Matriarch text since the previous `result`. For these
+  four `result`s the first half holds and the second does not, so each `result`
+  yields only the `system` `result:success` event.
+
+So each bypassed turn yields one Matriarch `assistant_text`, from its synthetic
+`assistant` message, and its `result` yields only the `system`
+`result:success` event: the text shows once. The test pinning that, along with
+the skill turn and the absences above (no `user` line, no
+`local_command_output` line, no `malformed` event), is
+`tests/router/slash-command-capture.test.ts`. The result-string branch itself,
+a bypassed turn with no `assistant` message, is pinned by the hand-built
+messages in `tests/router/slash-command-output.test.ts`.
