@@ -104,6 +104,14 @@
       "calvesOpened": 0,
       "maxDepth": 0,
       "notes": "One session, five turns (result lines 4, 7, 10, 17, 20); the fourth prompt is /compact. No Calf opens, so maxDepth is 0 (the Matriarch's depth). Line 1 is a rate_limit_event, before the first system init (line 2). The /compact turn emits system status (lines 11, 12), system init (13) and system compact_boundary (14), then two CLI-added user messages: line 15 has isSynthetic: true and isReplay: false (the continuation summary), line 16 has isReplay: true and no isSynthetic key (message.content '<local-command-stdout>Compacted </local-command-stdout>'). Both carry parent_tool_use_id null and a string message.content. They are the only user lines in the capture: the CLI echoed no typed prompt, so the capture holds no real user prompt."
+    },
+    {
+      "file": "08-slash-commands.ndjson",
+      "lines": 29,
+      "turns": 7,
+      "calvesOpened": 0,
+      "maxDepth": 0,
+      "notes": "One session, seven turns (result lines 4, 7, 10, 13, 16, 26, 29), prompted in order: a trivial prompt, /context, /model, /effort, /theme, the project skill /capture-echo, a trivial prompt. Each turn opens with a system init (lines 1, 5, 8, 11, 14, 17, 27); line 2 is a rate_limit_event. No Calf opens, so maxDepth is 0 (the Matriarch's depth). The result lines of the four local-command turns (7, 10, 13, 16) carry no terminal_reason key and num_turns 0, and each follows an assistant message whose message.model is <synthetic> (lines 6, 9, 12, 15) carrying the command's output as text; the /theme turn's text says the command is not available in this environment. No line has subtype local_command_output. The capture has no user line, so neither a typed prompt nor the expanded skill prompt was echoed. In the skill turn, lines 18-23 are system thinking_tokens, followed by the model's assistant messages (24, 25)."
     }
   ],
   "foregroundDispatch": {

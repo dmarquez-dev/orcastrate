@@ -33,9 +33,10 @@ const RECORDING_ROOTS = ['tests/fixtures/protocol', 'probe/evidence'] as const;
 
 /**
  * Repo-relative path to the SHA-256 of its CRLF-normalised bytes. Each value
- * except `07-compact.ndjson`'s is `git show ce1cd36:<path> | sha256sum`; that
- * recording postdates ce1cd36, and its value is `git show <commit>:<path> |
- * sha256sum` at the commit that adds it.
+ * except `07-compact.ndjson`'s and `08-slash-commands.ndjson`'s is
+ * `git show ce1cd36:<path> | sha256sum`; those two recordings postdate ce1cd36,
+ * and each one's value is `git show <commit>:<path> | sha256sum` at the commit
+ * that adds it.
  */
 const RECORDING_SHA256: Readonly<Record<string, string>> = {
   'probe/evidence/foreground-control-none.ndjson':
@@ -60,6 +61,8 @@ const RECORDING_SHA256: Readonly<Record<string, string>> = {
     '2788fca443a776670ec7f495fae351bce1e7cc4c1edf24c5216680cfa4f442e3',
   'tests/fixtures/protocol/07-compact.ndjson':
     '1b09ec6b262327d717197d28b320319176c395f772260dada45defd2fe6ddc5c',
+  'tests/fixtures/protocol/08-slash-commands.ndjson':
+    '7dcee5c92b600fc9e400811d3f6b2b4648bc208b1123eac891b70307a62fcfad',
 };
 
 /** Every `*.ndjson` file beneath `relativeDir`, as sorted repo-relative paths. */

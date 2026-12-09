@@ -29,6 +29,7 @@ Narrative: `docs/protocol-findings.md`.
 | `05-malformed.ndjson` | 23 | 1 | 1 | `03` with line 11 truncated, line 13 non-JSON, line 15 a valid object of unknown `type`; lines 10/12/14/16 are valid |
 | `06-permission-prompt.ndjson` | 16 | 1 | 1 | `permissionMode: 'default'` and a Calf that WRITES, so `canUseTool` fires (`Write`, `agentID a3d3c9443c6195211`) |
 | `07-compact.ndjson` | 20 | 0 | 0 | one session, five turns, the fourth `/compact`; lines 15 and 16 are the two `user` messages the CLI adds after compacting — see the provenance below |
+| `08-slash-commands.ndjson` | 29 | 0 | 0 | one session, seven turns: a trivial prompt, `/context`, `/model`, `/effort`, `/theme`, a project skill, a trivial prompt; the four local-command turns answer with a `<synthetic>` assistant message (lines 6, 9, 12, 15) — see the provenance below |
 
 ## Provenance of `07-compact.ndjson`
 
@@ -49,6 +50,31 @@ The CLI echoed no typed prompt: the only `user` lines in the capture are the
 two it adds after compacting (line 15, `isSynthetic: true`, the continuation
 summary; line 16, `isReplay: true`, the `/compact` command's output). So the
 capture holds no real user prompt. Redaction is the same as for 01–06
+(fixture-corpus.md §2); the script copies it from `probe/run-probe.ts`.
+
+## Provenance of `08-slash-commands.ndjson`
+
+Captured later than 07, by a third script, so neither table above describes
+it. This section does.
+
+| | |
+| --- | --- |
+| Captured | 2026-12-08 (UTC); the capture's own `timestamp` fields read `2026-12-08T20:44:...Z` |
+| CLI | `claude` 2.1.235, the binary the SDK bundles: `pathToClaudeCodeExecutable` is left unset (`probe/capture-slash.mjs:6-7`). All seven `claude_code_version` fields in the capture read `2.1.235` |
+| SDK | `@anthropic-ai/claude-agent-sdk` 0.3.235 |
+| Model | `claude-sonnet-5` (the capture's `model` fields), plus the four `assistant` messages whose `message.model` is `<synthetic>` (lines 6, 9, 12, 15), which answer the local-command turns |
+| Command | `node probe/capture-slash.mjs <repoRoot> <scratchDir>` |
+| Session options | `probe/capture-slash.mjs:126-133`: streaming input, `forwardSubagentText: true`, `permissionMode: 'bypassPermissions'`, `maxTurns: 8`, `model: 'sonnet'`, `settingSources: ['project']`, `cwd` = `<scratchDir>/cwd` (`:28`), where the throwaway `capture-echo` skill is written under `.claude/skills/` before the session starts (`:29-44`) |
+| Prompts | `probe/capture-slash.mjs:46-54`, one session, in order: a trivial prompt, `/context`, `/model`, `/effort`, `/theme`, `/capture-echo` (the project skill), `Reply with exactly the one word: done` |
+
+An earlier run was discarded. It included `/usage`, whose output was the
+account's own usage profile (time zone, request counts, most-used skills),
+which has no place in a committed fixture. The committed recording is the
+second run, made by the script as committed, which omits `/usage` and says why
+at `probe/capture-slash.mjs:9-11`.
+
+The capture has no `user` line, so the CLI echoed neither the typed prompts nor
+the expanded skill prompt. Redaction is the same as for 01–07
 (fixture-corpus.md §2); the script copies it from `probe/run-probe.ts`.
 
 ## Caveat on `04-orphaned-calf.ndjson` — read this before writing its test
