@@ -11,14 +11,30 @@
  * being dropped or reordered.
  */
 
+/**
+ * The user-message envelope the queue carries to the CLI.
+ *
+ * `origin` is always `{ kind: 'human' }`: every message Orcastrate queues is
+ * text the user sent from the composer. The stamp is not decoration — the SDK
+ * treats a user message with no `origin` as unattributed, and its strict
+ * human-trust gates fail closed on one, so a host wrapping keyboard input has
+ * to say so explicitly. The SDK bridge checks this shape against the SDK's own
+ * `SDKUserMessage`, so a `kind` the SDK does not declare fails the typecheck.
+ */
 export interface QueuedUserMessage {
   type: 'user';
   message: { role: 'user'; content: string };
   parent_tool_use_id: null;
+  origin: { kind: 'human' };
 }
 
 export function userMessage(text: string): QueuedUserMessage {
-  return { type: 'user', message: { role: 'user', content: text }, parent_tool_use_id: null };
+  return {
+    type: 'user',
+    message: { role: 'user', content: text },
+    parent_tool_use_id: null,
+    origin: { kind: 'human' },
+  };
 }
 
 export class InputQueue<T> implements AsyncIterable<T> {

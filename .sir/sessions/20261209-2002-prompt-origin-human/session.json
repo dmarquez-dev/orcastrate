@@ -1,0 +1,33 @@
+{
+  "id": "20261209-2002-prompt-origin-human",
+  "name": "prompt-origin-human",
+  "scope": "small",
+  "branchType": "fix",
+  "status": "WRAPPED",
+  "integration": "pr",
+  "criteria": [
+    "C1: `userMessage(text)` in `src/main/pod/input-queue.ts` returns `origin: { kind: 'human' }` beside `type`, `message` and `parent_tool_use_id`, and `QueuedUserMessage` declares that field, so every prompt `PodRunner.send()` queues carries it.",
+    "C2: The test `handles two successive send() calls with ONE query() invocation` in `tests/unit/pod/lifecycle.test.ts` expects `origin: { kind: 'human' }` on both queued messages, and fails when the stamp is removed from `userMessage` (injected defect, reverted).",
+    "C3: With the change in place, a stamp whose `kind` the SDK's `SDKMessageOrigin` does not declare (for example `'humanx'`) fails `npm run typecheck` (injected defect, reverted), whether that is caught through the bridge's `prompt` argument in `src/main/pod/sdk-bridge.ts` or by a type check beside `userMessage`.",
+    "C4: The docblock of `userMessage` or `QueuedUserMessage` says why the stamp is there (the SDK treats a user message with no `origin` as unattributed, and strict human-trust gates fail closed on it) and that every message Orcastrate queues is text the user sent from the composer. The comment above the bridge's `prompt` argument in `src/main/pod/sdk-bridge.ts` names `origin` among the fields it lists. No changed file cites `.sir/` or a session id.",
+    "C5: Only `src/main/pod/input-queue.ts`, `src/main/pod/sdk-bridge.ts` and `tests/unit/pod/lifecycle.test.ts` change.",
+    "C6: `npm run typecheck` and the whole suite, run as `npm test` from the repository root, pass.",
+    "C7: The `.sir/backlog.md` row of 20261112-2120-composer-slash-autocomplete listing deferred work is narrowed by removing \"stamping `origin` on prompts\", leaving commands for Calf lanes and persisting command lists."
+  ],
+  "started": "2026-12-09T20:02:46Z",
+  "ended": "2026-12-09T20:46:54Z",
+  "pushed": true,
+  "parent": null,
+  "children": [],
+  "runs": [
+    {
+      "cc": "ad682ab8-e3e1-440f-bd7c-b37983289e1c",
+      "phase": "small",
+      "sir": "1.0.62",
+      "started": "2026-12-09T20:02:46Z",
+      "ended": "2026-12-09T20:46:54Z",
+      "outcome": "complete"
+    }
+  ],
+  "metrics": { "userInteractions": 2, "escalationsRaised": 0, "reviewRounds": 0 }
+}
