@@ -1,0 +1,94 @@
+{
+  "id": "20261209-0140-slash-fuzzy-match",
+  "name": "slash-fuzzy-match",
+  "scope": "small",
+  "branchType": "feat",
+  "status": "WRAPPED",
+  "criteria": [
+    "C1: In src/renderer/src/composer/slash-suggestions.ts, matchSlashCommands keeps its exported signature, the SLASH_DRAFT pattern /^\\/(\\S*)$/, SLASH_SUGGESTION_LIMIT = 5, toLowerCase() on both sides (the file contains no toLocaleLowerCase), and returning each command object itself. With p the captured text lowercased: a command is a PREFIX match when its lowercased name, or some lowercased alias, starts with p; it is a SUBSEQUENCE match when it is not a prefix match and its lowercased name, or some lowercased alias, contains every character of p in order, gaps allowed. The result is the prefix matches in the order of `commands`, then the subsequence matches in the order of `commands`, cut to the first SLASH_SUGGESTION_LIMIT; no command appears twice.",
+    "C2: src/renderer/src/composer/slash-suggestions.test.ts gains tests, each asserting the exact returned array with toEqual and each entry's identity with toBe: (a) name site: '/cpt' against [help, compact] returns exactly [compact]; (b) alias site: '/sts' against [help, usage with alias 'stats'] returns exactly [usage], whose name 'usage' holds no s-t-s subsequence; (c) one case per lowercasing site of the subsequence tier: '/CPT' against [compact], '/cpt' against [a command named 'ComPact'], and '/sts' against [usage with alias 'STATS'] each return exactly that one command; (d) order across tiers: '/co' against [scope, compact] returns exactly [compact, scope]; (e) the cap spans both tiers: '/ab' against six commands named 'axb1' to 'axb6' followed by 'abc' returns exactly [abc, axb1, axb2, axb3, axb4]; (f) letters out of order do not match: '/tpc' against [compact] returns []; (g) no duplicate: '/co' against [compact with alias 'cxo'] returns exactly [compact]. The existing '/co' test is retitled to say it returns the prefix matches then the subsequence match and expects exactly [compact, config, cost, scope]; every other existing test, '/zz' included, keeps its body unchanged.",
+    "C3: Red step: the implementer writes C2's tests first and runs `npm --prefix C:/Users/dmarq/Development/Repos/orcastrate exec vitest run src/renderer/src/composer/slash-suggestions.test.ts` against the unchanged slash-suggestions.ts, quoting the names of the failing tests, which include (a) to (e) and the retitled '/co' test; (f) and (g) pass at base. With C1's change applied the same command reports every test in the file passing.",
+    "C4: The rule is restated as C1 gives it (prefix matches, then in-order subsequence matches with gaps, input order within each, at most 5) in: the header of slash-suggestions.ts, the header of slash-suggestions.test.ts, the MATCH and SHOWN bullets of the composer-suggestions docblock in src/renderer/src/contracts/renderer-view.ts, and the SLASH-COMMAND SUGGESTIONS paragraph of src/renderer/src/composer/Composer.tsx. None of them still says a command matches only when a name or alias starts with the text. In Composer.tsx and renderer-view.ts nothing outside that paragraph or those bullets changes.",
+    "C5: `npm --prefix C:/Users/dmarq/Development/Repos/orcastrate run typecheck` exits 0, and `npm --prefix C:/Users/dmarq/Development/Repos/orcastrate test` reports no failed test file. If a test outside the handed file list fails because it pins a suggestion list the new tier extends, the implementer reports it and edits no file outside the list.",
+    "C6: The orchestrator narrows the row at .sir/backlog.md:36 by removing \"fuzzy matching, \" from its list, changing nothing else in the file; applied after approval.",
+    "C7: The diff touches only slash-suggestions.ts, slash-suggestions.test.ts, renderer-view.ts, Composer.tsx and Composer.suggestions.test.tsx outside .sir/; the orchestrator runs git status --porcelain for this half, since the implementer runs no git.",
+    "C8: In src/renderer/src/composer/Composer.suggestions.test.tsx, the header's open-list condition (line 7 at base: \"some command's name or alias starts with the text after `/`\") no longer says a command matches only when a name or alias starts with the text: it says some command matches the text after `/` by matchSlashCommands' rule (a name or alias prefix, else an in-order subsequence with gaps, ignoring case), either stated or named. Nothing else in that file changes, and `npm --prefix C:/Users/dmarq/Development/Repos/orcastrate exec vitest run src/renderer/src/composer/Composer.suggestions.test.tsx` passes."
+  ],
+  "started": "2026-12-09T01:40:32Z",
+  "ended": "2026-12-09T17:55:38Z",
+  "integration": "pr",
+  "pushed": true,
+  "escalations": [
+    {
+      "id": "E1",
+      "question": "What should fuzzy slash-command matching match, and how should it order the list?",
+      "reason": "ambiguous",
+      "resolved": true,
+      "answer": "Prefix, then subsequence: prefix matches first in input order, then commands whose name or an alias holds the typed letters in order with gaps allowed, in input order, the whole list capped at 5 (answered at Gate 1).",
+      "options": [
+        {
+          "summary": "Prefix matches first, then subsequence matches",
+          "rationale": "Today's prefix matches keep their place at the top, in input order, so row 0 and Tab/Enter behave as now whenever a prefix match exists; after them come commands whose name or an alias contains the typed letters in order with gaps allowed (`/cpt` finds `compact`), also in input order, the whole list still capped at 5.",
+          "evidence": { "kind": "repo", "sources": ["src/renderer/src/composer/slash-suggestions.ts", "src/renderer/src/contracts/renderer-view.ts"] }
+        },
+        {
+          "summary": "Prefix matches first, then substring matches",
+          "rationale": "Same two tiers, but the second tier needs the typed text as one unbroken run inside a name or alias (`/pact` finds `compact`, `/cpt` finds nothing); fewer surprise rows, less forgiving of a skipped letter.",
+          "evidence": { "kind": "judgment" }
+        },
+        {
+          "summary": "Scored fuzzy ranking",
+          "rationale": "Rank every subsequence match by a score (contiguous runs, word starts) and sort by it; the best match can outrank an earlier prefix match, so today's order is not kept, and the scoring weights are new judgment calls to pin in tests.",
+          "evidence": { "kind": "judgment" }
+        }
+      ]
+    },
+    {
+      "id": "E2",
+      "taskId": "T1",
+      "question": "Gate 3 contract gap: Composer.suggestions.test.tsx:7's header still states the prefix-only rule; fixing it now adds a fifth file, which amends C7. Fix it now, carry, or drop?",
+      "reason": "expensive-to-reverse",
+      "resolved": true,
+      "answer": "Fix it now: C7 amended to add Composer.suggestions.test.tsx (A1), C8 added for the header fix, implementer re-dispatched and re-reviewed (answered at Gate 3).",
+      "options": [
+        {
+          "summary": "Fix it now",
+          "rationale": "A one-sentence header fix; left stale it misleads the next reader of the test file. Costs a re-dispatch, a re-review, and amending C7 to admit the fifth file.",
+          "evidence": { "kind": "repo", "sources": ["src/renderer/src/composer/Composer.suggestions.test.tsx"] }
+        },
+        {
+          "summary": "Carry",
+          "rationale": "Append a backlog row to restate that header's rule; this PR leaves it stale.",
+          "evidence": { "kind": "judgment" }
+        },
+        {
+          "summary": "Drop",
+          "rationale": "Leave the test file's header stale.",
+          "evidence": { "kind": "judgment" }
+        }
+      ]
+    }
+  ],
+  "amendments": [
+    {
+      "id": "A1",
+      "escalation": "E2",
+      "criterion": "C7",
+      "before": "C7: The diff touches only slash-suggestions.ts, slash-suggestions.test.ts, renderer-view.ts and Composer.tsx outside .sir/; the orchestrator runs git status --porcelain for this half, since the implementer runs no git.",
+      "after": "C7: The diff touches only slash-suggestions.ts, slash-suggestions.test.ts, renderer-view.ts, Composer.tsx and Composer.suggestions.test.tsx outside .sir/; the orchestrator runs git status --porcelain for this half, since the implementer runs no git."
+    }
+  ],
+  "parent": null,
+  "children": [],
+  "runs": [
+    {
+      "cc": "ea05e134-083e-476d-972b-65d6180ba26b",
+      "phase": "small",
+      "sir": "1.0.62",
+      "started": "2026-12-09T01:40:32Z",
+      "ended": "2026-12-09T17:55:38Z",
+      "outcome": "complete"
+    }
+  ],
+  "metrics": { "userInteractions": 2, "escalationsRaised": 2, "reviewRounds": 1 }
+}

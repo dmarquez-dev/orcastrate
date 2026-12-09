@@ -2,9 +2,13 @@
  * The slash-command matcher, as a pure function of the draft and the list.
  *
  * The rules under test: the draft opens suggestions only when it is a leading
- * `/` followed by no whitespace at all; a command matches when its `name` or
- * one of its `aliases` starts with the text after `/`, ignoring case; and
- * at most the first five matches come back, in the order of the input list.
+ * `/` followed by no whitespace at all. With `p` the text after `/`,
+ * lowercased, a command is a prefix match when its lowercased `name`, or one
+ * of its lowercased `aliases`, starts with `p`; otherwise it is a subsequence
+ * match when its lowercased `name`, or one of its lowercased `aliases`, holds
+ * every character of `p` in order, gaps allowed (`/cpt` finds `compact`). The
+ * prefix matches come back first, then the subsequence matches, each tier in
+ * the order of the input list, no command twice, and at most five in all.
  */
 
 import { describe, expect, it } from 'vitest';
@@ -17,6 +21,12 @@ function command(name: string, aliases: string[] = []): SlashCommandInfo {
   return { name, description: `${name} description`, argumentHint: '', aliases };
 }
 
+/** Asserts the exact list, then that each entry is the very command object passed in. */
+function expectExactly(shown: SlashCommandInfo[], expected: SlashCommandInfo[]): void {
+  expect(shown).toEqual(expected);
+  expected.forEach((entry, index) => expect(shown[index]).toBe(entry));
+}
+
 describe('matchSlashCommands', () => {
   it("returns exactly the first five of seven commands, in input order, for a bare '/'", () => {
     const commands = ['a1', 'b2', 'c3', 'd4', 'e5', 'f6', 'g7'].map((name) => command(name));
@@ -26,12 +36,13 @@ describe('matchSlashCommands', () => {
     commands.slice(0, 5).forEach((expected, index) => expect(shown[index]).toBe(expected));
   });
 
-  it("returns exactly the commands whose name starts with 'co', in input order, for '/co'", () => {
+  it("returns the prefix matches for '/co', in input order, then the subsequence match 'scope'", () => {
     const compact = command('compact');
     const config = command('config');
     const cost = command('cost');
-    const commands = [command('clear'), compact, command('help'), config, command('scope'), cost];
-    expect(matchSlashCommands('/co', commands)).toEqual([compact, config, cost]);
+    const scope = command('scope');
+    const commands = [command('clear'), compact, command('help'), config, scope, cost];
+    expectExactly(matchSlashCommands('/co', commands), [compact, config, cost, scope]);
   });
 
   it("matches a command by alias and returns that command object itself, not a copy renamed to the alias, for '/st'", () => {
@@ -73,5 +84,52 @@ describe('matchSlashCommands', () => {
 
   it("returns [] for '/zz' when no name or alias starts with 'zz'", () => {
     expect(matchSlashCommands('/zz', [command('compact', ['zip']), command('usage', ['stats'])])).toEqual([]);
+  });
+
+  it("matches by name subsequence, gaps allowed: '/cpt' returns exactly [compact]", () => {
+    const compact = command('compact');
+    expectExactly(matchSlashCommands('/cpt', [command('help'), compact]), [compact]);
+  });
+
+  it("matches by alias subsequence: '/sts' returns exactly [usage] through its alias 'stats'", () => {
+    // 'usage' itself holds no s-t-s subsequence, so only the alias can match.
+    const usage = command('usage', ['stats']);
+    expectExactly(matchSlashCommands('/sts', [command('help'), usage]), [usage]);
+  });
+
+  it("lowercases the draft for a subsequence match: '/CPT' returns exactly [compact]", () => {
+    const compact = command('compact');
+    expectExactly(matchSlashCommands('/CPT', [compact]), [compact]);
+  });
+
+  it("lowercases the name for a subsequence match: '/cpt' returns exactly [ComPact]", () => {
+    const compact = command('ComPact');
+    expectExactly(matchSlashCommands('/cpt', [compact]), [compact]);
+  });
+
+  it("lowercases an alias for a subsequence match: '/sts' returns exactly [usage] through its alias 'STATS'", () => {
+    const usage = command('usage', ['STATS']);
+    expectExactly(matchSlashCommands('/sts', [usage]), [usage]);
+  });
+
+  it("puts prefix matches before subsequence matches: '/co' against [scope, compact] returns exactly [compact, scope]", () => {
+    const scope = command('scope');
+    const compact = command('compact');
+    expectExactly(matchSlashCommands('/co', [scope, compact]), [compact, scope]);
+  });
+
+  it("caps the list at five across both tiers: '/ab' returns exactly [abc, axb1, axb2, axb3, axb4]", () => {
+    const subsequences = ['axb1', 'axb2', 'axb3', 'axb4', 'axb5', 'axb6'].map((name) => command(name));
+    const abc = command('abc');
+    expectExactly(matchSlashCommands('/ab', [...subsequences, abc]), [abc, ...subsequences.slice(0, 4)]);
+  });
+
+  it("returns [] for '/tpc': the letters of 'compact' are there, but not in that order", () => {
+    expectExactly(matchSlashCommands('/tpc', [command('compact')]), []);
+  });
+
+  it("lists a command once when it is both a prefix match and a subsequence match: '/co' returns exactly [compact]", () => {
+    const compact = command('compact', ['cxo']);
+    expectExactly(matchSlashCommands('/co', [compact]), [compact]);
   });
 });
