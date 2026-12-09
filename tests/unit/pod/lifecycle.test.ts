@@ -32,9 +32,21 @@ describe('one query() per Pod (criterion 2)', () => {
     // The load-bearing assertion: still one session, both messages inside it.
     expect(sdk.calls).toHaveLength(1);
     expect(sdk.sent).toHaveLength(2);
+    // Every queued prompt is text the user typed, so each carries the human
+    // origin stamp the SDK requires of a host wrapping keyboard input.
     expect(sdk.sent).toEqual([
-      { type: 'user', message: { role: 'user', content: 'first' }, parent_tool_use_id: null },
-      { type: 'user', message: { role: 'user', content: 'second' }, parent_tool_use_id: null },
+      {
+        type: 'user',
+        message: { role: 'user', content: 'first' },
+        parent_tool_use_id: null,
+        origin: { kind: 'human' },
+      },
+      {
+        type: 'user',
+        message: { role: 'user', content: 'second' },
+        parent_tool_use_id: null,
+        origin: { kind: 'human' },
+      },
     ]);
   });
 

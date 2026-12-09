@@ -68,8 +68,10 @@ export type SdkBridge = (params: {
 export const defaultSdkBridge: SdkBridge = ({ prompt, options }) => {
   const q = sdkQuery({
     // The queue yields Orcastrate's minimal user-message envelope, which is a
-    // structural subset of SDKUserMessage (type/message/parent_tool_use_id).
-    prompt: prompt as AsyncIterable<SDKUserMessage>,
+    // structural subset of SDKUserMessage (type/message/parent_tool_use_id/
+    // origin). `satisfies`, not `as`: an `as` assertion here let an `origin`
+    // whose `kind` the SDK does not declare through, and this check does not.
+    prompt: prompt satisfies AsyncIterable<SDKUserMessage>,
     options,
   });
 
