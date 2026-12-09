@@ -1,0 +1,26 @@
+{
+  "session": "20261208-2032-slash-command-capture",
+  "updatedAt": "2026-12-09T01:05:24Z",
+  "worktree": "C:/Users/dmarq/Development/Repos/orcastrate/.claude-worktrees/20261208-2032-slash-command-capture",
+  "branch": "test/slash-command-capture",
+  "verification": [
+    {
+      "command": "npm --prefix <worktree> test",
+      "runnable": true,
+      "probe": "Test Files  197 passed (197) / Tests  3170 passed (3170), exit=0 (the probe's tail did not include the RUN line)"
+    },
+    {
+      "command": "npm --prefix <worktree> run typecheck",
+      "runnable": true,
+      "probe": "tsc --noEmit -p tsconfig.node.json and -p tsconfig.web.json printed no diagnostics, exit=0"
+    }
+  ],
+  "tasks": [
+    { "id": "T1", "status": "done", "revisionRounds": 0, "startRef": "d5b07c78e23ec74bfe21055274bca9a2fd07e677", "model": "opus", "commit": "11de00988e2ff3a766fe38122980da5dd73094bb" },
+    { "id": "T2", "status": "done", "revisionRounds": 0, "startRef": "11de00988e2ff3a766fe38122980da5dd73094bb", "model": "opus", "commit": "dbec01a6d17bc3c204b76876182d14309af9e5d6" },
+    { "id": "T3", "status": "done", "revisionRounds": 0, "startRef": "dbec01a6d17bc3c204b76876182d14309af9e5d6", "model": "opus", "commit": "5ac0bb44a2262b17610bea7e130aa204ff3e99fb" }
+  ],
+  "escalations": [],
+  "amendments": [],
+  "metrics": { "userInteractions": 3, "escalationsRaised": 0, "reviewRounds": 0 }
+}
