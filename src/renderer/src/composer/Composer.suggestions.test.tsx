@@ -12,7 +12,14 @@
  * `'/' + name + ' '` through `onChange`; Esc closes it. While it is closed,
  * Enter sends and Esc interrupts exactly as without it. A command's non-empty
  * argument hint shows after its name, in the name's grid item, and a pick never
- * writes it; a command whose hint is `''` gets no hint element.
+ * writes it; a command whose hint is `''` gets no hint element. While the list
+ * is open, a ghost-text layer shows the draft followed, in an element of its
+ * own, by the rest of the SELECTED row's name as the name spells it, only
+ * where that name starts with the text after `/`, ignoring case: a row that
+ * matched only through an alias or only as a subsequence gets no ghost, nor
+ * does a draft that already spells the whole name, and a closed list shows
+ * none. The ghost is visual only: hidden from assistive technology, never
+ * focusable, and no key's behaviour changes while it shows.
  *
  * Mounted with plain RTL, as in `Composer.test.tsx`: the subject is a pure
  * function of its props, and `Harness` below is the only place state lives.
@@ -27,7 +34,7 @@ import type { SlashCommandInfo } from '@shared/contracts/ipc';
 import type { ComposerState } from '../contracts/renderer-state';
 import { TEST_IDS } from '../contracts/renderer-view';
 
-import { Composer } from './Composer';
+import { COMPOSER_GHOST_REMAINDER_TEST_ID, COMPOSER_GHOST_TEST_ID, Composer } from './Composer';
 import styles from './Composer.module.css';
 
 afterEach(() => {
@@ -101,6 +108,49 @@ const options = (): HTMLElement[] => within(screen.getByRole('listbox')).getAllB
 
 const selectedIndex = (): number =>
   options().findIndex((option) => option.getAttribute('aria-selected') === 'true');
+
+/**
+ * Every ghost-text layer inside the composer section. Located by `data-testid`,
+ * never by a CSS-module class: under this repository's vitest config a class
+ * lookup reads a Proxy that answers for any key, so an absence found that way
+ * could not fail.
+ */
+const ghosts = (): HTMLElement[] =>
+  within(screen.getByTestId(TEST_IDS.composer)).queryAllByTestId(COMPOSER_GHOST_TEST_ID);
+
+/**
+ * The remainder the one ghost shows for `draft`. Asserts there is exactly one
+ * ghost, that it holds `draft` as its leading text followed by the remainder,
+ * and that the remainder sits in an element of its own as the ghost's last
+ * child.
+ */
+function shownRemainder(draft: string): string {
+  const shown = ghosts();
+  expect(shown).toHaveLength(1);
+  const [ghost] = shown;
+  if (ghost === undefined) throw new Error('no ghost-text layer is rendered');
+  const remainders = within(ghost).getAllByTestId(COMPOSER_GHOST_REMAINDER_TEST_ID);
+  expect(remainders).toHaveLength(1);
+  const [remainder] = remainders;
+  if (remainder === undefined) throw new Error('the ghost holds no remainder element');
+  expect(remainder.parentElement).toBe(ghost);
+  expect(ghost.lastChild).toBe(remainder);
+  const lead = ghost.firstChild;
+  expect(lead?.nodeType).toBe(Node.TEXT_NODE);
+  expect(lead?.textContent).toBe(draft);
+  const text = remainder.textContent ?? '';
+  expect(ghost.textContent).toBe(`${draft}${text}`);
+  return text;
+}
+
+/** The name text of the selected option, asserting the list is open with a row selected. */
+function selectedName(): string {
+  const selected = options()[selectedIndex()];
+  if (selected === undefined) throw new Error('no option is selected');
+  const name = Array.from(selected.querySelectorAll('*')).find((el) => /^\/\S+$/.test(el.textContent ?? ''));
+  if (name === undefined) throw new Error('the selected option shows no /name');
+  return name.textContent ?? '';
+}
 
 /** A parent holding the draft, as the state layer does: every edit lands in `text`. */
 function Harness(props: {
@@ -565,5 +615,191 @@ describe('Composer suggestions — a closed list leaves every key as it was', ()
 
     expect(onChange).not.toHaveBeenCalled();
     expect(document.activeElement).not.toBe(input());
+  });
+});
+
+describe('Composer suggestions — ghost text shows the rest of the selected name', () => {
+  it("shows the draft '/c' followed by 'lear', the rest of the selected '/clear'", () => {
+    render(<Harness text="/c" commands={THREE} />);
+    expect(selectedIndex()).toBe(0);
+    expect(selectedName()).toBe(`/${CLEAR.name}`);
+
+    expect(shownRemainder('/c')).toBe('lear');
+  });
+
+  it("shows 'pact' after '/COM', the remainder spelled as the name spells it", () => {
+    render(<Harness text="/COM" commands={THREE} />);
+    expect(selectedName()).toBe(`/${COMPACT.name}`);
+
+    expect(shownRemainder('/COM')).toBe('pact');
+  });
+
+  it("shows no ghost for '/compact', which already spells the selected name, and one for '/compac'", async () => {
+    const user = userEvent.setup();
+    render(<Harness text="/compact" commands={THREE} />);
+    expect(options()).toHaveLength(1);
+    expect(selectedName()).toBe(`/${COMPACT.name}`);
+
+    expect(ghosts()).toHaveLength(0);
+
+    // Positive control: the same lookup finds the ghost one character earlier.
+    await user.keyboard('{Backspace}');
+    expect(input().value).toBe('/compac');
+    expect(shownRemainder('/compac')).toBe('t');
+  });
+
+  it("follows the selection: ArrowDown from '/clear' to '/compact' changes 'lear' to 'ompact', and ArrowUp changes it back", async () => {
+    const user = userEvent.setup();
+    render(<Harness text="/c" commands={THREE} />);
+    expect(shownRemainder('/c')).toBe('lear');
+
+    await user.keyboard('{ArrowDown}');
+    expect(selectedName()).toBe(`/${COMPACT.name}`);
+    expect(shownRemainder('/c')).toBe('ompact');
+
+    await user.keyboard('{ArrowUp}');
+    expect(selectedName()).toBe(`/${CLEAR.name}`);
+    expect(shownRemainder('/c')).toBe('lear');
+  });
+
+  it('shows on Tab exactly what Tab writes: the draft, then the ghost, then a space', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<Harness text="/c" commands={THREE} onChange={onChange} />);
+    await user.keyboard('{ArrowDown}');
+    const remainder = shownRemainder('/c');
+
+    await user.keyboard('{Tab}');
+
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenCalledWith(`/c${remainder} `);
+  });
+});
+
+describe('Composer suggestions — no ghost for a row the name prefix did not match', () => {
+  it("shows no ghost when the selected '/usage' matched '/st' only through its alias 'stats'", async () => {
+    const user = userEvent.setup();
+    render(<Harness text="/st" commands={[HELP, USAGE]} />);
+    expect(options()).toHaveLength(1);
+    expect(selectedIndex()).toBe(0);
+    expect(selectedName()).toBe(`/${USAGE.name}`);
+
+    expect(ghosts()).toHaveLength(0);
+
+    // Positive control: with the draft back to '/', the same lookup finds a ghost.
+    await user.keyboard('{Backspace}{Backspace}');
+    expect(input().value).toBe('/');
+    expect(shownRemainder('/')).toBe(HELP.name);
+  });
+
+  it("shows no ghost when the selected '/compact' matched '/cpt' only as a subsequence", async () => {
+    const user = userEvent.setup();
+    render(<Harness text="/cpt" commands={[COMPACT]} />);
+    expect(options()).toHaveLength(1);
+    expect(selectedIndex()).toBe(0);
+    expect(selectedName()).toBe(`/${COMPACT.name}`);
+
+    expect(ghosts()).toHaveLength(0);
+
+    // Positive control: with the draft back to '/c', a prefix match, the same lookup finds a ghost.
+    await user.keyboard('{Backspace}{Backspace}');
+    expect(input().value).toBe('/c');
+    expect(shownRemainder('/c')).toBe('ompact');
+  });
+});
+
+describe('Composer suggestions — no ghost while the list is closed', () => {
+  it('removes the ghost when Esc closes the list', async () => {
+    const user = userEvent.setup();
+    render(<Harness text="/c" commands={THREE} />);
+    expect(shownRemainder('/c')).toBe('lear');
+
+    await user.keyboard('{Escape}');
+
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(ghosts()).toHaveLength(0);
+  });
+
+  it('removes the ghost when the textarea blurs', async () => {
+    const user = userEvent.setup();
+    render(<Harness text="/c" commands={THREE} />);
+    expect(shownRemainder('/c')).toBe('lear');
+
+    await user.click(document.body);
+
+    expect(document.activeElement).not.toBe(input());
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(ghosts()).toHaveLength(0);
+  });
+
+  it("shows no ghost once Tab accepts '/compact '", async () => {
+    const user = userEvent.setup();
+    render(<Harness text="/com" commands={THREE} />);
+    expect(shownRemainder('/com')).toBe('pact');
+
+    await user.keyboard('{Tab}');
+
+    expect(input().value).toBe('/compact ');
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(ghosts()).toHaveLength(0);
+  });
+
+  it("shows no ghost while the composer is disabled, and one for the same focused draft enabled before the rerender", () => {
+    const view = (disabled: boolean): JSX.Element => (
+      <Composer
+        state={composerState({ text: '/c', disabled })}
+        onChange={() => undefined}
+        onSend={() => undefined}
+        onInterrupt={() => undefined}
+        onReconnect={() => undefined}
+        onStart={() => undefined}
+        commands={THREE}
+      />
+    );
+    const { rerender } = render(view(false));
+    expect(document.activeElement).toBe(input());
+    expect(shownRemainder('/c')).toBe('lear');
+
+    rerender(view(true));
+
+    expect(document.activeElement).toBe(input());
+    expect(input().value).toBe('/c');
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(ghosts()).toHaveLength(0);
+  });
+
+  it("shows no ghost for '/zz', which matches nothing, after showing one for '/'", async () => {
+    const user = userEvent.setup();
+    render(<Harness text="/" commands={THREE} />);
+    expect(shownRemainder('/')).toBe(HELP.name);
+
+    await user.keyboard('zz');
+
+    expect(input().value).toBe('/zz');
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(ghosts()).toHaveLength(0);
+  });
+});
+
+describe('Composer suggestions — the ghost stays out of the accessibility tree', () => {
+  it('hides the ghost from assistive technology, makes nothing in it focusable, and leaves the textarea wiring as it was', () => {
+    render(<Harness text="/c" commands={THREE} />);
+    expect(shownRemainder('/c')).toBe('lear');
+    const [ghost] = ghosts();
+    if (ghost === undefined) throw new Error('no ghost-text layer is rendered');
+
+    expect(ghost.getAttribute('aria-hidden')).toBe('true');
+    const focusable = 'a[href], button, input, select, textarea, [tabindex], [contenteditable]';
+    expect(ghost.matches(focusable)).toBe(false);
+    expect(ghost.querySelectorAll(focusable)).toHaveLength(0);
+
+    const textbox = screen.getByRole('textbox', { name: 'Message this Pod' });
+    expect(textbox).toBe(input());
+    const listbox = screen.getByRole('listbox');
+    const selected = options()[selectedIndex()];
+    if (selected === undefined) throw new Error('no option is selected');
+    expect(textbox.getAttribute('aria-autocomplete')).toBe('list');
+    expect(textbox.getAttribute('aria-controls')).toBe(listbox.id);
+    expect(textbox.getAttribute('aria-activedescendant')).toBe(selected.id);
   });
 });

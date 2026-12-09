@@ -52,6 +52,49 @@
   border-style: dashed;
 }
 
+/*
+ * Slash-command ghost text. `.inputBox` wraps the textarea and is the ghost's
+ * containing block; as a column flex container it keeps the textarea a
+ * blockified flex item, exactly as it was as a direct child of `.composer`, so
+ * wrapping it adds no line box below it and changes neither its width nor its
+ * height.
+ *
+ * `.ghost` fills that box (`inset: 0`) and copies the textarea's: the same
+ * padding token, a border of the same width token in `transparent`, and the
+ * same font family and size tokens as `.input`. The line height is not
+ * declared on either: the textarea takes `font: inherit` from the global
+ * reset, and the ghost inherits the same value from `.composer`. The draft is
+ * repeated in `transparent`, so it lands on the textarea's own text without
+ * showing, and `.ghostRemainder` after it is the only visible part.
+ * `white-space` and `overflow-wrap` are a textarea's own wrapping, so the two
+ * texts break at the same places. Being absolutely positioned and later in
+ * the source, the ghost paints over the textarea's background;
+ * `pointer-events: none` lets every press reach the textarea under it.
+ */
+.inputBox {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+.ghost {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  padding: var(--oc-space-2);
+  font-family: var(--oc-font-ui);
+  font-size: var(--oc-text-md);
+  color: transparent;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  border: var(--oc-border-hairline) solid transparent;
+  pointer-events: none;
+}
+
+.ghostRemainder {
+  color: var(--oc-fg-muted);
+}
+
 .row {
   display: flex;
   align-items: center;

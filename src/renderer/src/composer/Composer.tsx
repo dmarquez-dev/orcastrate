@@ -42,10 +42,18 @@
  * keys change meaning: ArrowDown and ArrowUp move the selection and wrap;
  * Tab and Enter write `'/' + name + ' '` through `onChange` and neither send
  * nor interrupt; Esc closes the list and neither interrupts nor edits. While
- * it is closed every key does exactly what it does without it. The only state
+ * it is closed every key does exactly what it does without it.
+ * While the list is open, GHOST TEXT shows the rest of the SELECTED row's
+ * name, muted, right after the draft in the textarea, and only where that
+ * name starts with the text after `/`, ignoring case: a row that matched only
+ * through an alias or only as a subsequence gets no ghost, and neither does a
+ * draft that already spells the whole name, because Tab and Enter write the
+ * canonical name and the ghost shows nothing they would not write. It is
+ * visual only: it is hidden from assistive technology, takes no pointer
+ * events, and no key accepts it. The only state
  * the composer keeps for this is interaction state: which row is selected,
  * which draft Esc dismissed the list for, and whether the textarea has
- * focus. The rows themselves are derived
+ * focus. The rows themselves, and the ghost, are derived
  * on every render, never stored.
  */
 
@@ -115,6 +123,30 @@ function sameRows(a: readonly SlashCommandInfo[], b: readonly SlashCommandInfo[]
   return a.length === b.length && a.every((row, index) => row === b[index]);
 }
 
+/**
+ * The `data-testid` of the ghost-text layer, which the composer renders while
+ * `ghostRemainder` gives a non-empty remainder, and of the element inside it
+ * that holds that remainder.
+ */
+export const COMPOSER_GHOST_TEST_ID = 'composer-ghost';
+export const COMPOSER_GHOST_REMAINDER_TEST_ID = 'composer-ghost-remainder';
+
+/**
+ * The ghost text for `draft` with `row` selected: the characters of
+ * `row.name` after the text typed after `/`, spelled as the name spells them,
+ * or `''` for no ghost. There is none without a selected row, and none unless
+ * the lowercased name starts with the lowercased typed text, so a row shown
+ * only for an alias or a subsequence match gets none. Callers pass a row only
+ * while the list is open, which is only for a draft that is `/` and no
+ * whitespace.
+ */
+function ghostRemainder(draft: string, row: SlashCommandInfo | undefined): string {
+  if (row === undefined) return '';
+  const typed = draft.slice(1);
+  if (!row.name.toLowerCase().startsWith(typed.toLowerCase())) return '';
+  return row.name.slice(typed.length);
+}
+
 export function Composer({
   state,
   onChange,
@@ -157,6 +189,8 @@ export function Composer({
   const listOpen = focused && matches.length > 0 && dismissedFor !== state.text;
   const rows = listOpen ? matches : [];
   const selectedIndex = selection !== null && sameRows(selection.rows, rows) ? selection.index : 0;
+  // `rows` is empty while the list is closed, so a closed list has no ghost.
+  const ghost = ghostRemainder(state.text, rows[selectedIndex]);
 
   // A closed list forgets its selection, so the next time it opens it opens
   // on row 0 even if it shows the same rows as before.
@@ -354,31 +388,48 @@ export function Composer({
       {listOpen && (
         <SlashCommandList rows={rows} selectedIndex={selectedIndex} listboxId={listboxId} onPick={acceptRow} />
       )}
-      <textarea
-        id={`${labelId}-input`}
-        ref={inputRef}
-        className={styles.input}
-        data-testid={TEST_IDS.composerInput}
-        value={state.text}
-        onChange={(event) => handleChange(event.target.value)}
-        onKeyDown={handleKeyDown}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
-        /*
-         * `readOnly` rather than `disabled`: a disabled textarea leaves the
-         * keyboard with nowhere to land, and Esc-to-interrupt needs the
-         * composer focusable even while the Pod is waiting on a permission
-         * decision. Input is refused, not swallowed — the note below says why.
-         */
-        readOnly={state.disabled}
-        aria-readonly={state.disabled}
-        aria-describedby={describedBy.length > 0 ? describedBy : undefined}
-        aria-autocomplete={listOpen ? 'list' : undefined}
-        aria-controls={listOpen ? listboxId : undefined}
-        aria-activedescendant={listOpen ? slashOptionId(listboxId, selectedIndex) : undefined}
-        placeholder={closedOrBeached ? 'Message this Pod.' : 'Message this Pod. Enter sends, Shift+Enter adds a line.'}
-        spellCheck
-      />
+      {/*
+       * The ghost layer copies the textarea's box and sits over it: the draft
+       * in it is transparent and lands on the textarea's own text, so only the
+       * muted remainder shows, right after what was typed.
+       */}
+      <div className={styles.inputBox}>
+        <textarea
+          id={`${labelId}-input`}
+          ref={inputRef}
+          className={styles.input}
+          data-testid={TEST_IDS.composerInput}
+          value={state.text}
+          onChange={(event) => handleChange(event.target.value)}
+          onKeyDown={handleKeyDown}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          /*
+           * `readOnly` rather than `disabled`: a disabled textarea leaves the
+           * keyboard with nowhere to land, and Esc-to-interrupt needs the
+           * composer focusable even while the Pod is waiting on a permission
+           * decision. Input is refused, not swallowed — the note below says why.
+           */
+          readOnly={state.disabled}
+          aria-readonly={state.disabled}
+          aria-describedby={describedBy.length > 0 ? describedBy : undefined}
+          aria-autocomplete={listOpen ? 'list' : undefined}
+          aria-controls={listOpen ? listboxId : undefined}
+          aria-activedescendant={listOpen ? slashOptionId(listboxId, selectedIndex) : undefined}
+          placeholder={
+            closedOrBeached ? 'Message this Pod.' : 'Message this Pod. Enter sends, Shift+Enter adds a line.'
+          }
+          spellCheck
+        />
+        {ghost !== '' && (
+          <div className={styles.ghost} data-testid={COMPOSER_GHOST_TEST_ID} aria-hidden="true">
+            {state.text}
+            <span className={styles.ghostRemainder} data-testid={COMPOSER_GHOST_REMAINDER_TEST_ID}>
+              {ghost}
+            </span>
+          </div>
+        )}
+      </div>
 
       {note !== null && (
         <p className={styles.disabledNote} id={noteId} data-testid="composer-disabled-note">
