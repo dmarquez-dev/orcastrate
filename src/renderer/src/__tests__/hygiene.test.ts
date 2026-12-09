@@ -1038,8 +1038,8 @@ describe('panel token hygiene: border widths, tracking and weights (criterion 10
  * the dot it requires is not there.
  *
  * THE `.ndjson` EXCLUSION IS A PROPERTY OF THOSE FILES, not of where the last
- * incident happened. All eleven — 7 under `tests/fixtures/protocol/` and 4
- * under `probe/evidence/` — are byte-for-byte RECORDINGS of another process's
+ * incident happened. Every one of them, under `tests/fixtures/protocol/` and
+ * under `probe/evidence/` alike, is a byte-for-byte RECORDING of another process's
  * stream-json stdout, and their whole value is fidelity: a fixture that has
  * been tidied no longer reproduces the input the parser actually met. A
  * control byte inside a recording may be the DATA rather than a defect, and a

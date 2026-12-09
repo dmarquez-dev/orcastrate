@@ -7,7 +7,9 @@
  * WHY THIS IS FIVE CONDITIONS AND NOT ONE
  * ---------------------------------------------------------------------------
  * Every `user` message in `tests/fixtures/protocol/*.ndjson` has been
- * inspected: 26 across the seven fixtures. Nine sit on the Matriarch lane
+ * inspected: 26 across the eight fixtures, none of them in
+ * `08-slash-commands.ndjson`, whose typed slash commands and skill invocation
+ * were echoed as no `user` message. Nine sit on the Matriarch lane
  * (`parent_tool_use_id: null`). Seven of those are tool_result carriers with no
  * text. The other two are `07-compact.ndjson` lines 15 and 16, which carry
  * text as a STRING `content` rather than a block array: the continuation

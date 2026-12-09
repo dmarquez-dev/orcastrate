@@ -14,6 +14,7 @@ What is durable is the output, not this code:
 | `tests/fixtures/protocol/findings.json` | `probe/agents/*.md` |
 | `docs/protocol-findings.md` | `probe/package.json` |
 | | `probe/capture-compact.mjs` |
+| | `probe/capture-slash.mjs` |
 
 ## What it does
 
@@ -139,3 +140,36 @@ Its header comment says the session runs "for three turns" (`:3`), but
 `result` lines. The
 comment is wrong and is left as it is: the file is kept byte-identical to the
 copy that produced the capture.
+
+## `capture-slash.mjs` — the slash-command capture
+
+Added later still, and throwaway on the same terms. It produced
+`tests/fixtures/protocol/08-slash-commands.ndjson`: one session held open
+across seven prompts (`PROMPTS`, `:46-54`) — a trivial prompt, `/context`,
+`/model`, `/effort`, `/theme`, the throwaway project skill `/capture-echo`,
+and `Reply with exactly the one word: done` — to record what the CLI emits for
+local slash commands and for a skill invocation.
+
+```sh
+# Live. Spends real tokens: one session, seven turns.
+node probe/capture-slash.mjs <repoRoot> <scratchDir>
+```
+
+`<repoRoot>` is where it loads the SDK from, as for `capture-compact.mjs`, and
+`pathToClaudeCodeExecutable` is left unset, so the SDK runs the CLI it bundles.
+Before the session starts it writes the `capture-echo` skill under
+`<scratchDir>/cwd/.claude/skills/` (`:29-44`), which is why its options set
+`settingSources: ['project']` where `capture-compact.mjs` sets `[]`. It writes
+`08-slash-commands.ndjson` (redacted, as `run-probe.ts` redacts) and
+`raw-unredacted.json` into `<scratchDir>` only (`:157-159`) — never into the
+repo. Copying the capture into the corpus is a separate, deliberate step.
+
+`/usage` is deliberately not among the prompts, and the script says why
+(`:9-11`): its output is the account's own usage profile.
+
+Its header comment (`:3-6`) lists the prompts as a trivial prompt, local slash
+commands, a command the CLI does not offer and a skill invocation, without the
+closing `Reply with exactly the one word: done` that `PROMPTS` (`:46-54`) sends;
+the capture has seven `result` lines. The comment is incomplete and is left as
+it is: the file is kept byte-identical to the copy that produced the capture,
+as `capture-compact.mjs` is.

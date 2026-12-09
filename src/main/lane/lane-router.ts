@@ -534,7 +534,11 @@ class LaneRouterImpl implements LaneRouter {
    * the message keeps the ordinary Matriarch `system` event below. The
    * `assistant_text` goes through `emit`, so it also counts as Matriarch text
    * for the bypassed-turn test in `routeResult`: the command's result does not
-   * repeat what its local output already showed.
+   * repeat what its local output already showed. This mapping rests on the
+   * SDK's `SDKLocalCommandOutputMessage` declaration alone: no capture in
+   * `tests/fixtures/protocol` records a `local_command_output` message.
+   * `08-slash-commands.ndjson`'s `/context`, `/model`, `/effort` and `/theme`
+   * turns sent their output as synthetic `assistant` messages instead.
    *
    * `compact_boundary` (the SDK's `SDKCompactBoundaryMessage`, emitted on
    * /compact, manual or automatic) is a conversation boundary: ONE Matriarch
@@ -707,12 +711,24 @@ class LaneRouterImpl implements LaneRouter {
    * does NOT close lanes. Orphan closing belongs to `onTurnBoundary()`, which
    * the contract makes the caller's explicit call, and which is idempotent.
    *
-   * A turn that BYPASSED the model loop (a local slash command such as an
-   * unavailable `/theme`) produces no `assistant` message: its only text is the
-   * `result` string. So that string is emitted as a Matriarch `assistant_text`
-   * BEFORE the unchanged `system` `result:success` event, when ALL of these
-   * hold: `subtype` is `'success'`, `is_error` is not `true`, the `result` is
-   * a non-empty string, and both halves of the bypass discriminator agree —
+   * A turn that BYPASSED the model loop (a local slash command) ends in a
+   * `result` with no `terminal_reason`, and its text is shown once, whichever
+   * way it arrives.
+   *
+   * In `08-slash-commands.ndjson` each of the four bypassed turns (`/context`,
+   * `/model`, `/effort`, `/theme`) sends its text as a Matriarch `assistant`
+   * message whose `message.model` is `<synthetic>`, before a `result` with no
+   * `terminal_reason`. That message routes as ordinary Matriarch
+   * `assistant_text`, so for those turns it is the discriminator's second half
+   * below (Matriarch text since the previous `result`) that keeps the text from
+   * showing twice.
+   *
+   * The result-string branch covers a bypassed turn that sends no `assistant`
+   * message, whose only text is the `result` string. That string is emitted as
+   * a Matriarch `assistant_text` BEFORE the unchanged `system` `result:success`
+   * event, when ALL of these hold: `subtype` is `'success'`, `is_error` is not
+   * `true`, the `result` is a non-empty string, and both halves of the bypass
+   * discriminator agree —
    *
    *   1. `terminal_reason` is unset. The SDK's `TerminalReason` is documented
    *      "Unset when the loop was bypassed (local slash command)"; any value,
@@ -723,6 +739,12 @@ class LaneRouterImpl implements LaneRouter {
    *      `terminal_reason` from showing every reply twice: a turn that ran the
    *      loop has already emitted the Matriarch's text. Text routed to a Calf
    *      lane is not the Matriarch's reply and does not count.
+   *
+   * No capture records that branch with a non-empty `result`.
+   * `07-compact.ndjson`'s `/compact` turn sends no `assistant` message, and its
+   * `result` (line 17: no `terminal_reason`, `num_turns` 0) is the empty
+   * string. So the branch rests on the SDK's `TerminalReason` declaration and
+   * on the hand-built messages in `tests/router/slash-command-output.test.ts`.
    *
    * The Matriarch-text record is reset at EVERY `result`, error or not, so
    * each turn is judged on its own text. An `is_error` result yields only its

@@ -1,0 +1,49 @@
+{
+  "id": "20261208-2032-slash-command-capture",
+  "name": "slash-command-capture",
+  "scope": "standard",
+  "branchType": "test",
+  "integration": "pr",
+  "status": "WRAPPED",
+  "brief": "Clear what backlog row F3 can clear with a real capture. A live one-session capture against the SDK-bundled CLI 2.1.235 (a trivial prompt, /context, /model, /effort, /theme, a throwaway project skill, a closing prompt) is committed as tests/fixtures/protocol/08-slash-commands.ndjson with its script probe/capture-slash.mjs, a README provenance section, a findings.json entry, the fixture-corpus layout amendment and a recordings-integrity pin. In the capture each of the four local commands emits a synthetic assistant message plus a result with no terminal_reason, and none emits local_command_output; it also shows that a skill's expanded prompt is not echoed at all. A new router replay test pins those mappings against the capture; the routeResult docblock is corrected to what the capture shows, with no behaviour change. F3 is rewritten at Gate 3 to the local_command_output half alone, naming the commands tried.",
+  "started": "2026-12-08T20:32:36Z",
+  "ended": "2026-12-09T01:12:36Z",
+  "pushed": true,
+  "parent": null,
+  "children": [],
+  "runs": [
+    {
+      "cc": "e75f53ff-6546-408f-bab1-5fae77c46fc3",
+      "phase": "discuss",
+      "sir": "1.0.62",
+      "started": "2026-12-08T20:32:36Z",
+      "ended": "2026-12-08T20:35:01Z",
+      "outcome": "complete"
+    },
+    {
+      "cc": "4d4a416d-0867-4c35-9bc1-8493153d02fd",
+      "phase": "spec",
+      "sir": "1.0.62",
+      "started": "2026-12-08T20:38:34Z",
+      "ended": "2026-12-09T00:10:23Z",
+      "outcome": "complete"
+    },
+    {
+      "cc": "56f71871-6ce3-4c2e-9320-6c0d97b20389",
+      "phase": "implement",
+      "sir": "1.0.62",
+      "started": "2026-12-09T00:15:58Z",
+      "ended": "2026-12-09T00:57:58Z",
+      "outcome": "complete"
+    },
+    {
+      "cc": "b6e90440-03a4-49aa-b0e0-a32d8efb0bfd",
+      "phase": "review",
+      "sir": "1.0.62",
+      "started": "2026-12-09T01:01:15Z",
+      "ended": "2026-12-09T01:12:36Z",
+      "outcome": "complete"
+    }
+  ],
+  "metrics": { "userInteractions": 3, "escalationsRaised": 0, "reviewRounds": 0 }
+}

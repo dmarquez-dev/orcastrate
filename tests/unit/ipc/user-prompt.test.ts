@@ -13,8 +13,9 @@
  * (array `content`) in the recorded corpus are CALF OPENING PROMPTS, and
  * `01-parallel-dispatch` carries two that are character-identical to each
  * other. A dedupe rule written on text alone deletes them from the only copy
- * that exists, silently. The last describe block replays all seven fixtures to
- * pin that it does not.
+ * that exists, silently. The last describe block replays fixtures 01-07 to pin
+ * that it does not. `08-slash-commands.ndjson` is not among them: it has no
+ * `user` line, so it carries no Calf prompt for that survival proof.
  *
  * `07-compact.ndjson` is the one fixture whose `user` text is NOT a Calf
  * prompt: its lines 15 and 16 are Matriarch-lane messages the CLI added itself
