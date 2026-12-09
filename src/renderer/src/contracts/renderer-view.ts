@@ -387,9 +387,10 @@ export interface ComposerProps {
    *   matches /^\/(\S*)$/, meaning a leading `/` with no whitespace after it
    *   anywhere; at least one command matches; and the list has not been
    *   dismissed since the text last changed.
-   * - MATCH: a command matches when `name.startsWith(p)` or some
-   *   `aliases[i].startsWith(p)`, where `p` is the captured text after `/`.
-   *   Case-sensitive. For `text === '/'`, `p` is `''` and every command matches.
+   * - MATCH: a command matches when `name.toLowerCase().startsWith(p)` or some
+   *   `aliases[i].toLowerCase().startsWith(p)`, where `p` is the captured text
+   *   after `/`, lowercased. The match ignores case. For `text === '/'`, `p` is
+   *   `''` and every command matches.
    * - SHOWN: the first 5 matches, in the order of `commands`. Never more than 5.
    * - Each row shows `/` + `name` and, separately, `description`. No other
    *   text, and nothing that says a command will run.
