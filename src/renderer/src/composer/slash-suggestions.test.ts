@@ -3,7 +3,7 @@
  *
  * The rules under test: the draft opens suggestions only when it is a leading
  * `/` followed by no whitespace at all; a command matches when its `name` or
- * one of its `aliases` starts with the text after `/`, case-sensitively; and
+ * one of its `aliases` starts with the text after `/`, ignoring case; and
  * at most the first five matches come back, in the order of the input list.
  */
 
@@ -49,8 +49,26 @@ describe('matchSlashCommands', () => {
     },
   );
 
-  it("returns [] for '/C' against 'compact': the match is case-sensitive", () => {
-    expect(matchSlashCommands('/C', [command('compact')])).toEqual([]);
+  it.each(['/C', '/CO', '/cOm'])("returns exactly [compact] for %j: the match ignores case", (text) => {
+    const compact = command('compact');
+    const shown = matchSlashCommands(text, [compact]);
+    expect(shown).toHaveLength(1);
+    expect(shown[0]).toBe(compact);
+  });
+
+  it("matches a command by alias whatever the draft's case, and keeps the canonical name, for '/ST'", () => {
+    const usage = command('usage', ['stats']);
+    const shown = matchSlashCommands('/ST', [command('help'), usage, command('review')]);
+    expect(shown).toHaveLength(1);
+    expect(shown[0]).toBe(usage);
+    expect(shown[0]?.name).toBe('usage');
+  });
+
+  it("matches a name stored with capitals, 'Review', by the lowercase draft '/re'", () => {
+    const review = command('Review');
+    const shown = matchSlashCommands('/re', [command('help'), review]);
+    expect(shown).toHaveLength(1);
+    expect(shown[0]).toBe(review);
   });
 
   it("returns [] for '/zz' when no name or alias starts with 'zz'", () => {

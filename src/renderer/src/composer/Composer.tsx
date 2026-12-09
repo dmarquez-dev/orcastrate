@@ -32,7 +32,8 @@
  *
  * SLASH-COMMAND SUGGESTIONS. A draft that is a leading `/` with no whitespace
  * after it opens a list of at most five of `commands`, those whose name or an
- * alias starts with the text after `/` (`matchSlashCommands` holds that rule).
+ * alias starts with the text after `/`, ignoring case (`matchSlashCommands`
+ * holds that rule).
  * The list never opens while the composer is disabled, and is shown only while
  * the textarea has focus: a blur closes it, a focus reopens it if the draft
  * still matches. While it is open the

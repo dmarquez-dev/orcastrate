@@ -1,0 +1,33 @@
+{
+  "id": "20261209-0117-slash-match-ignore-case",
+  "name": "slash-match-ignore-case",
+  "scope": "small",
+  "branchType": "feat",
+  "status": "WRAPPED",
+  "criteria": [
+    "C1: In src/renderer/src/composer/slash-suggestions.ts, matchSlashCommands matches case-insensitively: a command matches when candidate.name.toLowerCase(), or some alias.toLowerCase(), starts with the captured text after '/' lowercased with toLowerCase(). The SLASH_DRAFT pattern /^\\/(\\S*)$/, SLASH_SUGGESTION_LIMIT = 5, the input order, and pushing the command object itself are unchanged, and the file contains no toLocaleLowerCase.",
+    "C2: In src/renderer/src/composer/slash-suggestions.test.ts the test titled \"returns [] for '/C' against 'compact': the match is case-sensitive\" is gone, and tests assert, each with toBe on the returned entry: '/C', '/CO' and '/cOm' each return exactly [compact] against [command('compact')]; an uppercase draft matches by alias ('/ST' returns the 'usage' command whose alias is 'stats', with name still 'usage'); and a name stored with capitals ('Review') is matched by the lowercase draft '/re'. The '/zz' no-match test and every other existing test are kept unchanged.",
+    "C3: Red step: the implementer writes C2's new tests first and runs `npm --prefix C:/Users/dmarq/Development/Repos/orcastrate exec vitest run src/renderer/src/composer/slash-suggestions.test.ts` against the unchanged slash-suggestions.ts, quoting the names of the tests that fail; with C1's change applied the same command reports every test in the file passing.",
+    "C4: `grep -n -e \"[Cc]ase-sensitiv\"` over slash-suggestions.ts, slash-suggestions.test.ts and src/renderer/src/contracts/renderer-view.ts prints nothing (at base it prints 4 lines: slash-suggestions.ts:9, slash-suggestions.test.ts:6 and :52, renderer-view.ts:392). The rule paragraph of each of those three files' docblocks, and the SLASH-COMMAND SUGGESTIONS paragraph of src/renderer/src/composer/Composer.tsx, each state that the match ignores case. In Composer.tsx and renderer-view.ts nothing outside that paragraph or clause changes.",
+    "C5: `npm --prefix C:/Users/dmarq/Development/Repos/orcastrate run typecheck` exits 0, and `npm --prefix C:/Users/dmarq/Development/Repos/orcastrate test` reports no failed test file.",
+    "C6: The orchestrator narrows the row at .sir/backlog.md:36 from \"fuzzy or case-insensitive matching\" to \"fuzzy matching\", changing nothing else in the file; applied after approval.",
+    "C7: The diff touches only slash-suggestions.ts, slash-suggestions.test.ts, renderer-view.ts and Composer.tsx outside .sir/; the orchestrator runs git status --porcelain for this half, since the implementer runs no git."
+  ],
+  "started": "2026-12-09T01:17:28Z",
+  "ended": "2026-12-09T01:32:34Z",
+  "integration": "pr",
+  "pushed": true,
+  "parent": null,
+  "children": [],
+  "runs": [
+    {
+      "cc": "14696aae-3a41-4d69-9ff6-e6a15388d895",
+      "phase": "small",
+      "sir": "1.0.62",
+      "started": "2026-12-09T01:17:28Z",
+      "ended": "2026-12-09T01:32:34Z",
+      "outcome": "complete"
+    }
+  ],
+  "metrics": { "userInteractions": 2, "escalationsRaised": 0, "reviewRounds": 0 }
+}
