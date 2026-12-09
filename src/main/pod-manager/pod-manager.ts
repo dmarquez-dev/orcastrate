@@ -88,7 +88,11 @@ import {
 } from './pending-echo';
 import { AUTO_MODE_SUPPORT_READ_TIMEOUT_MS, autoModeSupportOf } from './auto-mode-support';
 import type { Pushes } from './pushes';
-import { SLASH_COMMANDS_READ_TIMEOUT_MS, SlashCommandState } from './slash-commands';
+import {
+  SLASH_COMMANDS_READ_TIMEOUT_MS,
+  SlashCommandState,
+  terminalSlashCommandsOf,
+} from './slash-commands';
 import {
   RESUME_FALLBACK_REASON,
   RESUME_FALLBACK_SUBTYPE,
@@ -187,9 +191,12 @@ interface PodSession {
    */
   pendingEchoes: PendingEcho[];
   /**
-   * This session's slash-command catalog and terminal set. Per SESSION, not per
-   * Pod, so a reopened Pod starts unknown and its first defined list is always
-   * pushed, replacing whatever the previous session left in the renderer.
+   * This session's slash-command catalog and terminal set. The catalog is per
+   * SESSION and starts unknown, so the session's first defined list is always
+   * pushed, replacing whatever the previous session left in the renderer. The
+   * terminal set is seeded, when the session starts, from the Pod's stored set
+   * (the one its latest `system`/`init` stored, or empty when nothing is
+   * stored), and the session's first init replaces it.
    */
   commands: SlashCommandState;
   /**
@@ -656,6 +663,7 @@ export class PodManager implements PodManagerApi, StartupReconciler {
 
     const lanes = this.#store.listLanes(pod.id);
     router.restore({ lanes });
+    const storedTerminal = this.#readStoredTerminalSlashCommands(pod.id);
 
     const session: PodSession = {
       podId: pod.id,
@@ -669,7 +677,7 @@ export class PodManager implements PodManagerApi, StartupReconciler {
       knownLanes: new Set(lanes.map((lane) => lane.id)),
       pending: new Map(),
       pendingEchoes: [],
-      commands: new SlashCommandState(),
+      commands: new SlashCommandState(storedTerminal),
       autoMode: { models: undefined, model: undefined },
       disposed: false,
       runner: this.#createRunner({
@@ -833,6 +841,27 @@ export class PodManager implements PodManagerApi, StartupReconciler {
     if (answer === this.#autoModeSupported) return;
     this.#autoModeSupported = answer;
     this.#push.autoModeSupport({ supported: answer });
+  }
+
+  /**
+   * The Pod's stored terminal slash-command set, which seeds a starting
+   * session's `SlashCommandState`. A failed read logs ONE warn naming the Pod
+   * and seeds nothing, so the session filters nothing until its first init.
+   */
+  #readStoredTerminalSlashCommands(podId: PodId): string[] {
+    try {
+      return this.#store.getTerminalSlashCommands(podId);
+    } catch (err) {
+      // THE OPEN CONTINUES. The stored set only hides terminal-only commands
+      // until the session's first `system`/`init`, which replaces it anyway;
+      // refusing to open a Pod over it would cost far more than a list that
+      // shows those commands for one turn. The failure is logged, not hidden.
+      this.#log.warn(
+        `[orcastrate] reading the stored terminal slash commands for pod ${podId} failed; ` +
+          `the session starts with none hidden: ${describe(err)}`,
+      );
+      return [];
+    }
   }
 
   /**
@@ -1422,6 +1451,13 @@ export class PodManager implements PodManagerApi, StartupReconciler {
         // not also cost the Pod its list update (nor the reverse).
         guard('slash commands', () => {
           this.#publishCommands(session, session.commands.observe(message));
+        });
+        // ITS OWN guard, after the push: a failed store write must cost neither
+        // the push above nor the stream. Every init is stored, whether or not
+        // its set changed, so the next session is seeded with this one.
+        guard('storing the terminal slash commands', () => {
+          const terminal = terminalSlashCommandsOf(message);
+          if (terminal !== undefined) this.#store.setTerminalSlashCommands(session.podId, terminal);
         });
         // A THIRD guard, for the same reason: the auto-mode read neither costs
         // nor is cost by the ingest or the command list.
