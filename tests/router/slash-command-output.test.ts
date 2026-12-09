@@ -2,8 +2,8 @@
  * Local slash-command output, and the result text of a turn that bypassed the
  * model loop, rendered as Matriarch `assistant_text`.
  *
- * Two mappings, both resting on the SDK's own declarations rather than on a
- * capture (no fixture in `tests/fixtures/protocol` records a slash command):
+ * Two mappings, both resting on the SDK's own declarations, and pinned here by
+ * hand-built SDK-shaped messages:
  *
  *   1. `system`/`local_command_output` — `SDKLocalCommandOutputMessage`, which
  *      the SDK describes as "Displayed as assistant-style text in the
@@ -18,6 +18,15 @@
  *      `system` `result:success` event. The second half of that test is what
  *      keeps a CLI that never sends `terminal_reason` from showing every reply
  *      twice: a turn that ran the model loop has already produced its text.
+ *
+ * `08-slash-commands.ndjson` records typed slash commands, and neither mapping
+ * is pinned by it. Mapping 1 is pinned only by hand-built messages because 08
+ * records no `local_command_output` message. Mapping 2's result-text branch is
+ * pinned only by hand-built messages because 08's bypassed turns send their
+ * text as synthetic `assistant` messages, so the branch never fires on the
+ * corpus. The `fixture corpus` `it.each` below now replays a real
+ * slash-command recording, 08, and finds no `assistant_text` from a `result`
+ * or a `local_command_output` message in it.
  */
 
 import { describe, expect, it } from 'vitest';
