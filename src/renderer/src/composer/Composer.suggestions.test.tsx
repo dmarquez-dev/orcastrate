@@ -4,8 +4,9 @@
  *
  * The rules under test: the list is open while the composer is enabled, the
  * textarea has focus, the draft is a leading `/` followed by no whitespace,
- * some command's name or alias starts with the text after `/`, and Esc has not
- * dismissed it for this exact draft. A draft that differs from the dismissed
+ * some command matches the text after `/` by `matchSlashCommands`' rule (a name
+ * or alias prefix, else an in-order subsequence with gaps, ignoring case), and
+ * Esc has not dismissed it for this exact draft. A draft that differs from the dismissed
  * one, by any route, clears the dismissal. It shows at most five rows. ArrowDown and ArrowUp move
  * the selection and wrap; Tab, Enter or a press on a row writes
  * `'/' + name + ' '` through `onChange`; Esc closes it. While it is closed,

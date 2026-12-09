@@ -387,11 +387,16 @@ export interface ComposerProps {
    *   matches /^\/(\S*)$/, meaning a leading `/` with no whitespace after it
    *   anywhere; at least one command matches; and the list has not been
    *   dismissed since the text last changed.
-   * - MATCH: a command matches when `name.toLowerCase().startsWith(p)` or some
-   *   `aliases[i].toLowerCase().startsWith(p)`, where `p` is the captured text
-   *   after `/`, lowercased. The match ignores case. For `text === '/'`, `p` is
-   *   `''` and every command matches.
-   * - SHOWN: the first 5 matches, in the order of `commands`. Never more than 5.
+   * - MATCH: let `p` be the captured text after `/`, lowercased. A command is a
+   *   PREFIX match when `name.toLowerCase().startsWith(p)` or some
+   *   `aliases[i].toLowerCase().startsWith(p)`. A command that is not a prefix
+   *   match is a SUBSEQUENCE match when `name.toLowerCase()` or some
+   *   `aliases[i].toLowerCase()` holds every character of `p` in order, gaps
+   *   allowed (`/cpt` finds `compact`). The match ignores case. For
+   *   `text === '/'`, `p` is `''` and every command is a prefix match.
+   * - SHOWN: the prefix matches in the order of `commands`, then the
+   *   subsequence matches in the order of `commands`, cut to the first 5. No
+   *   command appears twice. Never more than 5.
    * - Each row shows `/` + `name` and, separately, `description`. No other
    *   text, and nothing that says a command will run.
    * - ArrowDown and ArrowUp move the selection and wrap at both ends. Row 0 is
