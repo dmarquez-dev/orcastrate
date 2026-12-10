@@ -1,0 +1,49 @@
+{
+  "id": "20261209-2053-persist-slash-commands",
+  "name": "persist-slash-commands",
+  "scope": "standard",
+  "branchType": "feat",
+  "integration": "pr",
+  "status": "WRAPPED",
+  "brief": "Persist each Pod's terminal slash-command set, the string members of terminal_slash_commands on the latest system/init its live session ingested, across sessions. Migration 10 adds a pod_terminal_slash_commands table (one JSON array of names per Pod, deleted with the Pod by ON DELETE CASCADE), and EventStore gains getTerminalSlashCommands and setTerminalSlashCommands. PodManager seeds each new session's SlashCommandState with the stored set, so a reopened or reconnected Pod's first pushed list hides its terminal-only commands before the new session's first init, and stores the set on every init, an init without the field storing an empty set. The catalog is not stored (Gate 1, E1), a Pod's first session behaves as before, a closed or beached Pod still lists nothing, and the renderer is unchanged. Three tasks in a chain: store and migration, PodManager seeding and docblocks, the frozen-migration guard and whole-tree verification.",
+  "started": "2026-12-09T20:53:16Z",
+  "ended": "2026-12-10T00:54:14Z",
+  "parent": null,
+  "children": [],
+  "runs": [
+    {
+      "cc": "e5b835cd-9c3b-4694-b91a-12ce78883dc2",
+      "phase": "discuss",
+      "sir": "1.0.62",
+      "started": "2026-12-09T20:53:16Z",
+      "ended": "2026-12-09T20:58:13Z",
+      "outcome": "complete"
+    },
+    {
+      "cc": "19006558-571d-40e4-884a-a992448fdf12",
+      "phase": "spec",
+      "sir": "1.0.62",
+      "started": "2026-12-09T21:00:02Z",
+      "ended": "2026-12-09T21:37:04Z",
+      "outcome": "complete"
+    },
+    {
+      "cc": "97b36732-8f01-4905-8993-e8ff351ed266",
+      "phase": "implement",
+      "sir": "1.0.62",
+      "started": "2026-12-09T21:39:22Z",
+      "ended": "2026-12-09T23:29:23Z",
+      "outcome": "complete"
+    },
+    {
+      "cc": "e2803641-266b-4eac-a386-47448fa5400d",
+      "phase": "review",
+      "sir": "1.0.62",
+      "started": "2026-12-10T00:24:34Z",
+      "ended": "2026-12-10T00:54:14Z",
+      "outcome": "complete"
+    }
+  ],
+  "metrics": { "userInteractions": 3, "escalationsRaised": 1, "reviewRounds": 1 },
+  "pushed": true
+}

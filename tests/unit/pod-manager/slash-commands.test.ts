@@ -295,6 +295,48 @@ describe('SlashCommandState.current', () => {
   });
 });
 
+describe('SlashCommandState constructed with a stored terminal set', () => {
+  function command(name: string): Record<string, unknown> {
+    return { name, description: `${name} description`, argumentHint: '', aliases: [] };
+  }
+
+  function names(list: { name: string }[] | null | undefined): string[] | undefined {
+    return list?.map((entry) => entry.name);
+  }
+
+  it('hides a stored name from the initial read before any init', () => {
+    const state = new SlashCommandState(['doctor']);
+
+    expect(names(state.acceptInitialRead([command('a'), command('doctor'), command('b')]))).toEqual([
+      'a',
+      'b',
+    ]);
+  });
+
+  it('hides a stored name from a commands_changed list when no initial read arrived', () => {
+    const state = new SlashCommandState(['doctor']);
+
+    expect(
+      names(
+        state.observe({
+          type: 'system',
+          subtype: 'commands_changed',
+          commands: [command('a'), command('doctor'), command('b')],
+        }),
+      ),
+    ).toEqual(['a', 'b']);
+  });
+
+  it("replaces the stored set with the first init's terminal_slash_commands rather than adding to it", () => {
+    const state = new SlashCommandState(['doctor']);
+    state.acceptInitialRead([command('a'), command('doctor'), command('b')]);
+
+    expect(
+      names(state.observe({ type: 'system', subtype: 'init', terminal_slash_commands: ['b'] })),
+    ).toEqual(['a', 'doctor']);
+  });
+});
+
 describe('normalizeSlashCommands: aliases', () => {
   it('drops each alias that fails the name rule and keeps the valid ones in order', () => {
     const aliases = [

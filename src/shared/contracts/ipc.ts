@@ -373,8 +373,10 @@ export interface SlashCommandInfo {
 export interface PodCommandsPush {
   podId: PodId;
   /**
-   * In the SDK's order, with every command the Pod's latest `system`/`init`
-   * names in `terminal_slash_commands` removed. May be empty.
+   * In the SDK's order, with the terminal set removed: the commands the
+   * session's latest `system`/`init` names in `terminal_slash_commands` or,
+   * before the session's first init, the commands in the Pod's stored set
+   * (the set the Pod's latest init stored). May be empty.
    */
   commands: SlashCommandInfo[];
 }
@@ -479,16 +481,19 @@ export interface OrcastrateApi {
      *   - For an open Pod whose session has a visible list: that list. It is
      *     the list main would push now, under the same rules as
      *     `PodCommandsPush`: every entry normalized as `SlashCommandInfo` says,
-     *     in the SDK's order, minus every command the session's latest
-     *     `system`/`init` names in `terminal_slash_commands`. It is equal,
-     *     entry by entry on all four fields, to the `commands` of the last
+     *     in the SDK's order, minus the commands the session's latest
+     *     `system`/`init` names in `terminal_slash_commands` or, before that
+     *     init, the commands in the Pod's stored set (the set the Pod's latest
+     *     init stored, empty when nothing is stored). It is equal, entry by
+     *     entry on all four fields, to the `commands` of the last
      *     `push:podCommands` main emitted for that session.
      *   - For an open Pod whose session has no catalog yet (the initial read
      *     has not answered, timed out, rejected, or the runner has no command
      *     surface, and no `commands_changed` has arrived): `[]`.
      *   - For a Pod with no live session (`'closed'` or `'beached'`, including
-     *     a Pod that had a list before it was closed): `[]`. A list never
-     *     outlives the session that reported it.
+     *     a Pod that had a list before it was closed, and a Pod with a stored
+     *     terminal set): `[]`. A list never outlives the session that
+     *     reported it.
      *
      * It reads only. It emits no push, writes no row, logs nothing, and starts
      * no `supportedCommands()` read.

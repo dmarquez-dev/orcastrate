@@ -58,12 +58,17 @@ export interface EventRow {
   created_at: string;
 }
 
+/** A `pod_terminal_slash_commands` row's stored set (migration 10). */
+export interface TerminalSlashCommandsRow {
+  names: string;
+}
+
 /**
  * Parses a JSON column. A parse failure means the file is corrupt or was
  * written by something other than this store, which is an IO condition rather
  * than a caller mistake.
  */
-function parseJson(column: string, text: string): unknown {
+export function parseJson(column: string, text: string): unknown {
   try {
     return JSON.parse(text);
   } catch (err) {

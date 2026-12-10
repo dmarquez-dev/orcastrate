@@ -174,7 +174,8 @@ export type StoreWrite =
   | 'setLaneStatus'
   | 'setLaneAgentId'
   | 'append'
-  | 'appendMany';
+  | 'appendMany'
+  | 'setTerminalSlashCommands';
 
 export interface StoreSpy {
   /** Every mutating call, in order, with its arguments. */
@@ -207,6 +208,7 @@ function spyOnWrites(store: EventStore): { store: EventStore; spy: StoreSpy } {
     'setLaneAgentId',
     'append',
     'appendMany',
+    'setTerminalSlashCommands',
   ];
 
   const wrapped = new Proxy(store, {

@@ -13,8 +13,11 @@
  *      replacement is stale and is discarded.
  *   2. THE TERMINAL SET is the string members of `terminal_slash_commands` on
  *      the LATEST `system`/`init` this session ingested, or empty when that init
- *      lacks the field (the SDK omits it when it would be empty). Before the
- *      first init it is empty, so nothing is hidden until a turn has begun.
+ *      lacks the field (the SDK omits it when it would be empty) or carries a
+ *      value that is not an array. Before the session's first init it is the
+ *      set the state was constructed with, which is the set the Pod's latest
+ *      init stored, or empty when nothing is stored. The first init REPLACES
+ *      that set; it never adds to it.
  *   3. THE VISIBLE LIST is the catalog in catalog order, minus every entry whose
  *      `name` is in the terminal set; undefined while the catalog is unknown.
  *   4. A change is reported only when the visible list is defined and differs,
@@ -141,6 +144,24 @@ function sameList(a: readonly SlashCommandInfo[], b: readonly SlashCommandInfo[]
 }
 
 /**
+ * The terminal set a raw SDK message carries, or `undefined` when the message
+ * is not a `system`/`init`. For an init: the string members of its
+ * `terminal_slash_commands`, in their original order, or `[]` when the field
+ * is absent or is not an array. Rule 2 reads an init through this, and so does
+ * `PodManager` when it stores the set, so the stored set is exactly the set
+ * the session hides.
+ */
+export function terminalSlashCommandsOf(message: unknown): string[] | undefined {
+  if (!isRecord(message) || message['type'] !== 'system' || message['subtype'] !== 'init') {
+    return undefined;
+  }
+  const terminal = message['terminal_slash_commands'];
+  return Array.isArray(terminal)
+    ? (terminal as unknown[]).filter((name): name is string => typeof name === 'string')
+    : [];
+}
+
+/**
  * One session's catalog, terminal set and last-reported list. Each mutator
  * returns the visible list to push when rules 3 and 4 say one is due, else
  * `null`.
@@ -149,8 +170,18 @@ export class SlashCommandState {
   #catalog: SlashCommandInfo[] | undefined = undefined;
   /** Set once a `commands_changed` replaced the catalog; a late initial read is then stale. */
   #replaced = false;
-  #terminal: ReadonlySet<string> = new Set();
+  #terminal: ReadonlySet<string>;
   #lastReported: SlashCommandInfo[] | undefined = undefined;
+
+  /**
+   * `storedTerminal` is the terminal set in force until this session's first
+   * `system`/`init` replaces it (rule 2): the set the Pod's latest init stored.
+   * Omitted, it is empty. The names are copied, so the caller's array is not
+   * retained.
+   */
+  constructor(storedTerminal: readonly string[] = []) {
+    this.#terminal = new Set(storedTerminal);
+  }
 
   /**
    * The initial read's answer. The caller handles `null` (no command surface)
@@ -175,13 +206,9 @@ export class SlashCommandState {
       return this.#report();
     }
 
-    if (subtype === 'init') {
-      const terminal = message['terminal_slash_commands'];
-      this.#terminal = new Set(
-        Array.isArray(terminal)
-          ? (terminal as unknown[]).filter((name): name is string => typeof name === 'string')
-          : [],
-      );
+    const terminal = terminalSlashCommandsOf(message);
+    if (terminal !== undefined) {
+      this.#terminal = new Set(terminal);
       return this.#report();
     }
 

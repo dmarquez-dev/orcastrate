@@ -1081,6 +1081,57 @@ UPDATE events SET raw = NULL WHERE raw IS NOT NULL;
 `;
 
 /**
+ * Migration 10 - add the table `pod_terminal_slash_commands`. It holds at most
+ * one row per Pod (`pod_id` is its primary key), and that row's `names` is the
+ * Pod's stored terminal slash-command set: a JSON array of strings, in the
+ * order it was written. A Pod with no row has nothing stored.
+ *
+ * WHY A TABLE AND NOT A `pods` COLUMN. `pods` has been rebuilt by
+ * create-copy-drop-rename four times (migrations 2, 3, 6 and 8), and every
+ * such rebuild lists every column it carries. A column here would be one more
+ * that every future rebuild must carry, and a rebuild that missed it would
+ * silently discard every stored set. A child table is untouched by a `pods`
+ * rebuild: `SqliteEventStore.migrate()` suspends foreign-key enforcement
+ * around the migration transaction, so `DROP TABLE pods` does not cascade into
+ * it, and the rename re-points its `REFERENCES pods` clause at the rebuilt
+ * table, as it already does for `lanes` and `events`.
+ *
+ * DELETION GOES WITH THE POD. `pod_id` references `pods(id)` ON DELETE
+ * CASCADE, which `SqliteEventStore` arms with `PRAGMA foreign_keys = ON` in its
+ * constructor, so deleting a Pod deletes its row here exactly as it deletes the
+ * Pod's lanes and events. No code path deletes a row here by hand.
+ *
+ * NO SEPARATE INDEX. The primary key's automatic index
+ * (`sqlite_autoindex_pod_terminal_slash_commands_1`) already covers `pod_id`,
+ * the foreign-key column: it serves the child lookup SQLite makes on
+ * `DELETE FROM pods`, and both store queries, which look a row up by `pod_id`.
+ * A second index on the same column would cost every write and serve no query.
+ *
+ * The key and the foreign key are named with explicit `CONSTRAINT` clauses, on
+ * the precedent of `fk_pods_forked_from_pod_id` (migration 5), so a failure
+ * message identifies them.
+ *
+ * SHAPE ONLY. It adds the table and backfills nothing: the table starts empty,
+ * and no `pods`, `lanes` or `events` row is written. Shape changes and data
+ * changes stay in separate migrations so a failure is possible to isolate.
+ *
+ * NOT REVERSIBLE. Consistent with the file docblock, there is no `down` path;
+ * a downgrade discards the database file. Dropping the table would discard
+ * every stored set, and no earlier schema has anywhere to hold one.
+ *
+ * The template interpolates nothing and carries no SQL comment; this docblock
+ * is where the rationale lives.
+ */
+const MIGRATION_10 = `
+CREATE TABLE pod_terminal_slash_commands (
+  pod_id TEXT NOT NULL
+    CONSTRAINT pk_pod_terminal_slash_commands PRIMARY KEY
+    CONSTRAINT fk_pod_terminal_slash_commands_pod_id REFERENCES pods(id) ON DELETE CASCADE,
+  names  TEXT NOT NULL
+) STRICT;
+`;
+
+/**
  * Ordered, forward-only. Append new entries; never edit a shipped one.
  * `CURRENT_SCHEMA_VERSION` is the highest version this build understands.
  */
@@ -1094,6 +1145,7 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 7, sql: MIGRATION_7 },
   { version: 8, sql: MIGRATION_8 },
   { version: 9, sql: MIGRATION_9 },
+  { version: 10, sql: MIGRATION_10 },
 ];
 
 export const CURRENT_SCHEMA_VERSION: number = MIGRATIONS.reduce(

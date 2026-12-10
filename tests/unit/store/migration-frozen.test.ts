@@ -9,7 +9,7 @@
  * side, which is exactly what makes a widened live enum visible as a diff
  * instead of invisible.
  *
- * This file generalises that to EVERY migration that has shipped — 1 through 9
+ * This file generalises that to EVERY migration that has shipped — 1 through 10
  * today — because migration 1 was not the only one interpolating a live
  * constant and "we checked migration 1" is not a property of the migration
  * list. Migration 1's lane-status list was the second instance of the same
@@ -43,9 +43,9 @@ import { MIGRATIONS, sqlIn } from '../../../src/main/store/schema';
  * this file has since subsumed. `schema.ts` was untouched between the commit
  * that added migration 1 and that one, so the two blobs are identical.
  *
- * Migrations 1 through 9 are the checked set today.
+ * Migrations 1 through 10 are the checked set today.
  *
- * WRITING MIGRATION 10? IT GETS AN ENTRY HERE, at the commit that shipped it,
+ * WRITING MIGRATION 11? IT GETS AN ENTRY HERE, at the commit that shipped it,
  * and its version joins the `it.for` list below. This map is the whole
  * tripwire: a migration missing from it is not "passing", it is simply not
  * being checked, and that silence is what let migration 1's live
@@ -58,7 +58,7 @@ import { MIGRATIONS, sqlIn } from '../../../src/main/store/schema';
  * so nothing was watching that it stayed pinned. A correct migration is not a
  * checked one. Migrations 5 and 6 shipped without entries here and were
  * given theirs afterwards; this paragraph is what
- * makes migration 10 a checked one.
+ * makes migration 11 a checked one.
  *
  * And when a row here goes red, the fix is NEVER to update the expectation.
  * Red means a shipped migration's rendered text changed, which is the bug, not
@@ -75,6 +75,7 @@ const SHIPPED_BLOB: Readonly<Record<number, string>> = {
   7: '95f7411:src/main/store/schema.ts',
   8: 'ae87642:src/main/store/schema.ts',
   9: 'a38c934:src/main/store/schema.ts',
+  10: 'fca955e:src/main/store/schema.ts',
 };
 
 /**
@@ -154,7 +155,7 @@ function shippedMigration(version: number): string {
 }
 
 describe('every shipped migration renders byte-identically to the blob that shipped it', () => {
-  it.for([1, 2, 3, 4, 5, 6, 7, 8, 9])('migration %i', (version, ctx) => {
+  it.for([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])('migration %i', (version, ctx) => {
     ctx.skip(SHALLOW_CLONE, SHALLOW_SKIP_NOTE);
     expect(migration(version)).toBe(shippedMigration(version));
   });
@@ -193,6 +194,9 @@ describe('every shipped migration renders byte-identically to the blob that ship
     // Migration 9 clears every stored `events.raw`, so that statement must
     // render from the blob that shipped it.
     expect(shippedMigration(9)).toContain('UPDATE events SET raw = NULL WHERE raw IS NOT NULL;');
+    // Migration 10 adds the per-Pod terminal slash-command table, so its
+    // CREATE TABLE must render from the blob that shipped it.
+    expect(shippedMigration(10)).toContain('CREATE TABLE pod_terminal_slash_commands (');
   });
 
   it("migration 1 still names exactly the three lane statuses it shipped with, not the four we now expose", () => {
