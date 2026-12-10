@@ -2,14 +2,18 @@
  * LaneRouter — implementation of `src/shared/contracts/lane-router.ts`.
  *
  * PURITY (contract header, T6's precondition): this file and its siblings
- * import nothing but the frozen contract types, with TWO named exceptions,
- * both value-only modules that themselves import nothing:
+ * import nothing but the frozen contract types, with THREE named exceptions,
+ * all value-only modules that themselves import nothing:
  * `src/shared/startup-reconciliation-notice.ts`, read here for the marker
  * `routeSystem` refuses (a local copy is forbidden by
- * `tests/unit/pod-manager/marker-single-definition.test.ts`), and
+ * `tests/unit/pod-manager/marker-single-definition.test.ts`),
  * `src/shared/conversation-boundary.ts`, read here for the conversation-boundary
  * markers this router stamps and refuses, so it and the renderer share one
- * definition. No `better-sqlite3`, no
+ * definition, and `src/shared/informational-banner.ts`, read here for the
+ * banner marker this router stamps on a displayable CLI `informational`
+ * message and refuses on a CLI line posing as it, and for the visible levels
+ * that decide which messages are displayable, so the router and the renderer
+ * share one definition of both. No `better-sqlite3`, no
  * `node:fs`, no `electron`, no `@anthropic-ai/claude-agent-sdk`, no `Date.now`,
  * no `crypto.randomUUID`. Ids and timestamps arrive through `newLaneId` / `now`
  * so replaying a fixture twice yields byte-identical output.
@@ -96,6 +100,11 @@ import {
   type ConversationBoundaryPayload,
   type ConversationBoundarySubtype,
 } from '../../shared/conversation-boundary';
+import {
+  INFORMATIONAL_BANNER_SUBTYPE,
+  INFORMATIONAL_LEVELS,
+  type InformationalBannerPayload,
+} from '../../shared/informational-banner';
 import { STARTUP_RECONCILIATION_SUBTYPE } from '../../shared/startup-reconciliation-notice';
 import {
   errorMessage,
@@ -548,15 +557,37 @@ class LaneRouterImpl implements LaneRouter {
    * `compact_metadata`, ...) in a new object; the event's raw is untouched. It
    * never opens, closes, registers or materializes a lane.
    *
+   * `informational` (the SDK's `SDKInformationalMessage`: `content`, `level`,
+   * optional `tool_use_id` and `prevent_continuation`) is a banner the CLI
+   * shows the user. When `level` is a string equal to one of
+   * `INFORMATIONAL_LEVELS` and `content` is a non-empty string (whitespace
+   * counts, as for `local_command_output`), it is DISPLAYABLE: ONE Matriarch
+   * `system` event whose subtype and `data.subtypeMarker` are both
+   * `INFORMATIONAL_BANNER_SUBTYPE`, so the renderer draws its banner row.
+   * Its `data` keeps every CLI field (`subtype`, `level`, `content`, ...) in
+   * a new object; the event's raw is the message as received. Any other
+   * `informational` message (an `info` level, a level outside the visible
+   * ones, a missing or non-string level, missing, empty or non-string
+   * content) is NOT displayable and keeps the ordinary Matriarch `system`
+   * event below, carrying no marker. Either way the event lands on the
+   * Matriarch: `tool_use_id` is kept in `data` and never used to resolve a
+   * lane, even when it names a registered Calf's dispatch, and
+   * `prevent_continuation` is kept in `data` and not acted on. The banner
+   * event is pushed directly, not through `emit`, so it never counts as
+   * Matriarch text and opens, closes, registers or materializes no lane.
+   *
    * REFUSED SUBTYPES. Some subtypes are markers only Orcastrate may write, and
    * a CLI line whose `subtype` EQUALS one is kept as ONE Matriarch `malformed`
    * event instead of a `system` event: still persisted, still visible, never
    * rendered as what it poses as. The startup-reconciliation marker poses as
    * the notice only Orcastrate's boot sweep writes; the two
    * conversation-boundary markers pose as the divider only the router's own
-   * `conversation_reset` and `compact_boundary` routes stamp. A subtype that
-   * merely starts with a marker (`conversation_cleared_v2`) is an ordinary
-   * CLI subtype and is not refused.
+   * `conversation_reset` and `compact_boundary` routes stamp; the
+   * informational-banner marker (`INFORMATIONAL_BANNER_SUBTYPE`) poses as the
+   * banner only the router's own displayable `informational` route stamps. A
+   * subtype that merely starts with a marker (`conversation_cleared_v2`, or
+   * the banner marker followed by `_v2`) is an ordinary CLI subtype and is not
+   * refused.
    */
   private routeSystem(message: Record<string, unknown>, out: NewEvent[]): void {
     const subtype = str(message, 'subtype') ?? 'unknown';
@@ -568,6 +599,19 @@ class LaneRouterImpl implements LaneRouter {
         this.malformed(
           safeStringify(message),
           `system subtype ${safeStringify(subtype)} is reserved for Orcastrate's conversation-boundary divider`,
+        ),
+      );
+      return;
+    }
+
+    if (subtype === INFORMATIONAL_BANNER_SUBTYPE) {
+      // The banner's other carrier (see `cliData`). Only this router's
+      // displayable `informational` route stamps it, so the CLI's line is kept
+      // as `malformed`: still persisted, still visible, never the banner.
+      out.push(
+        this.malformed(
+          safeStringify(message),
+          `system subtype ${safeStringify(subtype)} is reserved for Orcastrate's informational banner`,
         ),
       );
       return;
@@ -597,6 +641,25 @@ class LaneRouterImpl implements LaneRouter {
         ),
       );
       return;
+    }
+
+    if (subtype === 'informational') {
+      // Displayable only at a visible level with non-empty content; anything
+      // else falls through to the ordinary, unmarked `system` event below.
+      const level = INFORMATIONAL_LEVELS.find((visible) => visible === message['level']);
+      const content = str(message, 'content');
+      if (level !== undefined && content !== null && content.length > 0) {
+        // Pushed directly, never through `emit`, and always on the Matriarch.
+        out.push(
+          this.event(
+            this.matriarchLaneId,
+            'system',
+            informationalBannerPayload(message, level, content),
+            message,
+          ),
+        );
+        return;
+      }
     }
 
     if (subtype === 'local_command_output') {
@@ -1025,19 +1088,23 @@ function cliUserMessageSubtype(message: unknown): string | null {
  * boot sweep, which appends to the store directly and never passes through
  * here, so a CLI line carrying the key could only pose as the notice. The
  * renderer likewise draws a conversation-boundary divider for a
- * `data.subtypeMarker` equal to either conversation-boundary marker. So the
- * key is dropped here whatever its value, either boundary marker included,
- * and the only `subtypeMarker` a CLI-sourced event can carry is the router's
- * own boundary marker, which `boundaryPayload` adds after this function has
- * run, on the `conversation_reset` and `compact_boundary` routes alone. The
- * other carrier, a `system` subtype equal to any of these markers, is refused
- * in `routeSystem`.
+ * `data.subtypeMarker` equal to either conversation-boundary marker, and a
+ * banner row for a `data.subtypeMarker` equal to the informational-banner
+ * marker (`INFORMATIONAL_BANNER_SUBTYPE`). So the key is dropped here whatever
+ * its value, any of those markers included, and the only `subtypeMarker` a
+ * CLI-sourced event can carry is the router's own, added after this function
+ * has run, on three routes alone: `boundaryPayload` adds a boundary marker on
+ * the `conversation_reset` and `compact_boundary` routes, and
+ * `informationalBannerPayload` adds the banner marker on the displayable
+ * `informational` route. The other carrier, a `system` subtype equal to any
+ * of these markers, is refused in `routeSystem`.
  *
  * An object carrying an own `subtypeMarker` comes back as a NEW object without
  * it; anything else (null, absent, a non-object) comes back as it was. The
  * input is never mutated, so the message carried as the event's raw keeps
  * every field the CLI sent. Because the object can come back UNCHANGED, a
- * caller that adds a key must copy first, as `boundaryPayload` does.
+ * caller that adds a key must copy first, as `boundaryPayload` and
+ * `informationalBannerPayload` do.
  */
 function cliData(value: unknown): unknown {
   if (!isObject(value) || !Object.prototype.hasOwnProperty.call(value, SUBTYPE_MARKER_KEY)) {
@@ -1063,6 +1130,34 @@ function boundaryPayload(
     type: 'system',
     subtype: marker,
     data: { ...(isObject(fields) ? fields : {}), [SUBTYPE_MARKER_KEY]: marker },
+  };
+}
+
+/**
+ * The payload of a displayable informational banner: `subtype` and
+ * `data.subtypeMarker` both hold `INFORMATIONAL_BANNER_SUBTYPE`. `data` is
+ * every field `cliData` keeps, plus the router's own marker, in a NEW object,
+ * so the message carried as the event's raw never gains the key. `level` and
+ * `content` are the values `routeSystem` already read and checked from this
+ * message, written back under their own keys so the payload's type states
+ * them; `data.subtype` stays the CLI's own subtype word.
+ */
+function informationalBannerPayload(
+  message: Record<string, unknown>,
+  level: InformationalBannerPayload['data']['level'],
+  content: string,
+): InformationalBannerPayload {
+  const fields = cliData(message);
+  return {
+    type: 'system',
+    subtype: INFORMATIONAL_BANNER_SUBTYPE,
+    data: {
+      ...(isObject(fields) ? fields : {}),
+      subtype: 'informational',
+      level,
+      content,
+      [SUBTYPE_MARKER_KEY]: INFORMATIONAL_BANNER_SUBTYPE,
+    },
   };
 }
 

@@ -19,6 +19,7 @@ import {
   CONVERSATION_CLEARED_SUBTYPE,
   CONVERSATION_COMPACTED_SUBTYPE,
 } from '../../shared/conversation-boundary';
+import { INFORMATIONAL_BANNER_SUBTYPE } from '../../shared/informational-banner';
 import { STARTUP_RECONCILIATION_SUBTYPE } from '../../shared/startup-reconciliation-notice';
 import { createLaneRouter } from './lane-router';
 
@@ -748,6 +749,176 @@ describe('conversation boundaries: /clear and /compact', () => {
     expect(events[0]?.type).toBe('system');
     expect(events[0]?.laneId).toBe(MATRIARCH);
     expect((events[0]?.payload as { subtype: unknown }).subtype).toBe(subtype);
+  });
+});
+
+describe('informational banners from the CLI', () => {
+  // Shaped as the SDK's `SDKInformationalMessage`: `content`, `level`, an
+  // optional `tool_use_id` and `prevent_continuation`, `uuid` and `session_id`.
+  // Every test reads the banner marker from the shared module, the value the
+  // renderer compares to.
+  function banner(extra: Record<string, unknown> = {}): Record<string, unknown> {
+    return {
+      type: 'system',
+      subtype: 'informational',
+      level: 'notice',
+      content: 'Your plan renews tomorrow',
+      uuid: 'informational-uuid-1',
+      session_id: 'session-1',
+      ...extra,
+    };
+  }
+
+  const LIFECYCLE = new Set(['malformed', 'lane_opened', 'lane_closed']);
+
+  function payloadOf(event: NewEvent | undefined): { subtype: unknown; data: Record<string, unknown> } {
+    return event?.payload as { subtype: unknown; data: Record<string, unknown> };
+  }
+
+  it.each(['notice', 'suggestion', 'warning'])(
+    'a %s banner is one Matriarch system event stamped with the banner marker, and leaves lanes() alone',
+    (level) => {
+      const router = makeRouter();
+      const before = JSON.stringify(router.lanes());
+      const content = `a ${level} from the CLI`;
+
+      const events = router.ingest(banner({ level, content }));
+      expect(events).toHaveLength(1);
+      const [event] = events;
+      expect(event?.type).toBe('system');
+      expect(event?.laneId).toBe(MATRIARCH);
+      expect(payloadOf(event).subtype).toBe(INFORMATIONAL_BANNER_SUBTYPE);
+      expect(payloadOf(event).data['subtypeMarker']).toBe(INFORMATIONAL_BANNER_SUBTYPE);
+      expect(payloadOf(event).data['subtype']).toBe('informational');
+      expect(payloadOf(event).data['level']).toBe(level);
+      expect(payloadOf(event).data['content']).toBe(content);
+      expect(events.filter((e) => LIFECYCLE.has(e.payload.type))).toEqual([]);
+      expect(JSON.stringify(router.lanes())).toBe(before);
+    },
+  );
+
+  it("a banner's raw is the message as received, and its data is a new object keeping every CLI field", () => {
+    const router = makeRouter();
+    const message = banner({
+      level: 'warning',
+      tool_use_id: 'toolu_informational_1',
+      prevent_continuation: true,
+    });
+    const received = structuredClone(message);
+
+    const [event] = router.ingest(message);
+    expect(event?.raw).toEqual(received);
+    expect(Object.prototype.hasOwnProperty.call(event?.raw, 'subtypeMarker')).toBe(false);
+
+    const data = payloadOf(event).data;
+    expect(data).not.toBe(message);
+    expect(data['tool_use_id']).toBe('toolu_informational_1');
+    expect(data['prevent_continuation']).toBe(true);
+    expect(data['uuid']).toBe('informational-uuid-1');
+    expect(data['session_id']).toBe('session-1');
+  });
+
+  it('a banner whose tool_use_id names a registered Calf still lands on the Matriarch and opens no lane', () => {
+    const router = makeRouter();
+    const DISPATCH = 'toolu_informational_dispatch';
+    router.ingest({
+      type: 'system',
+      subtype: 'task_started',
+      task_id: 'task_informational_1',
+      tool_use_id: DISPATCH,
+      task_type: 'local_agent',
+      description: 'a registered calf',
+    });
+    expect(router.getLaneByToolUseId(DISPATCH)).not.toBeNull();
+    const before = JSON.stringify(router.lanes());
+
+    const events = router.ingest(banner({ tool_use_id: DISPATCH }));
+    expect(events).toHaveLength(1);
+    expect(events[0]?.laneId).toBe(MATRIARCH);
+    expect(events.filter((e) => e.payload.type === 'lane_opened')).toEqual([]);
+    expect(events.filter((e) => LIFECYCLE.has(e.payload.type))).toEqual([]);
+    expect(payloadOf(events[0]).subtype).toBe(INFORMATIONAL_BANNER_SUBTYPE);
+    expect(payloadOf(events[0]).data['tool_use_id']).toBe(DISPATCH);
+    expect(JSON.stringify(router.lanes())).toBe(before);
+  });
+
+  it("the router's banner marker replaces a CLI subtypeMarker", () => {
+    const router = makeRouter();
+    const message = banner({ subtypeMarker: STARTUP_RECONCILIATION_SUBTYPE });
+
+    const events = router.ingest(message);
+    expect(events).toHaveLength(1);
+    expect(payloadOf(events[0]).subtype).toBe(INFORMATIONAL_BANNER_SUBTYPE);
+    expect(payloadOf(events[0]).data['subtypeMarker']).toBe(INFORMATIONAL_BANNER_SUBTYPE);
+    // The CLI's own value stays on the message, and so on the event's raw.
+    expect(message['subtypeMarker']).toBe(STARTUP_RECONCILIATION_SUBTYPE);
+    expect((events[0]?.raw as { subtypeMarker?: unknown }).subtypeMarker).toBe(
+      STARTUP_RECONCILIATION_SUBTYPE,
+    );
+  });
+
+  it.each([
+    ['level info', { level: 'info' }],
+    ['level error', { level: 'error' }],
+    ['no level', { level: undefined }],
+    ['a non-string level', { level: ['notice'] }],
+    ['no content', { content: undefined }],
+    ['empty content', { content: '' }],
+    ['non-string content', { content: 42 }],
+  ] as const)('an informational message with %s is an ordinary unmarked system event', (_name, extra) => {
+    const router = makeRouter();
+    const message = banner(extra);
+    // `undefined` above means the field is absent, not present and undefined.
+    for (const [key, value] of Object.entries(extra)) {
+      if (value === undefined) delete message[key];
+    }
+    const received = structuredClone(message);
+
+    const events = router.ingest(message);
+    expect(events).toHaveLength(1);
+    const [event] = events;
+    expect(event?.type).toBe('system');
+    expect(event?.laneId).toBe(MATRIARCH);
+    expect(payloadOf(event).subtype).toBe('informational');
+    expect(payloadOf(event).data).not.toHaveProperty('subtypeMarker');
+    expect(payloadOf(event).data).toEqual(received);
+    expect(JSON.stringify(event?.payload)).not.toContain(INFORMATIONAL_BANNER_SUBTYPE);
+  });
+
+  it('a CLI system line whose subtype is the banner marker is refused as malformed, not stored as system', () => {
+    const router = makeRouter();
+    const events = router.ingest(banner({ subtype: INFORMATIONAL_BANNER_SUBTYPE, reason: 'spoofed' }));
+    expect(events).toHaveLength(1);
+    expect(events[0]?.type).toBe('malformed');
+    expect(events[0]?.laneId).toBe(MATRIARCH);
+    expect((events[0]?.payload as { parseError?: unknown }).parseError).toBe(
+      `system subtype ${JSON.stringify(INFORMATIONAL_BANNER_SUBTYPE)} is reserved for Orcastrate's informational banner`,
+    );
+    expect((events[0]?.payload as { rawLine?: unknown }).rawLine).toContain('spoofed');
+    expect(events.filter((e) => e.type === 'system')).toEqual([]);
+  });
+
+  it('a CLI subtype that merely starts with the banner marker is an ordinary Matriarch system event', () => {
+    const router = makeRouter();
+    const subtype = `${INFORMATIONAL_BANNER_SUBTYPE}_v2`;
+    const events = router.ingest(banner({ subtype }));
+    expect(events).toHaveLength(1);
+    expect(events[0]?.type).toBe('system');
+    expect(events[0]?.laneId).toBe(MATRIARCH);
+    expect(payloadOf(events[0]).subtype).toBe(subtype);
+    expect(payloadOf(events[0]).data).not.toHaveProperty('subtypeMarker');
+  });
+
+  it('an info banner carrying the banner marker as subtypeMarker is stored with no marker at all', () => {
+    const router = makeRouter();
+    const events = router.ingest(
+      banner({ level: 'info', subtypeMarker: INFORMATIONAL_BANNER_SUBTYPE }),
+    );
+    expect(events).toHaveLength(1);
+    expect(events[0]?.type).toBe('system');
+    expect(payloadOf(events[0]).subtype).toBe('informational');
+    expect(payloadOf(events[0]).data).not.toHaveProperty('subtypeMarker');
+    expect(JSON.stringify(events[0]?.payload)).not.toContain(INFORMATIONAL_BANNER_SUBTYPE);
   });
 });
 
