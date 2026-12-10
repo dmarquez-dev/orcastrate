@@ -1,0 +1,33 @@
+{
+  "id": "20261210-0102-store-methods-complete",
+  "name": "store-methods-complete",
+  "scope": "small",
+  "branchType": "test",
+  "status": "WRAPPED",
+  "integration": "pr",
+  "criteria": [
+    "C1: `STORE_METHODS` in `tests/unit/store/schema.test.ts` lists `'latestClearSeq'`, placed after `'latestSeq'` in the `EventStore` declaration order of `src/shared/contracts/event-store.ts`, so the list holds every one of the interface's 21 members exactly once.",
+    "C2: Beside `STORE_METHODS`, a type-level check ties the list to `EventStore`: the list is `satisfies readonly (keyof EventStore)[]`, and an emptiness check on `Exclude<keyof EventStore, (typeof STORE_METHODS)[number]>` in the `_AssertNever` shape of `src/main/store/schema.ts:416` fails the build when a member is missing. `npm run typecheck` fails when `'latestClearSeq'` is deleted from the list (injected defect, reverted) and when a name `EventStore` does not declare is added to it (injected defect, reverted).",
+    "C3: With `'latestClearSeq'` in the list, renaming the `latestClearSeq` method of `SqliteEventStore` in `src/main/store/sqlite-event-store.ts` makes the test fail under vitest (injected defect, reverted; vitest does not typecheck).",
+    "C4: The test's title no longer says it exposes \"exactly\" the contract methods: it says every contract method is present, as the check does (`expect.arrayContaining`, private helpers allowed), and the comment above that check agrees with the title.",
+    "C5: Only `tests/unit/store/schema.test.ts` changes among source and test files, and no changed line cites `.sir/` or a session id.",
+    "C6: `npm run typecheck` and the whole suite, run as `npm test` from the repository root, pass.",
+    "C7: The `.sir/backlog.md` row of 20261209-2053-persist-slash-commands about `STORE_METHODS` omitting `latestClearSeq` is deleted."
+  ],
+  "started": "2026-12-10T01:02:18Z",
+  "ended": "2026-12-10T01:19:09Z",
+  "pushed": true,
+  "parent": null,
+  "children": [],
+  "runs": [
+    {
+      "cc": "f3fea07c-1c46-4240-a4db-91a29d8005fe",
+      "phase": "small",
+      "sir": "1.0.62",
+      "started": "2026-12-10T01:02:18Z",
+      "ended": "2026-12-10T01:19:09Z",
+      "outcome": "complete"
+    }
+  ],
+  "metrics": { "userInteractions": 2, "escalationsRaised": 0, "reviewRounds": 0 }
+}
