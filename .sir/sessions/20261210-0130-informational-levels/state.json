@@ -1,0 +1,160 @@
+{
+  "session": "20261210-0130-informational-levels",
+  "updatedAt": "2026-12-10T20:18:17Z",
+  "worktree": "C:/Users/dmarq/Development/Repos/orcastrate/.claude-worktrees/20261210-0130-informational-levels",
+  "branch": "feat/informational-levels",
+  "verification": [
+    {
+      "command": "npm --prefix <worktree> run typecheck",
+      "runnable": true,
+      "probe": "re-probed on resume during T2: typecheck:node then typecheck:web both ran, exit=0"
+    },
+    {
+      "command": "npm --prefix <worktree> test",
+      "runnable": true,
+      "probe": "re-probed on resume during T2 as the scoped run `-- src/main/lane`: RUN line names C:/Users/dmarq/Development/Repos/orcastrate/.claude-worktrees/20261210-0130-informational-levels, Test Files 2 passed (2), Tests 96 passed (96); at setup the full suite printed 201 files / 3308 tests, exit=0"
+    }
+  ],
+  "tasks": [
+    { "id": "T1", "status": "done", "revisionRounds": 0, "startRef": "15d10f0849b4e372c9995bf9596f1b2bbeb46cb4", "commit": "5938de01ec18d25943d3081b3083bb2859bcb9e0", "model": "opus" },
+    { "id": "T2", "status": "done", "revisionRounds": 0, "startRef": "5938de01ec18d25943d3081b3083bb2859bcb9e0", "commit": "4da11c91c91f33335fe3d1c38df10eba0ab53a42", "model": "opus" },
+    { "id": "T3", "status": "done", "revisionRounds": 0, "startRef": "4da11c91c91f33335fe3d1c38df10eba0ab53a42", "commit": "a156ad93d775140ee4d6277d5b37bc776f56d43e", "model": "opus" },
+    { "id": "T4", "status": "done", "revisionRounds": 0, "startRef": "a156ad93d775140ee4d6277d5b37bc776f56d43e", "commit": "227426e62b9a2a67e7801a1675b8b2b130e466d6", "model": "opus" },
+    { "id": "T5", "status": "done", "revisionRounds": 0, "startRef": "227426e62b9a2a67e7801a1675b8b2b130e466d6", "commit": "5095f0df3649ac07b6284a05edcced7053a67c0a", "model": "opus" }
+  ],
+  "escalations": [
+    {
+      "id": "E1",
+      "question": "Every open backlog row is blocked on the SDK or on a design decision; which one should this session take?",
+      "reason": "ambiguous",
+      "resolved": true,
+      "answer": "F1, informational levels. Asked before the session directory existed and counted as one interaction; a fourth option, adopting terminal-started sessions, was also offered and is dropped here under the three-option cap.",
+      "options": [
+        {
+          "summary": "F1: render system/informational messages at levels other than info",
+          "rationale": "Its blocker is a design per level, which one gate question can settle; the marker route is buildable today.",
+          "evidence": { "kind": "repo", "sources": [".sir/backlog.md", "src/shared/conversation-boundary.ts", "src/main/lane/purity.test.ts"] }
+        },
+        {
+          "summary": "F5: reconcile a Pod's displayed permissionMode with system/init",
+          "rationale": "Blocked on a design decision of which side wins, and no command is known to change it.",
+          "evidence": { "kind": "repo", "sources": [".sir/backlog.md", "src/renderer/src/pods/PodTab.tsx"] }
+        },
+        {
+          "summary": "Direct Calf steering",
+          "rationale": "Kept deferred; the open question is how a host-sent message avoids becoming the agent's permission consent.",
+          "evidence": { "kind": "repo", "sources": [".sir/backlog.md", "src/main/pod/pod-runner.ts"] }
+        }
+      ]
+    },
+    {
+      "id": "E2",
+      "question": "How does each informational level look in the transcript?",
+      "reason": "ambiguous",
+      "resolved": true,
+      "answer": "Option 1. Notice renders as muted text (--oc-fg-muted); suggestion renders as normal text under a \"Suggestion\" label; warning renders under a \"Warning\" label in a new amber --oc-warning token in src/renderer/src/styles/tokens.css. Red (--oc-danger) stays for errors, and no informational row takes role=\"alert\".",
+      "options": [
+        {
+          "summary": "Notice muted, suggestion labelled in normal text, warning in a new amber --oc-warning token, no role=alert",
+          "rationale": "Follows the SDK's own description (notice inactive gray, suggestion and warning more prominent) and keeps red for errors.",
+          "evidence": { "kind": "repo", "sources": ["node_modules/@anthropic-ai/claude-agent-sdk/sdk.d.ts", "src/renderer/src/styles/tokens.css"] }
+        },
+        {
+          "summary": "All three as one muted row labelled by level, with no new token",
+          "rationale": "Smallest change; the label alone carries the level.",
+          "evidence": { "kind": "repo", "sources": ["src/renderer/src/styles/tokens.css"] }
+        },
+        {
+          "summary": "Notice muted, suggestion and warning in --oc-danger",
+          "rationale": "No new token, but red would make a warning read as an error.",
+          "evidence": { "kind": "repo", "sources": ["src/renderer/src/styles/tokens.css"] }
+        }
+      ]
+    },
+    {
+      "id": "E3",
+      "taskId": "T1",
+      "question": "Contract 1's InformationalBannerPayload types data.subtype as 'informational', but T1 C3 requires grep -cF \"'informational'\" to print 0 on the module and the contract's rule says the module does not carry the CLI's own subtype word. Which frozen text gives way?",
+      "reason": "ambiguous",
+      "resolved": true,
+      "answer": "Option 1: amend T1 C3 and contract 1's rule so the word appears exactly once, as the type of data.subtype in InformationalBannerPayload, and no value declares it. Applied as A1 (manifest.json) and A2 (contracts/informational-banner.ts) before T1 was dispatched.",
+      "options": [
+        {
+          "summary": "Amend T1 C3 and contract 1's rule: the word appears exactly once, as the type of data.subtype in InformationalBannerPayload, and no value declares it",
+          "rationale": "Keeps the interface T2, T3 and T4 consume unchanged; the rule's evident purpose, no runtime copy of CLI vocabulary, still holds and stays measurable.",
+          "evidence": { "kind": "repo", "sources": [".sir/sessions/20261210-0130-informational-levels/contracts/informational-banner.ts", ".sir/sessions/20261210-0130-informational-levels/manifest.json"] }
+        },
+        {
+          "summary": "Amend contract 1's interface to drop subtype: 'informational' from data, as ConversationBoundaryPayload types data",
+          "rationale": "C3 and the rule hold at their letter and the module follows its precedent; data.subtype loses its compile-time type, which no contract reads.",
+          "evidence": { "kind": "repo", "sources": ["src/shared/conversation-boundary.ts", ".sir/sessions/20261210-0130-informational-levels/contracts/lane-router-informational.ts", ".sir/sessions/20261210-0130-informational-levels/contracts/transcript-banner.ts"] }
+        },
+        {
+          "summary": "No amendment: spell the type in double quotes, \"informational\", so the grep does not see it",
+          "rationale": "Satisfies every letter, but only by evading the grep, and departs from the repository's single-quote style.",
+          "evidence": { "kind": "judgment" }
+        }
+      ]
+    },
+    {
+      "id": "E4",
+      "taskId": "T3",
+      "question": "T3 C15 and T4 C15 each end 'No shipped comment cites a session, a task id or a .sir/ path'. Over the whole file it cannot hold for T3, because transcript-filter.ts:141 ('T0 of the previous session') sits inside C3's frozen digest range, and T4's tokens.css and renderer-theme.ts already carry about fifteen such citations. Does the sentence bind every comment in the owned files, or only the comments each task adds or changes?",
+      "reason": "ambiguous",
+      "resolved": true,
+      "answer": "Option 1: amend T3 C15 and T4 C15 so the sentence binds only comments the task adds or changes, and carry the pre-existing session, task and escalation citations in both tasks' owned files to the backlog at Gate 3. Applied as A3 (T3 C15) and A4 (T4 C15, before T4 was dispatched).",
+      "options": [
+        {
+          "summary": "Amend T3 C15 and T4 C15 to bind only comments the task adds or changes, and carry the pre-existing citations in both tasks' files to the backlog at Gate 3",
+          "rationale": "T2 C15's own instrument for the same sentence, grep -cE \"[.]sir/|20261210-\", prints 0 on all four T3 files; this keeps C3's digest and both tasks' scope, and records the old citations instead of dropping them.",
+          "evidence": { "kind": "repo", "sources": ["src/renderer/src/transcript/transcript-filter.ts", "src/renderer/src/styles/tokens.css", "src/renderer/src/contracts/renderer-theme.ts", ".sir/sessions/20261210-0130-informational-levels/manifest.json"] }
+        },
+        {
+          "summary": "The same amendment, with no backlog row: leave the pre-existing citations as they are",
+          "rationale": "Smallest change; the citations predate this session and nothing in its scope asks for them to go.",
+          "evidence": { "kind": "judgment" }
+        },
+        {
+          "summary": "Whole-file reading: amend T3 C3's digest so :141 can be reworded, and send T3 and T4 revisions to reword every pre-existing citation in their files",
+          "rationale": "Meets the sentence at its widest letter, at the cost of an amendment, a revision round and about twenty comment edits across five files outside this feature's scope.",
+          "evidence": { "kind": "repo", "sources": ["src/renderer/src/transcript/transcript-filter.ts", "src/renderer/src/transcript/transcript-filter.test.ts", "src/renderer/src/styles/tokens.css", "src/renderer/src/contracts/renderer-theme.ts"] }
+        }
+      ]
+    }
+  ],
+  "amendments": [
+    {
+      "id": "A1",
+      "escalation": "E3",
+      "artifact": "manifest.json",
+      "before": "T1 C3: the CLI's own subtype word is not in the module; grep -cF \"'informational'\" on the module prints 0.",
+      "after": "T1 C3: the word appears only as the type of data.subtype in InformationalBannerPayload and no value declares it; that grep prints 1, and grep -nF shows the line inside the interface.",
+      "inFlight": []
+    },
+    {
+      "id": "A2",
+      "escalation": "E3",
+      "artifact": "contracts/informational-banner.ts",
+      "before": "RULES: It does NOT carry the CLI's own subtype word for the message (the `informational` subtype).",
+      "after": "RULES: It declares no value holding the CLI's own subtype word; the word appears once, as the type of `data.subtype` in InformationalBannerPayload, and nowhere else.",
+      "inFlight": []
+    },
+    {
+      "id": "A3",
+      "escalation": "E4",
+      "artifact": "manifest.json",
+      "before": "T3 C15 last sentence: No shipped comment cites a session, a task id or a `.sir/` path.",
+      "after": "T3 C15 last sentence: No comment this task adds or changes cites one; comments already in the owned files at startRef are out of scope and carried to the backlog at Gate 3.",
+      "inFlight": []
+    },
+    {
+      "id": "A4",
+      "escalation": "E4",
+      "artifact": "manifest.json",
+      "before": "T4 C15 last sentence: No shipped comment cites a session, a task id or a `.sir/` path.",
+      "after": "T4 C15 last sentence: No comment this task adds or changes cites one; comments already in the owned files at startRef are out of scope and carried to the backlog at Gate 3.",
+      "inFlight": []
+    }
+  ],
+  "metrics": { "userInteractions": 6, "escalationsRaised": 4, "reviewRounds": 0 }
+}

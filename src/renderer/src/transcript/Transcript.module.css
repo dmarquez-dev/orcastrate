@@ -298,6 +298,15 @@
   color: var(--oc-fg-muted);
 }
 
+/*
+ * A warning-level informational banner's text. The level is carried by the
+ * row's label in words first; the hue is the second carrier, never the only
+ * one. A notice reuses `.muted`, and a suggestion keeps the primary text.
+ */
+.bannerWarning {
+  color: var(--oc-warning);
+}
+
 /* Failure is carried by the border and the word, not by the hue alone. */
 .failed {
   border-color: var(--oc-danger);

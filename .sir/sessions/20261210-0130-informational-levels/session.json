@@ -1,0 +1,49 @@
+{
+  "id": "20261210-0130-informational-levels",
+  "name": "informational-levels",
+  "scope": "standard",
+  "branchType": "feat",
+  "integration": "pr",
+  "status": "WRAPPED",
+  "started": "2026-12-10T01:28:08Z",
+  "ended": "2026-12-10T20:39:28Z",
+  "brief": "Make the CLI's system/informational banners visible in the default transcript at levels notice, suggestion and warning (backlog F1). The lane router stamps an Orcastrate-owned marker, 'informational_banner' from a new value-only module src/shared/informational-banner.ts, on both carriers of the one Matriarch system event it builds for such a banner with non-empty content, and refuses a CLI line posing as the marker. Level info, unknown levels and empty content stay ordinary hidden system events. The transcript filter gains a fourth exemption through one shared predicate that TranscriptEventItem also uses to draw a labelled plain-text row: Notice in muted text, Suggestion in primary text, Warning in a new amber --oc-warning token, never role=alert. A source-scan guard keeps the marker to one definition, the docblocks that count exemptions are updated, and a live human check blocks a prompt with a UserPromptSubmit hook to observe the row.",
+  "parent": null,
+  "children": [],
+  "runs": [
+    {
+      "cc": "c2ec0643-a203-4b4a-ae71-7a501bbd1f61",
+      "phase": "discuss",
+      "sir": "1.0.62",
+      "started": "2026-12-10T01:28:08Z",
+      "ended": "2026-12-10T17:45:54Z",
+      "outcome": "complete"
+    },
+    {
+      "cc": "bd6121ca-987a-4619-8ad2-d75ba52f2743",
+      "phase": "spec",
+      "sir": "1.0.62",
+      "started": "2026-12-10T17:47:47Z",
+      "ended": "2026-12-10T18:33:38Z",
+      "outcome": "complete"
+    },
+    {
+      "cc": "1d1b7cb3-2fc6-461f-91d3-79426c7ab959",
+      "phase": "implement",
+      "sir": "1.0.62",
+      "started": "2026-12-10T18:35:20Z",
+      "ended": "2026-12-10T19:55:19Z",
+      "outcome": "complete"
+    },
+    {
+      "cc": "5fe98639-8415-488d-9217-a3f2fc024131",
+      "phase": "review",
+      "sir": "1.0.62",
+      "started": "2026-12-10T20:13:47Z",
+      "ended": "2026-12-10T20:39:28Z",
+      "outcome": "complete"
+    }
+  ],
+  "metrics": { "userInteractions": 6, "escalationsRaised": 4, "reviewRounds": 0 },
+  "pushed": true
+}

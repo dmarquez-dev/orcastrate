@@ -11,6 +11,11 @@ import {
   type ConversationBoundarySubtype,
 } from '@shared/conversation-boundary';
 import {
+  INFORMATIONAL_BANNER_SUBTYPE,
+  type InformationalBannerPayload,
+  type InformationalLevel,
+} from '@shared/informational-banner';
+import {
   STARTUP_RECONCILIATION_REASON,
   STARTUP_RECONCILIATION_SUBTYPE,
 } from '@shared/startup-reconciliation-notice';
@@ -218,6 +223,40 @@ export function makeConversationBoundaryEvent(
             subtypeMarker: marker,
           },
         };
+  return makeEvent(seq, payload, overrides);
+}
+
+/**
+ * An informational banner, in the EXACT shape the lane router stores a
+ * displayable one: a Matriarch `system` event whose `subtype` is the banner
+ * marker and whose `data` is the CLI message's own fields — `type`, `subtype`
+ * (the CLI's `informational`), `level`, `content`, `uuid`, `session_id` — PLUS
+ * `subtypeMarker`, the same marker again.
+ *
+ * TYPED AS THE SHARED PAYLOAD, so a change to what the router promises to
+ * store breaks this fixture at compile time rather than leaving it agreeing
+ * with the renderer about a shape the router no longer writes. Both carriers
+ * read the marker's single definition; neither is spelled out here.
+ */
+export function makeInformationalBannerEvent(
+  seq: Seq,
+  level: InformationalLevel,
+  content: string,
+  overrides: Partial<NormalizedEvent> = {},
+): NormalizedEvent {
+  const payload: InformationalBannerPayload = {
+    type: 'system',
+    subtype: INFORMATIONAL_BANNER_SUBTYPE,
+    data: {
+      type: 'system',
+      subtype: 'informational',
+      level,
+      content,
+      uuid: `informational-uuid-${seq}`,
+      session_id: 'session-1',
+      subtypeMarker: INFORMATIONAL_BANNER_SUBTYPE,
+    },
+  };
   return makeEvent(seq, payload, overrides);
 }
 

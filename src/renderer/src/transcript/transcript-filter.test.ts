@@ -1,12 +1,17 @@
 import { describe, expect, it } from 'vitest';
 
-import type { EventType, NormalizedEvent } from '@shared/contracts/events';
+import type { EventPayload, EventType, NormalizedEvent } from '@shared/contracts/events';
 
 import {
   CONVERSATION_CLEARED_SUBTYPE,
   CONVERSATION_COMPACTED_SUBTYPE,
   type ConversationBoundarySubtype,
 } from '@shared/conversation-boundary';
+import {
+  INFORMATIONAL_BANNER_SUBTYPE,
+  INFORMATIONAL_LEVELS,
+  INFORMATIONAL_LEVEL_LABELS,
+} from '@shared/informational-banner';
 
 import {
   CONVERSATION_EVENT_TYPES,
@@ -17,6 +22,7 @@ import {
   conversationBoundaryOf,
   filterTranscriptEvents,
   hiddenEventCount,
+  informationalBannerOf,
   isDeliberateStopNotice,
   isStartupReconciliationNotice,
 } from './transcript-filter';
@@ -25,6 +31,7 @@ import {
   makeConversationBoundaryEvent,
   makeEvent,
   makeFirstRunEvents,
+  makeInformationalBannerEvent,
   makeReconciliationEvent,
 } from './test-fixtures';
 
@@ -170,7 +177,7 @@ describe('filterTranscriptEvents (AC6)', () => {
   });
 
   it('ignores payload contents for every subtype the CLI owns', () => {
-    // The blanket rule, undisturbed by either payload-scoped exemption below:
+    // The blanket rule, undisturbed by every payload-scoped exemption below:
     // these are the CLI's own vocabulary and it changes them, so none of them
     // is looked at.
     const systems = [
@@ -519,6 +526,253 @@ describe('a conversation boundary the lane router marked is visible, in place', 
       if (payload.type !== 'system') throw new Error(`fixture for ${marker} is not a system event`);
       expect(payload.subtype).toBe(marker);
       expect((payload.data as { subtypeMarker: unknown }).subtypeMarker).toBe(marker);
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The FOURTH payload-content exemption: informational banners
+// ---------------------------------------------------------------------------
+
+describe('an informational banner the lane router marked is visible, in place', () => {
+  /**
+   * THIS FILE IS WHERE THE BANNER MARKER VALUE IS PINNED, as a literal, on
+   * purpose, and it is the only file that spells the marker out. The marker is
+   * written into the durable event record, so a test that only ever compared
+   * the shared constant with itself would agree with the filter whatever the
+   * router wrote. Every other file reads the constant. The near misses below
+   * are literals for the same reason the other exemptions' are: a near miss
+   * has to be spelled out to be a near miss.
+   *
+   * Every near miss and every malformed case carries a visible level and
+   * non-empty content wherever it can, so that the MARKER (or the one field
+   * the case varies) is the only thing deciding the answer.
+   */
+  const system = (subtype: string, data: unknown): EventPayload => ({
+    type: 'system',
+    subtype,
+    data,
+  });
+
+  it('pins the banner marker, the three levels and their labels', () => {
+    expect(INFORMATIONAL_BANNER_SUBTYPE).toBe('informational_banner');
+    expect(INFORMATIONAL_LEVELS).toEqual(['notice', 'suggestion', 'warning']);
+    expect(INFORMATIONAL_LEVEL_LABELS).toEqual({
+      notice: 'Notice',
+      suggestion: 'Suggestion',
+      warning: 'Warning',
+    });
+  });
+
+  it.each([...INFORMATIONAL_LEVELS])('reads a %s banner on the subtype carrier alone', (level) => {
+    const payload = system(INFORMATIONAL_BANNER_SUBTYPE, { level, content: `a ${level} banner` });
+    expect(informationalBannerOf(payload)).toEqual({ level, content: `a ${level} banner` });
+  });
+
+  it('reads the marker on the data carrier alone, because over-showing is the safe way to be wrong', () => {
+    const payload = system('something_else', {
+      subtypeMarker: INFORMATIONAL_BANNER_SUBTYPE,
+      level: 'notice',
+      content: 'carried by data alone',
+    });
+    expect(informationalBannerOf(payload)).toEqual({
+      level: 'notice',
+      content: 'carried by data alone',
+    });
+  });
+
+  it('answers the subtype carrier when it holds the banner marker and the data carrier holds another marker', () => {
+    const others = [
+      CONVERSATION_CLEARED_SUBTYPE,
+      CONVERSATION_COMPACTED_SUBTYPE,
+      STARTUP_RECONCILIATION_SUBTYPE,
+    ];
+    for (const other of others) {
+      const payload = system(INFORMATIONAL_BANNER_SUBTYPE, {
+        subtypeMarker: other,
+        level: 'warning',
+        content: 'the subtype carrier answers',
+      });
+      expect(informationalBannerOf(payload), other).toEqual({
+        level: 'warning',
+        content: 'the subtype carrier answers',
+      });
+    }
+  });
+
+  it.each([CONVERSATION_CLEARED_SUBTYPE, CONVERSATION_COMPACTED_SUBTYPE, STARTUP_RECONCILIATION_SUBTYPE])(
+    'answers the subtype carrier when it holds %s and the data carrier holds the banner marker',
+    (other) => {
+      const payload = system(other, {
+        subtypeMarker: INFORMATIONAL_BANNER_SUBTYPE,
+        level: 'warning',
+        content: 'the subtype carrier answers',
+      });
+      expect(informationalBannerOf(payload)).toBeNull();
+    },
+  );
+
+  it('returns null for every near miss, on both carriers and off system', () => {
+    // The `_v2` case is FIRST, so a prefix match fails on it before any other.
+    const nearMisses: readonly [string, NormalizedEvent][] = [
+      [
+        'a subtype that only starts with the marker',
+        makeEvent(1, system('informational_banner_v2', { level: 'warning', content: 'c' })),
+      ],
+      ['the marker as a bare data string', makeEvent(2, system('x', 'informational_banner'))],
+      ['the marker as thinking text', makeEvent(3, { type: 'thinking', text: 'informational_banner' })],
+      [
+        'a CLI informational line at level warning, no marker on either carrier',
+        makeEvent(
+          4,
+          system('informational', {
+            type: 'system',
+            subtype: 'informational',
+            level: 'warning',
+            content: 'Hook blocked the prompt.',
+            uuid: 'informational-uuid-4',
+            session_id: 'session-1',
+          }),
+        ),
+      ],
+      [
+        'a data marker that only starts with the marker',
+        makeEvent(
+          5,
+          system('x', { subtypeMarker: 'informational_banner_v2', level: 'warning', content: 'c' }),
+        ),
+      ],
+      [
+        'a null data marker',
+        makeEvent(6, system('x', { subtypeMarker: null, level: 'warning', content: 'c' })),
+      ],
+      [
+        'a data marker inherited rather than its own',
+        makeEvent(
+          7,
+          system(
+            'x',
+            Object.assign(Object.create({ subtypeMarker: INFORMATIONAL_BANNER_SUBTYPE }), {
+              level: 'warning',
+              content: 'c',
+            }),
+          ),
+        ),
+      ],
+      [
+        'the marker in another case',
+        makeEvent(8, system('INFORMATIONAL_BANNER', { level: 'warning', content: 'c' })),
+      ],
+    ];
+    for (const [label, event] of nearMisses) {
+      expect(informationalBannerOf(event.payload), label).toBeNull();
+    }
+    expect(filterTranscriptEvents(nearMisses.map(([, event]) => event), 'conversation')).toEqual([]);
+  });
+
+  it.each<[string, unknown]>([
+    ['level info', { subtypeMarker: INFORMATIONAL_BANNER_SUBTYPE, level: 'info', content: 'c' }],
+    ['level error', { subtypeMarker: INFORMATIONAL_BANNER_SUBTYPE, level: 'error', content: 'c' }],
+    ['no level', { subtypeMarker: INFORMATIONAL_BANNER_SUBTYPE, content: 'c' }],
+    ['a non-string level', { subtypeMarker: INFORMATIONAL_BANNER_SUBTYPE, level: 2, content: 'c' }],
+    ['no content', { subtypeMarker: INFORMATIONAL_BANNER_SUBTYPE, level: 'warning' }],
+    ['empty content', { subtypeMarker: INFORMATIONAL_BANNER_SUBTYPE, level: 'warning', content: '' }],
+    ['non-string content', { subtypeMarker: INFORMATIONAL_BANNER_SUBTYPE, level: 'warning', content: 7 }],
+    ['null data', null],
+  ])('returns null for a marked event with %s', (_label, data) => {
+    expect(informationalBannerOf(system(INFORMATIONAL_BANNER_SUBTYPE, data))).toBeNull();
+  });
+
+  it('keeps a marked banner in place in conversation mode among the plumbing it hides', () => {
+    const events = [
+      makeEvent(1, { type: 'system', subtype: 'hook_started', data: null }),
+      makeInformationalBannerEvent(2, 'warning', 'UserPromptSubmit hook blocked the prompt.'),
+      makeEvent(3, { type: 'system', subtype: 'hook_response', data: null }),
+      makeEvent(4, { type: 'assistant_text', text: 'after' }),
+    ];
+    expect(filterTranscriptEvents(events, 'conversation').map((e) => e.seq)).toEqual([2, 4]);
+    expect(filterTranscriptEvents(events, 'everything').map((e) => e.seq)).toEqual([1, 2, 3, 4]);
+  });
+
+  it('shows in conversation mode exactly the system events informationalBannerOf accepts', () => {
+    const stream = [
+      makeInformationalBannerEvent(1, 'notice', 'n'),
+      makeEvent(2, system('hook_started', null)),
+      makeInformationalBannerEvent(3, 'suggestion', 's'),
+      makeEvent(4, system('informational', { type: 'system', subtype: 'informational', level: 'info', content: 'i' })),
+      makeEvent(5, system('something_else', { subtypeMarker: INFORMATIONAL_BANNER_SUBTYPE, level: 'warning', content: 'w' })),
+      makeEvent(6, system('informational', { type: 'system', subtype: 'informational', level: 'warning', content: 'w' })),
+      makeEvent(7, system(INFORMATIONAL_BANNER_SUBTYPE, { subtypeMarker: INFORMATIONAL_BANNER_SUBTYPE, level: 'warning', content: '' })),
+      makeInformationalBannerEvent(8, 'warning', 'w'),
+      makeEvent(9, system('informational_banner_v2', { level: 'warning', content: 'w' })),
+    ];
+    for (const event of stream) {
+      expect(event.payload.type, `seq ${event.seq}`).toBe('system');
+      expect(isStartupReconciliationNotice(event.payload), `seq ${event.seq}`).toBe(false);
+      expect(conversationBoundaryOf(event.payload), `seq ${event.seq}`).toBeNull();
+    }
+    const accepted = stream.filter((e) => informationalBannerOf(e.payload) !== null);
+    expect(accepted.length).toBeGreaterThan(0);
+    expect(accepted.length).toBeLessThan(stream.length);
+    expect(filterTranscriptEvents(stream, 'conversation')).toEqual(accepted);
+  });
+
+  it('hides an unmarked info banner, as the router stores it', () => {
+    // The router marks only a visible level with non-empty content. An `info`
+    // banner keeps the ordinary `system` event: subtype the CLI's own, `data`
+    // everything it sent, no marker on either carrier.
+    const stored = makeEvent(1, {
+      type: 'system',
+      subtype: 'informational',
+      data: {
+        type: 'system',
+        subtype: 'informational',
+        level: 'info',
+        content: 'Context left until auto-compact: 12%',
+        uuid: 'informational-uuid-1',
+        session_id: 'session-1',
+      },
+    });
+    expect(informationalBannerOf(stored.payload)).toBeNull();
+    expect(filterTranscriptEvents([stored], 'conversation')).toEqual([]);
+    expect(filterTranscriptEvents([stored], 'everything')).toEqual([stored]);
+  });
+
+  it('the router-shaped banner fixture carries the marker on BOTH carriers', () => {
+    // A one-sided fixture would let the exemption pass here while the stored
+    // event stayed hidden in the app.
+    for (const level of INFORMATIONAL_LEVELS) {
+      const payload = makeInformationalBannerEvent(1, level, 'c').payload;
+      if (payload.type !== 'system') throw new Error(`fixture for ${level} is not a system event`);
+      expect(payload.subtype).toBe(INFORMATIONAL_BANNER_SUBTYPE);
+      expect(payload.data).toEqual({
+        type: 'system',
+        subtype: 'informational',
+        level,
+        content: 'c',
+        uuid: 'informational-uuid-1',
+        session_id: 'session-1',
+        subtypeMarker: INFORMATIONAL_BANNER_SUBTYPE,
+      });
+    }
+  });
+
+  it('returns a new object on every call and never mutates the payload it reads', () => {
+    const event = makeInformationalBannerEvent(1, 'notice', 'n');
+    const before = structuredClone(event);
+    const first = informationalBannerOf(event.payload);
+    const second = informationalBannerOf(event.payload);
+    expect(first).toEqual({ level: 'notice', content: 'n' });
+    expect(second).toEqual(first);
+    expect(second).not.toBe(first);
+    expect(event).toEqual(before);
+  });
+
+  it('is total: returns null rather than throwing for data of any type', () => {
+    const odd: readonly unknown[] = [undefined, 0, 'text', true, [], [INFORMATIONAL_BANNER_SUBTYPE], () => 1];
+    for (const data of odd) {
+      expect(() => informationalBannerOf(system(INFORMATIONAL_BANNER_SUBTYPE, data))).not.toThrow();
+      expect(informationalBannerOf(system(INFORMATIONAL_BANNER_SUBTYPE, data))).toBeNull();
     }
   });
 });

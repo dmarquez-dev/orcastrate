@@ -8,6 +8,10 @@ import {
   type ConversationBoundarySubtype,
 } from '@shared/conversation-boundary';
 import type { EventPayload, Lane, LaneId, NormalizedEvent } from '@shared/contracts/events';
+import {
+  INFORMATIONAL_LEVEL_LABELS,
+  type InformationalLevel,
+} from '@shared/informational-banner';
 
 import { TEST_IDS } from '../contracts/renderer-view';
 import { LANE_STATUS_LABEL } from '../lanes/lane-status';
@@ -17,7 +21,7 @@ import { ToolDisclosure } from './ToolDisclosure';
 import styles from './Transcript.module.css';
 import { bashExitCode } from './bash-exit';
 import { summarizeToolCall, toolResultCharCount, toolResultSizeLabel } from './tool-summary';
-import { conversationBoundaryOf } from './transcript-filter';
+import { conversationBoundaryOf, informationalBannerOf } from './transcript-filter';
 import { turnRoleOf } from './turn-role';
 
 /** Verbatim, display-only rendering of an opaque SDK value. Never interpreted. */
@@ -195,6 +199,35 @@ function EventBody({
       );
 
     case 'system': {
+      // An informational banner the lane router marked is a LABELLED ROW, not a
+      // system line, and it is asked FIRST: its subtype carrier answers over a
+      // boundary marker on the data carrier. Decided by the filter's own
+      // predicate, so the row the default mode keeps is exactly the row drawn
+      // as a banner. The level is carried in words by the label and only
+      // secondarily by colour; the content is a text child, never parsed as
+      // markup, and no level announces itself as an alert.
+      const banner = informationalBannerOf(payload);
+      if (banner !== null) {
+        // Typed by the level union, so an added or removed level fails to
+        // compile here. A suggestion keeps the primary text colour.
+        const levelClass: Readonly<Record<InformationalLevel, string | undefined>> = {
+          notice: styles.muted,
+          suggestion: undefined,
+          warning: styles.bannerWarning,
+        };
+        const override = levelClass[banner.level];
+        return (
+          <Labelled label={INFORMATIONAL_LEVEL_LABELS[banner.level]}>
+            <p
+              className={
+                override === undefined ? styles.eventText : `${styles.eventText} ${override}`
+              }
+            >
+              {banner.content}
+            </p>
+          </Labelled>
+        );
+      }
       // A conversation boundary the lane router marked is a DIVIDER, not a
       // system line. Decided by the filter's own predicate, so the row that
       // the default mode keeps is exactly the row drawn as a divider.

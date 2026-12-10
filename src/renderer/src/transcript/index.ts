@@ -12,7 +12,9 @@ export {
   conversationBoundaryOf,
   filterTranscriptEvents,
   hiddenEventCount,
+  informationalBannerOf,
   isStartupReconciliationNotice,
+  type InformationalBanner,
   type TranscriptFilterMode,
 } from './transcript-filter';
 export {

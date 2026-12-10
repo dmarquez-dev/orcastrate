@@ -115,6 +115,15 @@ describe('the stylesheet introduces no raw colour, font size, or font stack', ()
   });
 });
 
+describe('informational banner text', () => {
+  it("colours a warning banner's text with the warning token and keeps newlines in event text", () => {
+    expect(ruleBody('.bannerWarning')).toMatch(/color:\s*var\(--oc-warning\)/);
+    // A banner's content is multi-line prose; `.eventText` is what keeps its
+    // newlines on the page.
+    expect(ruleBody('.eventText')).toMatch(/white-space:\s*pre-wrap/);
+  });
+});
+
 /*
  * THE WORKING INDICATOR'S MOTION. jsdom applies no stylesheet, so these read
  * the declarations; the build is what proves the emitted animation name

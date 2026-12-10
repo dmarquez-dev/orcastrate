@@ -52,10 +52,19 @@ const FORBIDDEN = [
  * refuses a CLI `system` line posing as either, and the renderer reads the
  * same markers to draw its divider, so the router imports the one shared
  * definition rather than keeping a copy that could drift from the renderer's.
+ *
+ * `informational-banner`: a value-only module with no import statement at
+ * all, so it performs no I/O and reads no clock. The router stamps its banner
+ * marker on a displayable CLI `informational` banner and refuses a CLI
+ * `system` line posing as it, and reads its visible levels to decide which
+ * banners are displayable; the renderer reads the same marker to draw its
+ * banner row, so the router imports the one shared definition rather than
+ * keeping a copy that could drift from the renderer's.
  */
 const PERMITTED_SHARED_MODULES: readonly string[] = [
   '../../shared/startup-reconciliation-notice',
   '../../shared/conversation-boundary',
+  '../../shared/informational-banner',
 ];
 
 /** Non-deterministic sources: replay must be byte-identical, so these are out. */
