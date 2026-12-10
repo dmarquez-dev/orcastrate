@@ -16,6 +16,11 @@ import {
   type ConversationBoundarySubtype,
 } from '@shared/conversation-boundary';
 import type { EventType, NormalizedEvent } from '@shared/contracts/events';
+import {
+  INFORMATIONAL_BANNER_SUBTYPE,
+  INFORMATIONAL_LEVELS,
+  type InformationalLevel,
+} from '@shared/informational-banner';
 import { STARTUP_RECONCILIATION_SUBTYPE } from '@shared/startup-reconciliation-notice';
 
 // ---------------------------------------------------------------------------
@@ -195,9 +200,10 @@ export type _EventTypeSetsAreDisjoint = _AssertNever<
  *   'conversation' — the default. Renders the conversation, the diagnostics,
  *                    the startup-reconciliation notice (see
  *                    `isStartupReconciliationNotice`), the deliberate-stop
- *                    notice (see `isDeliberateStopNotice`) and the
+ *                    notice (see `isDeliberateStopNotice`), the
  *                    conversation-boundary divider for /clear and /compact
- *                    (see `conversationBoundaryOf`). Those last three are
+ *                    (see `conversationBoundaryOf`) and the informational
+ *                    banner (see `informationalBannerOf`). Those last FOUR are
  *                    payload-scoped exemptions, not whole types: `system` and
  *                    `lane_closed` are otherwise hidden here.
  *   'everything'   — renders all twelve types. Identical to today's behaviour.
@@ -210,16 +216,21 @@ export const DEFAULT_TRANSCRIPT_FILTER: TranscriptFilterMode = 'conversation';
  * The hidden set, as a Set for O(1) membership. Keyed on the event TYPE.
  * Subtypes are the CLI's vocabulary and it changes them; a filter keyed on one
  * of those would rot silently. The blanket rule stands for every subtype the
- * CLI owns, and NONE of the three exemptions below reads one: the first reads
+ * CLI owns, and none of the four exemptions below keys on one: the first reads
  * a marker Orcastrate's own boot sweep writes, the second reads
  * `LaneStatus`, a `CHECK`-constrained column in this repository's own schema,
- * and the third reads a marker Orcastrate's own lane router writes. That third
- * one is the closest to the line, because it marks something the CLI reports
- * (`conversation_reset` on /clear, a `compact_boundary` subtype on /compact) —
- * and it still keys on none of the CLI's words: a bare `conversation_reset` or
- * `compact_boundary` subtype is hidden like any other. The rule is not "look at
- * no payload ever" — it is "never key on a vocabulary someone else can change
- * under us", and all three exemptions honour it.
+ * the third reads a marker Orcastrate's own lane router writes, and the fourth
+ * reads another marker that same router writes. The third is close to the
+ * line, because it marks something the CLI reports (`conversation_reset` on
+ * /clear, a `compact_boundary` subtype on /compact) — and it still keys on none
+ * of the CLI's words: a bare `conversation_reset` or `compact_boundary` subtype
+ * is hidden like any other. The fourth is closer still, because after its
+ * marker matches it reads the CLI's own `level` and `content` to draw the
+ * banner. It reads them ONLY after that marker matched, so the CLI's words
+ * never decide anything on their own: a bare `informational` subtype is hidden
+ * like any other, whatever its level. The rule is not "look at no payload ever"
+ * — it is "never key on a vocabulary someone else can change under us", and
+ * every one of the four honours it.
  */
 const HIDDEN_IN_CONVERSATION: ReadonlySet<EventType> = new Set<EventType>(PLUMBING);
 
@@ -244,14 +255,15 @@ export { STARTUP_RECONCILIATION_SUBTYPE };
 
 /**
  * ONE OF THE PLACES FILTERING LOOKS AT `payload` CONTENTS — the others are
- * `isDeliberateStopNotice`, added 2026-08-26, and `conversationBoundaryOf`,
- * which reads a marker the lane router writes. THE FIRST TWO DIFFER IN KIND,
+ * `isDeliberateStopNotice`, added 2026-08-26, `conversationBoundaryOf`, which
+ * reads a marker the lane router writes, and `informationalBannerOf`, which
+ * reads another marker the lane router writes. THE FIRST TWO DIFFER IN KIND,
  * and the difference is the whole of why each is permissible: THIS one reads a
  * MARKER WRITTEN BY ORCASTRATE'S OWN BOOT SWEEP, a string with one producer in
  * this repository; the stop notice reads a SCHEMA-CONSTRAINED ENUM, a
  * `CHECK`-constrained `LaneStatus` column this repository defines. None of the
- * three reads a subtype the CLI owns, which is the only thing the blanket rule
- * forbids.
+ * four keys on a subtype the CLI owns, which is the only thing the blanket
+ * rule forbids.
  *
  * AMENDED 2026-08-20 BY USER DECISION (escalation E5). A `system` event bearing
  * the `startup_reconciliation` marker is treated as DIAGNOSTIC and is visible
@@ -368,6 +380,96 @@ export function conversationBoundaryOf(
 }
 
 /**
+ * The Orcastrate markers other than the banner's, each read from its single
+ * shared definition. A `system` event whose `subtype` holds one of these is
+ * never a banner, whatever its `data` carrier says.
+ */
+const OTHER_ORCASTRATE_MARKERS: readonly string[] = [
+  CONVERSATION_CLEARED_SUBTYPE,
+  CONVERSATION_COMPACTED_SUBTYPE,
+  STARTUP_RECONCILIATION_SUBTYPE,
+];
+
+/** What a banner row shows. A NEW object per call; never the stored data. */
+export interface InformationalBanner {
+  readonly level: InformationalLevel;
+  readonly content: string;
+}
+
+/**
+ * THE FOURTH PLACE FILTERING LOOKS AT payload CONTENTS. Whether this event is
+ * an informational banner the lane router marked, and if so its level and
+ * content; `null` otherwise. A `system` event it accepts is visible in
+ * `'conversation'` mode, and `TranscriptEventItem` draws it as a banner
+ * through THIS function, so the filter and the row cannot disagree about
+ * which events are banners. PURE and TOTAL: it never mutates `payload`, and
+ * it returns `null` rather than throwing for `data` of any type. It reads only
+ * OWN fields of `data`, through their property descriptors, so reading never
+ * runs a getter.
+ *
+ * DECISION, in this order: not `system` -> `null`. Then MARKED? The `subtype`
+ * carrier holding the banner marker -> marked. Else the `subtype` carrier
+ * holding another Orcastrate marker (a conversation boundary, the
+ * startup-reconciliation notice) -> `null`. Else marked exactly when `data`
+ * is an object whose own `subtypeMarker` is the banner marker. Not marked ->
+ * `null`. Marked: `data.level` must equal one of `INFORMATIONAL_LEVELS` and
+ * `data.content` must be a non-empty string, or `null`. Then `{ level,
+ * content }`.
+ *
+ * WHY THIS ONE IS PERMISSIBLE. The marker it reads is written only by
+ * Orcastrate's own lane router, on its route for a CLI `informational` banner
+ * at a visible level with non-empty content. Every CLI-borne copy of either
+ * carrier is kept out by that same router: a CLI `system` line whose subtype
+ * equals the marker is refused as `malformed` (`routeSystem`), and a
+ * `subtypeMarker` key the CLI sent is stripped from stored `data` (`cliData`).
+ * So the marker cannot change without this repository changing it. The CLI's
+ * own words — the `informational` subtype, a level — are read ONLY after the
+ * marker matched, never to decide whether it matched: an unmarked
+ * `informational` event, whatever its level, is hidden like any other CLI
+ * subtype.
+ *
+ * WHY IT IS WORTH AN EXEMPTION. The banner is what the CLI shows the user
+ * when it has something to say outside the turn — most pointedly a
+ * UserPromptSubmit hook's block reason, which explains why a prompt the user
+ * sent produced no turn. Hidden by default, that reason is invisible:
+ * the prompt appears to have gone nowhere, and nothing else in the UI says why.
+ *
+ * EXACT MATCH ONLY. A subtype or a `subtypeMarker` that merely starts with the
+ * marker is not the marker, and a level outside `INFORMATIONAL_LEVELS` (`info`
+ * among them) is never shown.
+ *
+ * BOTH CARRIERS ARE ACCEPTED, as `isStartupReconciliationNotice` and
+ * `conversationBoundaryOf` accept both of their own: the router stamps the
+ * marker twice, and requiring both would let a one-sided producer change
+ * silently hide the banner. Accepting either can only over-show. When the two
+ * disagree, the `subtype` carrier answers: the banner marker there makes a
+ * banner whatever `data.subtypeMarker` holds, and another Orcastrate marker
+ * there makes `null` whatever `data.subtypeMarker` holds.
+ */
+export function informationalBannerOf(
+  payload: NormalizedEvent['payload'],
+): InformationalBanner | null {
+  if (payload.type !== 'system') return null;
+  const data: unknown = payload.data;
+  const fields = typeof data === 'object' && data !== null ? data : null;
+  const bySubtype = payload.subtype === INFORMATIONAL_BANNER_SUBTYPE;
+  if (!bySubtype && OTHER_ORCASTRATE_MARKERS.includes(payload.subtype)) return null;
+  const byData = fields !== null && ownField(fields, 'subtypeMarker') === INFORMATIONAL_BANNER_SUBTYPE;
+  if (!bySubtype && !byData) return null;
+  if (fields === null) return null;
+  const level = INFORMATIONAL_LEVELS.find((visible) => visible === ownField(fields, 'level'));
+  if (level === undefined) return null;
+  const content = ownField(fields, 'content');
+  if (typeof content !== 'string' || content.length === 0) return null;
+  return { level, content };
+}
+
+/** An OWN field of `fields`, read from its property descriptor, so no getter runs. */
+function ownField(fields: object, key: string): unknown {
+  return Object.getOwnPropertyDescriptor(fields, key)?.value;
+}
+
+/**
  * Whether 'conversation' mode hides this event.
  *
  * NOTE WHAT DID *NOT* CHANGE, AND STILL HAS NOT. `system` and `lane_closed`
@@ -375,25 +477,31 @@ export function conversationBoundaryOf(
  * still partition `EventType` and both `_AssertNever` guards above are
  * untouched and still hold. The partition is over the TYPE. What the
  * exemptions change is this PREDICATE — "hidden" is now "the type is plumbing
- * AND the event is not the reconciliation notice, not a conversation boundary
- * and not a deliberate stop" rather than "the type is plumbing". No guard was
- * loosened to make room for any of them, because none of them was ever about
- * payload contents.
+ * AND the event is not the reconciliation notice, not a conversation
+ * boundary, not an informational banner and not a deliberate stop" rather
+ * than "the type is plumbing". No guard was loosened to make room for any of
+ * them, because none of them was ever about payload contents.
  *
- * THE THREE EXEMPTIONS ARE CHECKED INDEPENDENTLY, none aware of the others,
+ * THE FOUR EXEMPTIONS ARE CHECKED INDEPENDENTLY, none aware of the others,
  * and this is spelled as one statement per exemption rather than an `||`
- * chain so that a fourth has exactly one obvious place to go. Anyone adding
- * one owes the same argument the three above give: that the field it reads
+ * chain so that a fifth has exactly one obvious place to go. Anyone adding
+ * one owes the same argument each of the four gives: that the field it reads
  * belongs to this repository, and that the row it reveals answers a question
  * the rest of the UI cannot. The third gives it this way: the marker it reads
  * is written only by the lane router, whose CLI-borne copies are refused
  * (`routeSystem`) or stripped (`cliData`), and the divider answers "where did
- * the conversation reset?", which nothing else in the UI shows.
+ * the conversation reset?", which nothing else in the UI shows. The fourth
+ * gives it the same way: the banner marker is written only by that router,
+ * whose CLI-borne copies of it are refused and stripped alike, and the CLI's
+ * level is read only after that marker matched; the banner answers "why did
+ * my prompt produce nothing?" — a UserPromptSubmit hook's block reason —
+ * which nothing else in the UI shows.
  */
 function isHiddenInConversation(event: NormalizedEvent): boolean {
   if (!HIDDEN_IN_CONVERSATION.has(event.payload.type)) return false;
   if (isStartupReconciliationNotice(event.payload)) return false;
   if (conversationBoundaryOf(event.payload) !== null) return false;
+  if (informationalBannerOf(event.payload) !== null) return false;
   return !isDeliberateStopNotice(event.payload);
 }
 
