@@ -1459,8 +1459,8 @@ export class PodManager implements PodManagerApi, StartupReconciler {
           const terminal = terminalSlashCommandsOf(message);
           if (terminal !== undefined) this.#store.setTerminalSlashCommands(session.podId, terminal);
         });
-        // A THIRD guard, for the same reason: the auto-mode read neither costs
-        // nor is cost by the ingest or the command list.
+        // A FOURTH guard, for the same reason: the auto-mode read neither costs
+        // nor is cost by the ingest, the command list or the store write above.
         guard('auto-mode support', () => {
           this.#observeAutoMode(session, message);
         });
