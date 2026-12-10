@@ -5,7 +5,7 @@
 
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { SCHEMA_TABLES } from '../../../src/shared/contracts/event-store';
+import { SCHEMA_TABLES, type EventStore } from '../../../src/shared/contracts/event-store';
 import { CURRENT_SCHEMA_VERSION, openEventStore } from '../../../src/main/store';
 import { catchStoreError, cleanupStores, fileStore, podInput, rawDb, tempDbPath } from './helpers';
 
@@ -29,10 +29,27 @@ const STORE_METHODS = [
   'appendMany',
   'readEvents',
   'latestSeq',
+  'latestClearSeq',
   'getTerminalSlashCommands',
   'setTerminalSlashCommands',
   'close',
-] as const;
+] as const satisfies readonly (keyof EventStore)[];
+
+/**
+ * Keeps `STORE_METHODS` whole at compile time. `satisfies` above rejects a name
+ * `EventStore` does not declare; this rejects a member the list omits, so a
+ * method added to the interface breaks the typecheck here until it is listed
+ * (vitest does not typecheck, so the runtime test alone cannot catch the gap).
+ * The `Exclude` goes through a generic constraint rather than an empty array
+ * typed with it, because `[]` is assignable to any array type and would pass
+ * vacuously.
+ */
+type _AssertNever<T extends never> = T;
+type _UnlistedStoreMethods = _AssertNever<
+  Exclude<keyof EventStore, (typeof STORE_METHODS)[number]>
+>;
+const _storeMethodsComplete: _UnlistedStoreMethods[] = [];
+void _storeMethodsComplete;
 
 function tableNames(path: string): string[] {
   return rawDb(path)
@@ -51,15 +68,15 @@ function columnNames(path: string, table: string): string[] {
 }
 
 describe('EventStore surface (criterion 1)', () => {
-  it('exposes exactly the contract methods, all synchronous', () => {
+  it('exposes every contract method, all synchronous', () => {
     const path = tempDbPath();
     const store = fileStore(path);
 
     const own = Object.getOwnPropertyNames(Object.getPrototypeOf(store)).filter(
       (n) => n !== 'constructor' && !n.startsWith('#'),
     );
-    // Private helpers are allowed; every contract method must be present and
-    // no contract method may be missing.
+    // Every contract method must be present as a function; the store may also
+    // carry methods the contract does not name (private helpers are allowed).
     for (const method of STORE_METHODS) {
       expect(typeof (store as unknown as Record<string, unknown>)[method]).toBe('function');
     }
