@@ -212,6 +212,19 @@ export const TOKENS = {
    * token set — see `tokens.css`.
    */
   overlayScrim: '--oc-overlay-scrim',
+
+  // AMENDMENT — ADDITIONS ONLY. Nothing above is renamed, revalued, removed or
+  // reordered, so no existing component's appearance changes as a side effect.
+
+  /**
+   * The text colour of a warning-level informational banner in the transcript.
+   * A TEXT colour, deliberately NOT an `--oc-status-*`: it says how loudly a
+   * line of text speaks, not what state a Pod or Lane is in, so it stays out of
+   * that family's distinctness rule. Its value and its measured contrast
+   * against `--oc-bg-app` are recorded beside it in `tokens.css`. Colour is
+   * never the only carrier: the banner's label names the level in words.
+   */
+  warning: '--oc-warning',
 } as const;
 
 /** `cssVar(TOKENS.bgPanel)` -> `"var(--oc-bg-panel)"`. */

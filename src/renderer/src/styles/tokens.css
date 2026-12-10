@@ -51,6 +51,15 @@
   --oc-fg-muted: #9aa2b1;
   --oc-fg-inverse: #14161a;
 
+  /* Warning TEXT: the text of a warning-level informational banner in the
+     transcript. A text colour, not a status hue, so it stays out of the
+     `--oc-status-*` family and its distinctness rule. `#f0a63a` measures
+     8.82:1 against `--oc-bg-app` (`#14161a`), the transcript pane's
+     background: WCAG 2.x contrast over sRGB relative luminance, above the
+     4.5:1 AA threshold for body text. Colour is never the only carrier: the
+     row's `Warning` label states the level in words. */
+  --oc-warning: #f0a63a;
+
   /* Lines. */
   --oc-border: #2e333d;
   --oc-border-strong: #454d5b;
