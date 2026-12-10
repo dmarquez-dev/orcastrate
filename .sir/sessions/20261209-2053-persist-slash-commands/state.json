@@ -1,0 +1,50 @@
+{
+  "session": "20261209-2053-persist-slash-commands",
+  "updatedAt": "2026-12-10T00:48:39Z",
+  "worktree": "C:/Users/dmarq/Development/Repos/orcastrate/.claude-worktrees/20261209-2053-persist-slash-commands",
+  "branch": "feat/persist-slash-commands",
+  "verification": [
+    {
+      "command": "npm --prefix C:/Users/dmarq/Development/Repos/orcastrate/.claude-worktrees/20261209-2053-persist-slash-commands test",
+      "runnable": true,
+      "probe": "re-probed at implement entry: Test Files  198 passed (198) / Tests  3271 passed (3271), exit=0, RUN line names the worktree"
+    },
+    {
+      "command": "npm --prefix C:/Users/dmarq/Development/Repos/orcastrate/.claude-worktrees/20261209-2053-persist-slash-commands run typecheck",
+      "runnable": true,
+      "probe": "re-probed at implement entry: tsc --noEmit -p tsconfig.node.json and -p tsconfig.web.json printed no diagnostics, exit=0"
+    }
+  ],
+  "tasks": [
+    { "id": "T1", "status": "done", "startRef": "7026037", "model": "opus", "redispatches": 1, "revisionRounds": 0, "commit": "fca955e" },
+    { "id": "T2", "status": "done", "startRef": "fca955e", "model": "opus", "revisionRounds": 1, "commit": "d84dca7" },
+    { "id": "T3", "status": "done", "startRef": "3cab1bb", "model": "opus", "revisionRounds": 0, "commit": "8a9b164" }
+  ],
+  "escalations": [
+    {
+      "id": "E1",
+      "question": "What should a reopened Pod show before its new session's own slash-command list arrives?",
+      "reason": "ambiguous",
+      "resolved": true,
+      "answer": "The stored terminal set only. Only the terminal set is persisted; a reopened Pod's list stays empty until supportedCommands() answers, and that list arrives already filtered by the stored terminal set. The catalog is not stored.",
+      "options": [
+        {
+          "summary": "Store both the catalog and the terminal set, and seed both into a reopened Pod's session",
+          "rationale": "The list appears at once on reopen, already filtered.",
+          "evidence": { "kind": "repo", "sources": ["src/main/pod-manager/slash-commands.ts", "src/main/pod-manager/pod-manager.ts"] }
+        },
+        {
+          "summary": "Store the terminal set only",
+          "rationale": "The list stays empty until supportedCommands() answers, as now, and no stale command is ever shown.",
+          "evidence": { "kind": "repo", "sources": ["src/main/pod-manager/slash-commands.ts"] }
+        },
+        {
+          "summary": "Store the catalog only",
+          "rationale": "The list appears at once on reopen, but terminal-only commands stay visible until the first init.",
+          "evidence": { "kind": "repo", "sources": ["src/main/pod-manager/slash-commands.ts"] }
+        }
+      ]
+    }
+  ],
+  "metrics": { "userInteractions": 3, "escalationsRaised": 1, "reviewRounds": 1 }
+}
