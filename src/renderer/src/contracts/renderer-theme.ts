@@ -1,27 +1,28 @@
 /**
- * CONTRACT — Renderer styling seam. Frozen at Gate 2.
+ * CONTRACT — Renderer styling seam. Frozen.
  *
- * Boundary between T3 (which writes the single global stylesheet defining
- * every token below) and T4, T6, T7 (which write CSS Modules that CONSUME
- * them). Four tasks styling one window concurrently, with no shared
- * stylesheet to edit, is the only reason this file exists.
+ * Boundary between the single global stylesheet defining every token below
+ * and the CSS Modules that CONSUME them. Several components styling one
+ * window, with no shared stylesheet to edit, is the only reason this file
+ * exists.
  *
- * RESOLVED BEFORE DECOMPOSITION (resolved-unknowns U1): the repo has no
- * styling convention, no `.css` file, no CSS-in-JS dependency and no Tailwind.
- * This session picks PLAIN CSS MODULES — `electron-vite` supports them with no
+ * STYLING APPROACH: the repo had no styling convention, no `.css` file, no
+ * CSS-in-JS dependency and no Tailwind. The renderer uses
+ * PLAIN CSS MODULES — `electron-vite` supports them with no
  * config, and no runtime dependency is added. Adding a styling library is a
  * contract change.
  *
  * THE RULES, which is what a peer actually needs from this file:
  *
- * 1. T3 writes `src/renderer/src/styles/tokens.css` and
- *    `src/renderer/src/styles/global.css`, imported once from `main.tsx`.
- *    Nobody else writes a global stylesheet.
- * 2. Every other task writes `*.module.css` files INSIDE ITS OWN DIRECTORY,
- *    and styles nothing outside its own components.
+ * 1. `src/renderer/src/styles/tokens.css` and
+ *    `src/renderer/src/styles/global.css`, imported once from `main.tsx`, are
+ *    the only global stylesheets. Nobody writes another.
+ * 2. Every other stylesheet is a `*.module.css` file INSIDE ITS COMPONENT'S
+ *    OWN DIRECTORY, and styles nothing outside that directory's components.
  * 3. No component hardcodes a color, a font stack, or a spacing value. Every
- *    one comes from `var(--oc-…)`. This is enforceable by grep and T8 enforces
- *    it.
+ *    one comes from `var(--oc-…)`.
+ *    `src/renderer/src/__tests__/hygiene.test.ts` enforces the colour and
+ *    font-stack halves outside `styles/`; no test checks the spacing half.
  * 4. No inline `style` objects except for genuinely dynamic values a CSS
  *    variable cannot carry (a computed split-pane width, a progress fraction).
  *    The placeholder `App.tsx` is inline-styled and is REPLACED, not extended.
@@ -30,8 +31,9 @@
  *
  * These are CSS custom property names, not TypeScript values. This file
  * exports them as string constants so a component can reference one from
- * script when it truly must, and so T8 can assert `tokens.css` defines every
- * one of them.
+ * script when it truly must, and so
+ * `src/renderer/src/styles/tokens.test.ts` can assert `tokens.css` defines
+ * every one of them.
  */
 
 /**
@@ -58,7 +60,7 @@ export const TOKENS = {
   borderStrong: '--oc-border-strong',
   focusRing: '--oc-focus-ring',
 
-  // Status. These map to the lexicon (spec 2) and to the two status unions in
+  // Status. These map to the lexicon and to the two status unions in
   // `events.ts`: Pod `idle|running|waiting|beached|closed`,
   // Lane `running|done|orphaned`.
   statusIdle: '--oc-status-idle',
@@ -70,7 +72,7 @@ export const TOKENS = {
   statusBeached: '--oc-status-beached',
   statusOrphaned: '--oc-status-orphaned',
   /**
-   * AMENDMENT (this session) — the fifth `PodStatus`. Main holds no runner for
+   * AMENDMENT — the fifth `PodStatus`. Main holds no runner for
    * this Pod. DISTINCT from `statusIdle` by requirement, not by taste:
    * `WorkspaceLayout.test.tsx` asserts every status maps to its own token, so
    * aliasing idle is not available. The value is quiet and inactive and
@@ -79,9 +81,8 @@ export const TOKENS = {
    */
   statusClosed: '--oc-status-closed',
 
-  // AMENDMENT (sub-session 2026-08-25-orcastrate-pod-status-and-chrome, T3) —
-  // ADDITIONS ONLY, the five `ADDED_TOKENS` of
-  // `contracts/renderer-theme-amendment.ts`. Nothing above is renamed,
+  // AMENDMENT — ADDITIONS ONLY, five tokens: `statusStopped` and the four
+  // `action*` keys below. Nothing above is renamed,
   // revalued or removed, so no existing component's appearance changes as a
   // side effect.
 
@@ -137,15 +138,15 @@ export const TOKENS = {
   radiusSm: '--oc-radius-sm',
   radiusMd: '--oc-radius-md',
 
-  // AMENDMENT (sub-session 3, T4) — ADDITIONS ONLY. These are the seven
-  // `ADDED_TOKENS` of `renderer-panels.ts`. The sub-session 2 backlog predicted
+  // AMENDMENT — ADDITIONS ONLY. These are the seven
+  // `ADDED_TOKENS` of `renderer-panels.ts`. The backlog predicted
   // them exactly: six renderer directories independently reached for bare
   // `1px`, `0.04em` and `font-weight: 700` because `TOKENS` had nothing to
   // offer, and every reviewer called it a token-set gap rather than a
   // deviation. A form-heavy panel needs all three groups — table rules and
   // input borders, column headings, and the weight contrast that distinguishes
   // a field label from its value. Nothing above is renamed or removed, so no
-  // sub-session 2 component is touched by this change.
+  // existing component is touched by this change.
   borderHairline: '--oc-border-hairline',
   borderThick: '--oc-border-thick',
   trackingTight: '--oc-tracking-tight',
@@ -154,27 +155,26 @@ export const TOKENS = {
   weightMedium: '--oc-weight-medium',
   weightBold: '--oc-weight-bold',
 
-  // Layout, so the four regions of spec 5.1 agree on their own geometry
+  // Layout, so the window's four regions agree on their own geometry
   // without any task measuring another's markup.
   podBarHeight: '--oc-pod-bar-height',
   laneRailWidth: '--oc-lane-rail-width',
   composerMinHeight: '--oc-composer-min-height',
 
-  // AMENDMENT (sub-session 3, T4) — the two `ADDED_LAYOUT_TOKENS`. Panel
+  // AMENDMENT — the two `ADDED_LAYOUT_TOKENS`. Panel
   // geometry, so the strip and the region agree without either task measuring
   // the other's markup, for the same reason `podBarHeight` exists.
   panelBarHeight: '--oc-panel-bar-height',
   panelMaxWidth: '--oc-panel-max-width',
 
-  // AMENDMENT (sub-session 2026-10-09-orcastrate-theme-contract-decisions, T3)
-  // — ADDITIONS ONLY. Nothing above is renamed, revalued, removed or
+  // AMENDMENT — ADDITIONS ONLY. Nothing above is renamed, revalued, removed or
   // reordered, so no existing component's appearance changes as a side effect.
   //
-  // BOTH KEYS CLOSE A TOKEN-SET GAP OF THE EXACT SHAPE THE SUB-SESSION 3
-  // AMENDMENT RECORDED ABOVE (`:140-148`): a value that six directories
-  // reached for independently because `TOKENS` had nothing to offer, which
-  // every reviewer called a gap rather than a deviation. Measured in this
-  // session rather than assumed, by
+  // BOTH KEYS CLOSE A TOKEN-SET GAP OF THE EXACT SHAPE RECORDED ABOVE BY THE
+  // AMENDMENT THAT ADDED `borderHairline` THROUGH `weightBold`: a value that
+  // six directories reached for independently because `TOKENS` had nothing to
+  // offer, which every reviewer called a gap rather than a deviation.
+  // Measured rather than assumed, by
   // `grep -rn "font-weight: *600" src/renderer --include="*.module.css"`.
 
   /**
@@ -187,7 +187,7 @@ export const TOKENS = {
    * which is why one token serves them all rather than two.
    *
    * The decision to add it rather than round those ten to `medium` or `bold`
-   * was made deliberately by the user (escalation E1), not rounded by a test
+   * was made deliberately by the user, not rounded by a test
    * author: rounding would have changed shipped pixels in all five files.
    */
   weightSemibold: '--oc-weight-semibold',
@@ -198,7 +198,8 @@ export const TOKENS = {
    * The `--oc-bg-*` ramp is five surfaces BACK TO FRONT: each one BACKS the
    * content drawn on it. A scrim sits ABOVE all five and VEILS what is behind
    * it. Those are different jobs, and the `--oc-action-*` versus
-   * `--oc-status-*` argument at `:97-107` is the precedent — families are kept
+   * `--oc-status-*` argument in the docblock above `actionRun` is the
+   * precedent — families are kept
    * apart when they mean different things, because collapsing them is what
    * makes a ramp's own rules stop meaning anything.
    *
