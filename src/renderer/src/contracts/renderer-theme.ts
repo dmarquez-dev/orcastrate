@@ -22,7 +22,7 @@
  * 3. No component hardcodes a color, a font stack, or a spacing value. Every
  *    one comes from `var(--oc-…)`.
  *    `src/renderer/src/__tests__/hygiene.test.ts` enforces the colour and
- *    font-stack halves outside `styles/`; no test checks the spacing half.
+ *    font-stack halves outside `styles/`; it does not check the spacing half.
  * 4. No inline `style` objects except for genuinely dynamic values a CSS
  *    variable cannot carry (a computed split-pane width, a progress fraction).
  *    The placeholder `App.tsx` is inline-styled and is REPLACED, not extended.
