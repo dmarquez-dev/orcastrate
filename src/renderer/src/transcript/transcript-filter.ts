@@ -1,5 +1,5 @@
 /**
- * The transcript noise filter (`contracts/transcript-filter.ts`).
+ * The transcript noise filter.
  *
  * A RENDER FILTER and nothing else. Routing, storage, `highWaterSeq` and
  * `unreadEventCount` are all untouched: a hidden event still arrived, still
@@ -69,10 +69,10 @@ const PLUMBING = [
  * The conversation. Visible in both filter states.
  *
  * `tool_use` is here rather than in the plumbing set because it is where the
- * inline dispatch card renders (spec 5.2) — filtering it would strip the
+ * inline dispatch card renders — filtering it would strip the
  * causality the card exists to preserve.
  *
- * AMENDED 2026-08-21 (`contracts/transcript-filter-amendment.ts`):
+ * AMENDED 2026-08-21:
  * `permission_request` and `permission_decision` LEFT this set for the plumbing
  * set, taking it from six members to four. THE USER'S REASON: a permission
  * raises a real confirmation prompt — the permission card, in the pane's own
@@ -112,8 +112,8 @@ export const DIAGNOSTIC_EVENT_TYPES: readonly EventType[] = DIAGNOSTIC;
  * predicate instead. See `isDeliberateStopNotice`.
  *
  * `permission_request` / `permission_decision` JOINED THIS SET on 2026-08-21.
- * THEY MOVE, THEY ARE NOT DROPPED: spec 5.2 requires every member of the frozen
- * `EventType` union to stay RENDERABLE, and both still render through
+ * THEY MOVE, THEY ARE NOT DROPPED: every member of the frozen `EventType`
+ * union must stay RENDERABLE, and both still render through
  * `TranscriptEventItem`'s existing cases, revealed by the toggle at their
  * original `seq` position, interleaved. NOTHING WAS DELETED FROM
  * `TranscriptEventItem`, and THE PERMISSION CARD IS UNAFFECTED — hiding the
@@ -138,7 +138,7 @@ type _UnpartitionedEventType = Exclude<
  * `const x: _Unpartitioned[] = []`. An empty array literal is assignable to
  * ANY array type, so the array form is satisfied vacuously and never fails —
  * which is how `_UncoveredAtSchemaHead` in `src/main/store/schema.ts` was
- * once spelled, until T0 of the previous session proved by experiment that
+ * once spelled, until a probe proved by experiment that
  * it did not fire (it has since been routed through `_AssertNever` there
  * too). Routing the `Exclude` through `T extends never`
  * leaves no value to be vacuously empty: a non-`never` argument is rejected at
@@ -265,7 +265,7 @@ export { STARTUP_RECONCILIATION_SUBTYPE };
  * four keys on a subtype the CLI owns, which is the only thing the blanket
  * rule forbids.
  *
- * AMENDED 2026-08-20 BY USER DECISION (escalation E5). A `system` event bearing
+ * AMENDED 2026-08-20 BY USER DECISION. A `system` event bearing
  * the `startup_reconciliation` marker is treated as DIAGNOSTIC and is visible
  * in BOTH modes, exactly as `error` and `malformed` are.
  *
@@ -276,8 +276,8 @@ export { STARTUP_RECONCILIATION_SUBTYPE };
  * change without this repository changing it.
  *
  * WHY IT IS WORTH AN EXCEPTION. The notice is the only explanation a user ever
- * gets for why their lanes read Orphaned after a relaunch, and the previous
- * session deliberately made it a durable transcript row rather than a
+ * gets for why their lanes read Orphaned after a relaunch, and it was
+ * deliberately made a durable transcript row rather than a
  * dismissible banner for exactly that reason. Hidden by default it sits behind
  * a toggle at the one moment it matters most: the first render after a
  * relaunch.
@@ -300,8 +300,8 @@ export function isStartupReconciliationNotice(payload: NormalizedEvent['payload'
 }
 
 /**
- * THE SECOND PLACE FILTERING LOOKS AT `payload` CONTENTS, added 2026-08-26
- * (`contracts/stop-notice-visibility.ts`). A `lane_closed` whose status is
+ * THE SECOND PLACE FILTERING LOOKS AT `payload` CONTENTS, added 2026-08-26.
+ * A `lane_closed` whose status is
  * `'stopped'` is visible in `'conversation'` mode. `'done'` and `'orphaned'`
  * are not.
  *

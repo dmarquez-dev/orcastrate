@@ -1,0 +1,24 @@
+{
+  "session": "20261210-2252-restate-citation-comments",
+  "updatedAt": "2026-12-14T17:29:33Z",
+  "worktree": "C:/Users/dmarq/Development/Repos/orcastrate/.claude-worktrees/20261210-2252-restate-citation-comments",
+  "branch": "docs/restate-citation-comments",
+  "verification": [
+    {
+      "command": "npm --prefix <worktree> test",
+      "runnable": true,
+      "probe": "re-run at Gate 3 tip 51c48da: RUN  v4.1.11 C:/Users/dmarq/Development/Repos/orcastrate/.claude-worktrees/20261210-2252-restate-citation-comments; Test Files  203 passed (203); Tests  3369 passed (3369)"
+    },
+    {
+      "command": "npm --prefix <worktree> run typecheck",
+      "runnable": true,
+      "probe": "re-run at Gate 3 tip 51c48da: tsc --noEmit -p tsconfig.node.json --composite false; tsc --noEmit -p tsconfig.web.json --composite false; exit=0"
+    }
+  ],
+  "tasks": [
+    { "id": "T1", "status": "done", "startRef": "90f2e0b282da9b9d16f336d0e01a027587ffd429", "model": "opus", "revisionRounds": 1, "commit": "51c48dad98a0c16e9c996fcc7dff8dabbfe29f65" },
+    { "id": "T2", "status": "done", "startRef": "90f2e0b282da9b9d16f336d0e01a027587ffd429", "model": "opus", "revisionRounds": 0, "commit": "81622a1ca7cc0e68007bc839a686d59c8e97732e" },
+    { "id": "T3", "status": "done", "startRef": "d1489e3dab5a31c690e42b5fdc46e72d4b7ebb4d", "model": "opus", "revisionRounds": 0, "commit": "e5e3b9196d681e38922a29a3787d351c00873a48" }
+  ],
+  "metrics": { "userInteractions": 3, "escalationsRaised": 0, "reviewRounds": 1 }
+}

@@ -58,11 +58,11 @@ const ALL_EVENT_TYPES: Record<EventType, true> = {
 
 const EVERY_EVENT_TYPE = Object.keys(ALL_EVENT_TYPES) as EventType[];
 
-describe('the three sets partition EventType (AC1)', () => {
+describe('the three sets partition EventType', () => {
   /**
    * REWRITTEN 2026-08-21, NOT REGRESSED. The previous membership and 6/2/4
    * arity assertions encoded the SUPERSEDED decision that a permission is a
-   * conversation event; `contracts/transcript-filter-amendment.ts` moved both
+   * conversation event; an amendment to the filter's contract moved both
    * permission types to the plumbing set and the sets are 4/2/6 now. An
    * assertion that fails because the decision changed is the previous
    * decision, and it goes.
@@ -122,7 +122,7 @@ describe('the three sets partition EventType (AC1)', () => {
   });
 });
 
-describe('filterTranscriptEvents (AC6)', () => {
+describe('filterTranscriptEvents', () => {
   const events = makeFirstRunEvents();
 
   it('returns a NEW array and leaves the input identical by deep comparison', () => {
@@ -259,7 +259,7 @@ describe('filterTranscriptEvents (AC6)', () => {
 });
 
 // ---------------------------------------------------------------------------
-// The FIRST payload-content exemption (contract amendment, escalation E5)
+// The FIRST payload-content exemption: startup reconciliation, by contract amendment
 // ---------------------------------------------------------------------------
 
 describe('the startup-reconciliation notice is diagnostic, not plumbing', () => {
@@ -373,7 +373,7 @@ describe('the startup-reconciliation notice is diagnostic, not plumbing', () => 
 });
 
 // ---------------------------------------------------------------------------
-// The SECOND payload-content exemption (contracts/stop-notice-visibility.ts)
+// The SECOND payload-content exemption: deliberate stop notices
 // ---------------------------------------------------------------------------
 
 describe('a deliberate stop is visible; the rest of lane_closed is not', () => {

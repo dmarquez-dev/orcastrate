@@ -1,0 +1,49 @@
+{
+  "id": "20261210-2252-restate-citation-comments",
+  "name": "restate-citation-comments",
+  "scope": "standard",
+  "status": "WRAPPED",
+  "branchType": "docs",
+  "integration": "pr",
+  "started": "2026-12-10T22:52:12Z",
+  "ended": "2026-12-14T17:29:33Z",
+  "parent": null,
+  "children": [],
+  "brief": "Restate in place the comments and test titles in five renderer files (renderer-theme.ts, tokens.css, transcript-filter.ts, transcript-filter.test.ts, Transcript.module.css) that cite a session, sub-session, session id, task/acceptance/escalation/unknown id, spec section, gate or session contracts/ path, keeping every fact the code still needs and dropping only the citation. Scope is backlog row 37's 32 lines plus the citing lines its grep misses, found by a wider predicate (48 lines at base) and a session-word census that catches citations wrapped across a line break; two bare line self-citations in renderer-theme.ts become named references. Comment and test-title text only: no code, token value, selector or assertion changes, proven by a comment-stripped comparison per file. The full suite and repo-wide typecheck pass at the tip, and Gate 3 deletes row 37 from .sir/backlog.md once the row's grep prints nothing for all five files.",
+  "runs": [
+    {
+      "cc": "51d76669-a7da-4d71-874e-b9facea736f7",
+      "phase": "discuss",
+      "sir": "1.0.62",
+      "started": "2026-12-10T22:52:12Z",
+      "ended": "2026-12-10T22:54:51Z",
+      "outcome": "complete"
+    },
+    {
+      "cc": "693f8943-31c6-4c68-a418-b3632a293bd4",
+      "phase": "spec",
+      "sir": "1.0.62",
+      "started": "2026-12-10T22:57:42Z",
+      "ended": "2026-12-10T23:23:28Z",
+      "outcome": "complete"
+    },
+    {
+      "cc": "0aab645b-2730-4090-a313-62803c10ee1e",
+      "phase": "implement",
+      "sir": "1.0.62",
+      "started": "2026-12-11T16:27:56Z",
+      "ended": "2026-12-11T16:43:37Z",
+      "outcome": "complete"
+    },
+    {
+      "cc": "3af5fd7a-7b82-4f8e-837d-658c184c9dcd",
+      "phase": "review",
+      "sir": "1.0.62",
+      "started": "2026-12-11T16:44:45Z",
+      "ended": "2026-12-14T17:29:33Z",
+      "outcome": "complete"
+    }
+  ],
+  "metrics": { "userInteractions": 3, "escalationsRaised": 0, "reviewRounds": 1 },
+  "pushed": true
+}

@@ -1,5 +1,5 @@
 /*
- * Transcript pane, event stream, and the inline dispatch card (spec 5.2).
+ * Transcript pane, event stream, and the inline dispatch card.
  *
  * Tokens only — every color, font stack, font size and spacing step comes from
  * `styles/tokens.css`.
@@ -143,8 +143,7 @@
 }
 
 /*
- * THE USER'S TURN, AND ONLY THE USER'S (`contracts/transcript-turns.ts`
- * section 1, as amended at Gate 2).
+ * THE USER'S TURN, AND ONLY THE USER'S.
  *
  * TWO PRODUCERS, NOT TWELVE ROW KINDS. There are twelve `EventType` members,
  * but everything that is not the human is Claude Code's side of the

@@ -28,7 +28,7 @@
   --oc-bg-hover: #2b303a;
   --oc-bg-selected: #333a47;
 
-  /* AMENDMENT (2026-10-09-orcastrate-theme-contract-decisions) — OVERLAY, a
+  /* AMENDMENT — OVERLAY, a
      NEW FAMILY and deliberately not a sixth `--oc-bg-*`. The five surfaces
      above BACK the content drawn on them; a scrim sits ABOVE all five and
      VEILS what is behind it. Same argument as `--oc-action-*` versus
@@ -82,7 +82,7 @@
      (a flat bar, `PodBar.module.css`) is the second non-colour signal. */
   --oc-status-closed: #4a5060;
 
-  /* AMENDMENT (2026-08-25-orcastrate-pod-status-and-chrome) — the fourth
+  /* AMENDMENT — the fourth
      LaneStatus: the Pod that owns this lane was stopped. Warm neutral, so it
      separates from the two quiet neutrals it sits nearest — `idle` (#7c8598,
      cool) and `closed` (#4a5060, dark cool) — by HUE and by LIGHTNESS both:
@@ -101,21 +101,18 @@
      previously read "five shipped pairs", which is a count over neither
      population: over the 7 tokens that pre-dated `stopped` (21 pairs) it is
      SIX. Both figures are WCAG 2.x contrast ratios over sRGB relative
-     luminance, re-derived in session
-     `2026-10-16-orcastrate-keyword-hairline-sweep` (T3); the 1.796 / 3.903 /
-     1.052 / 2.173 figures above were reproduced exactly by that same
-     derivation before its new counts were trusted. The SEVEN count sits on
+     luminance, and that derivation reproduced the figures above exactly
+     before its new counts were trusted. The SEVEN count sits on
      a thin margin: the pair nearest 1.2 from below is `running`/`orphaned`
      at 1.195 (1.1949 to 4 dp), 0.005 inside the threshold, and the nearest
-     above is `done`/`stopped` at 1.206 — re-derived in session
-     `20261102-2224-prose-drift-sweep` (T2) by the same WCAG 2.x
+     above is `done`/`stopped` at 1.206 — re-derived by the same
      derivation, which first reproduced every figure above. The palette is
      hue-differentiated throughout, AND COLOUR IS NEVER THE ONLY CARRIER —
      the status label and the dot's own SHAPE carry the meaning, which is why
      a 1.005 pair is acceptable here at all. Correcting the count neither
      weakens that argument nor settles the systemic separation question, which
      stays on the backlog.
-     Re-pinned from #8f8577 by escalation E1: that value measured 1.022
+     Re-pinned from #8f8577: that value measured 1.022
      against `idle`, i.e. hue-only separation. */
   --oc-status-stopped: #c0b39d;
 
@@ -123,7 +120,7 @@
   --oc-danger: #ff6b6b;
   --oc-danger-bg: #3a1f22;
 
-  /* AMENDMENT (2026-08-25-orcastrate-pod-status-and-chrome) — CONTROL
+  /* AMENDMENT — CONTROL
      colours, not status colours. `--oc-status-*` names what a Pod IS; these
      name what a CONTROL does, and keeping the families apart is what stops
      `run` reading as a status hue. Same shape as the danger pair above,
@@ -167,8 +164,8 @@
 
   /* Border widths. `hairline` is the table rule and the resting input border;
      `thick` is reserved for the emphasis a hairline cannot carry (a selected
-     row's leading edge). Sub-session 2 wrote bare `1px` in six directories
-     because neither existed. */
+     row's leading edge). Before either existed, six directories wrote
+     bare `1px` instead. */
   --oc-border-hairline: 1px;
   --oc-border-thick: 2px;
 
@@ -180,26 +177,26 @@
 
   /* Weights. A form-heavy panel needs the contrast between a field label and
      its value; `bold` is the `font-weight: 700` that had no token.
-     AMENDMENT (2026-10-09-orcastrate-theme-contract-decisions) — `semibold`
+     AMENDMENT — `semibold`
      is the step that was missing, so the ramp now reads 400/500/600/700 in
      order. Ten declarations across five files in four directories — `lanes`,
      `pods`, `shell` and `transcript` — wrote a bare `600` because the set
      jumped 500 to 700; all ten are headings or emphatic labels, so one step
      serves them. Added rather than rounding those ten to `medium` or `bold`,
-     which would have changed shipped pixels in all five files
-     (escalation E1). */
+     which would have changed shipped pixels in all five files; adding it was
+     the user's decision. */
   --oc-weight-regular: 400;
   --oc-weight-medium: 500;
   --oc-weight-semibold: 600;
   --oc-weight-bold: 700;
 
-  /* Layout. The four regions of spec 5.1 agree on their geometry here, so no
-     task has to measure another task's markup. */
+  /* Layout. The window's four regions agree on their geometry here, so no
+     component has to measure another's markup. */
   --oc-pod-bar-height: 38px;
   --oc-lane-rail-width: 240px;
   --oc-composer-min-height: 76px;
 
-  /* Panel geometry (sub-session 3). The strip sits directly beneath the Pod
+  /* Panel geometry. The strip sits directly beneath the Pod
      bar and is a shade shorter than it, so the two read as chrome and
      sub-chrome rather than as two peer tab rows. `panel-max-width` caps the
      measure of the panel region's form content on a wide window; the region
