@@ -1,0 +1,34 @@
+{
+  "id": "20261215-1801-blocked-prompt-single-row",
+  "name": "blocked-prompt-single-row",
+  "scope": "small",
+  "status": "WRAPPED",
+  "integration": "pr",
+  "branchType": "fix",
+  "criteria": [
+    "C1: In `LaneRouter` (`src/main/lane/lane-router.ts`), a bypassed `result` (success, not `is_error`, non-empty `result` string, `terminal_reason` unset) whose `result` string is exactly equal to the `content` of a DISPLAYABLE informational banner routed since the previous `result` yields only its Matriarch `system` `result:success` event and no `assistant_text`. The banner's own event is unchanged. The record of banner contents is reset at every `result`, error or not, at the same point `matriarchTextSinceResult` is reset.",
+    "C2: Every other outcome of the result-string branch is unchanged: a bypassed `result` whose string differs from every banner's content since the previous `result` still yields `assistant_text` then `result:success`; an `informational` message that is not displayable (level `info`, as `routeSystem` decides displayability) with the same content does not suppress it; a banner routed before the previous `result` does not suppress a later turn's text. Every test in `tests/router/slash-command-output.test.ts` at base 617fcc8 (24, measured this session by `npm --prefix <repo> exec -- vitest run tests/router/slash-command-output.test.ts`) still passes unedited in its assertions.",
+    "C3: `tests/router/slash-command-output.test.ts` gains one test per condition, each with hand-built messages: (a) a hook-blocked prompt turn, a `system`/`informational` message with `level: 'warning'`, `prevent_continuation: true` and content `UserPromptSubmit operation blocked by hook:\\nx\\n\\nOriginal prompt: hello` (the shape the bundled CLI builds), then a bypassed `result` whose `result` is that same string: across both ingests there is exactly one Matriarch banner `system` event and zero `assistant_text`, and the `result` ingest yields exactly the `result:success` event; (b) a displayable banner with different content, then the bypassed `result`: one `assistant_text` carrying the `result` string; (c) a non-displayable `info`-level `informational` message with the same content, then the bypassed `result`: one `assistant_text`; (d) a banner, a `result` ending that turn, then a second bypassed `result` with the banner's text: the second `result` ingest yields one `assistant_text`.",
+    "C4: Each test in C3 can fail on the defect it exists for, shown by a red step or an injected defect whose failing assertion is quoted by line: (a) fails at base, before the fix (red step); (b) fails when the suppression ignores the equality and fires on any recorded banner; (c) fails when the non-displayable `informational` content is recorded too; (d) fails when the banner record is not reset at `result`. Each injection is reverted afterwards and the file restored byte-for-byte.",
+    "C5: The prose that states when the result-string branch fires says the new condition and no sentence still lists its conditions without it: the `routeResult` docblock states the banner-content condition and its reason (a prompt blocked by a UserPromptSubmit hook arrives as a `warning` banner and again as the bypassed `result` string, read from the bundled CLI, not from a capture); the banner paragraph of `routeSystem`'s docblock (\"never counts as Matriarch text\") says its content is recorded for `routeResult`; the new record has a field comment naming where it is set, read and reset; the header of `tests/router/slash-command-output.test.ts` describes the condition. Census instrument, run by the reviewer: `git grep -n -E \"both halves|second half|discriminator\" -- src/main/lane/lane-router.ts tests/router/slash-command-output.test.ts`, every hit read for whether it states the branch's full set of conditions.",
+    "C6: No line the change adds or edits cites a session id, a task id or a `.sir/` path. The orchestrator runs `git diff 617fcc8 -- src/main/lane/lane-router.ts tests/router/slash-command-output.test.ts`, and among its `+` lines `grep -cE \"[.]sir/|[0-9]{8}-[0-9]{4}-\"` prints 0.",
+    "C7: From the repository root, `npm test` passes the whole suite and `npm run typecheck` exits 0, each run after the last edit.",
+    "C8: Only `src/main/lane/lane-router.ts` and `tests/router/slash-command-output.test.ts` change in the source tree; the orchestrator checks `git status --porcelain` lists no other path outside `.sir/`."
+  ],
+  "started": "2026-12-15T18:01:56Z",
+  "ended": "2026-12-15T18:28:34Z",
+  "pushed": true,
+  "parent": null,
+  "children": [],
+  "runs": [
+    {
+      "phase": "small",
+      "cc": "df0046cf-7ab0-4360-880a-d1803545c8dd",
+      "sir": "1.0.62",
+      "started": "2026-12-15T18:01:56Z",
+      "ended": "2026-12-15T18:28:34Z",
+      "outcome": "complete"
+    }
+  ],
+  "metrics": { "userInteractions": 2, "escalationsRaised": 0, "reviewRounds": 0 }
+}

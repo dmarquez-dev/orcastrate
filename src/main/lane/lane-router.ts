@@ -151,6 +151,15 @@ class LaneRouterImpl implements LaneRouter {
    */
   private matriarchTextSinceResult = false;
 
+  /**
+   * The `content` of every DISPLAYABLE `informational` banner routed since the
+   * last `result` (or since construction). Added to in `routeSystem`'s
+   * displayable `informational` route, read and cleared in `routeResult` at the
+   * same point `matriarchTextSinceResult` is reset. See `routeResult` for why
+   * it exists.
+   */
+  private readonly bannerContentsSinceResult = new Set<string>();
+
   constructor(options: LaneRouterOptions) {
     this.podId = options.podId;
     this.matriarchLaneId = options.matriarchLaneId;
@@ -577,7 +586,10 @@ class LaneRouterImpl implements LaneRouter {
    * it from a banner event's `data`, and a boolean `true` there draws a
    * stopped note under the banner row. The banner event is pushed directly,
    * not through `emit`, so it never counts as Matriarch text and opens,
-   * closes, registers or materializes no lane.
+   * closes, registers or materializes no lane. Its `content` is recorded for
+   * `routeResult`, which does not draw a bypassed turn's `result` string a
+   * second time when it equals that content exactly (condition 3 there). A
+   * message that is not displayable is not recorded.
    *
    * REFUSED SUBTYPES. Some subtypes are markers only Orcastrate may write, and
    * a CLI line whose `subtype` EQUALS one is kept as ONE Matriarch `malformed`
@@ -652,6 +664,9 @@ class LaneRouterImpl implements LaneRouter {
       const level = INFORMATIONAL_LEVELS.find((visible) => visible === message['level']);
       const content = str(message, 'content');
       if (level !== undefined && content !== null && content.length > 0) {
+        // Recorded so `routeResult` does not draw the same string a second
+        // time as the turn's result text.
+        this.bannerContentsSinceResult.add(content);
         // Pushed directly, never through `emit`, and always on the Matriarch.
         out.push(
           this.event(
@@ -793,8 +808,9 @@ class LaneRouterImpl implements LaneRouter {
    * message, whose only text is the `result` string. That string is emitted as
    * a Matriarch `assistant_text` BEFORE the unchanged `system` `result:success`
    * event, when ALL of these hold: `subtype` is `'success'`, `is_error` is not
-   * `true`, the `result` is a non-empty string, and both halves of the bypass
-   * discriminator agree —
+   * `true`, the `result` is a non-empty string, both halves of the bypass
+   * discriminator (1 and 2) agree, and the string was not already drawn as a
+   * banner (3) —
    *
    *   1. `terminal_reason` is unset. The SDK's `TerminalReason` is documented
    *      "Unset when the loop was bypassed (local slash command)"; any value,
@@ -805,6 +821,19 @@ class LaneRouterImpl implements LaneRouter {
    *      `terminal_reason` from showing every reply twice: a turn that ran the
    *      loop has already emitted the Matriarch's text. Text routed to a Calf
    *      lane is not the Matriarch's reply and does not count.
+   *   3. The `result` string is not EXACTLY EQUAL to the `content` of a
+   *      displayable `informational` banner (as `routeSystem` decides
+   *      displayability) routed since the previous `result`. A prompt blocked
+   *      by a UserPromptSubmit hook arrives both ways: the bundled CLI builds
+   *      one string ("UserPromptSubmit operation blocked by hook:", the
+   *      reason, then the original prompt unless the hook suppressed it) and
+   *      returns it as a `warning` informational message with
+   *      `prevent_continuation` true AND as the turn's result text, with no
+   *      model loop; a hook's `preventContinuation` does the same with its own
+   *      "Operation stopped by hook" text. That is read from the bundled CLI,
+   *      not from a capture. The banner row already shows it, so the result
+   *      string adds no second row. Any other result text still shows, and a
+   *      non-displayable `informational` message suppresses nothing.
    *
    * No capture records that branch with a non-empty `result`.
    * `07-compact.ndjson`'s `/compact` turn sends no `assistant` message, and its
@@ -812,14 +841,18 @@ class LaneRouterImpl implements LaneRouter {
    * string. So the branch rests on the SDK's `TerminalReason` declaration and
    * on the hand-built messages in `tests/router/slash-command-output.test.ts`.
    *
-   * The Matriarch-text record is reset at EVERY `result`, error or not, so
-   * each turn is judged on its own text. An `is_error` result yields only its
-   * `error` event, as it always has.
+   * The Matriarch-text record and the banner-content record are both reset at
+   * EVERY `result`, error or not, so each turn is judged on its own text and
+   * its own banners. An `is_error` result yields only its `error` event, as it
+   * always has.
    */
   private routeResult(message: Record<string, unknown>, out: NewEvent[]): void {
     const subtype = str(message, 'subtype') ?? 'unknown';
+    const resultText = str(message, 'result');
     const matriarchTextThisTurn = this.matriarchTextSinceResult;
+    const shownAsBannerThisTurn = resultText !== null && this.bannerContentsSinceResult.has(resultText);
     this.matriarchTextSinceResult = false;
+    this.bannerContentsSinceResult.clear();
 
     if (message['is_error'] === true) {
       out.push(
@@ -832,14 +865,14 @@ class LaneRouterImpl implements LaneRouter {
       return;
     }
 
-    const resultText = str(message, 'result');
     const loopBypassed = message['terminal_reason'] === undefined || message['terminal_reason'] === null;
     if (
       subtype === 'success' &&
       resultText !== null &&
       resultText.length > 0 &&
       loopBypassed &&
-      !matriarchTextThisTurn
+      !matriarchTextThisTurn &&
+      !shownAsBannerThisTurn
     ) {
       out.push(
         this.event(this.matriarchLaneId, 'assistant_text', {

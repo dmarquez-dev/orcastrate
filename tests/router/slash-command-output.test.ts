@@ -12,12 +12,19 @@
  *      `system` event it always produced.
  *   2. A `result` whose `terminal_reason` is unset — `TerminalReason` is "Unset
  *      when the loop was bypassed (local slash command)". When it is a
- *      non-error `success` with a non-empty `result` string, and no Matriarch
- *      `assistant_text` was emitted since the previous `result`, that string is
- *      emitted as a Matriarch `assistant_text` BEFORE the unchanged
- *      `system` `result:success` event. The second half of that test is what
+ *      non-error `success` with a non-empty `result` string, no Matriarch
+ *      `assistant_text` was emitted since the previous `result`, and the
+ *      string is not exactly equal to the `content` of a displayable
+ *      `informational` banner routed since the previous `result`, that string
+ *      is emitted as a Matriarch `assistant_text` BEFORE the unchanged
+ *      `system` `result:success` event. The Matriarch-text condition is what
  *      keeps a CLI that never sends `terminal_reason` from showing every reply
  *      twice: a turn that ran the model loop has already produced its text.
+ *      The banner condition is what draws a prompt blocked by a
+ *      UserPromptSubmit hook once: the bundled CLI sends the same string as a
+ *      `warning` banner and as the bypassed turn's `result`, so the banner row
+ *      is its only row. A banner at a non-displayable level (`info`), or one
+ *      routed before the previous `result`, suppresses nothing.
  *
  * `08-slash-commands.ndjson` records typed slash commands, and neither mapping
  * is pinned by it. Mapping 1 is pinned only by hand-built messages because 08
@@ -41,6 +48,47 @@ import {
 
 const LOCAL_OUTPUT_TEXT = 'Context: 12k tokens';
 const BYPASSED_RESULT_TEXT = "/theme isn't available in this environment.";
+/** The string the bundled CLI builds for a prompt a UserPromptSubmit hook blocked (reason `x`, prompt `hello`). */
+const BLOCKED_PROMPT_TEXT = 'UserPromptSubmit operation blocked by hook:\nx\n\nOriginal prompt: hello';
+
+/** A CLI `system`/`informational` message, shaped like the SDK's `SDKInformationalMessage`. */
+function informational(
+  level: string,
+  content: string,
+  extra: Record<string, unknown> = {},
+): Record<string, unknown> {
+  return {
+    type: 'system',
+    subtype: 'informational',
+    level,
+    content,
+    uuid: 'uuid-informational-1',
+    session_id: 'session-1',
+    ...extra,
+  };
+}
+
+/**
+ * The Matriarch banner events: `system` events built from a CLI `informational`
+ * message that carry the router's marker on both carriers (`subtype` and
+ * `data.subtypeMarker`, equal, and not the CLI's own word). Identified by that
+ * shape rather than by the marker's binding, which `tests/router/hygiene.test.ts`
+ * keeps this suite from importing and the marker's single-definition guard
+ * keeps it from spelling.
+ */
+function bannerEvents(events: NewEvent[]): NewEvent[] {
+  return events.filter((event) => {
+    if (event.type !== 'system' || event.laneId !== MATRIARCH_LANE_ID) return false;
+    const payload = event.payload as { subtype?: unknown; data?: Record<string, unknown> };
+    const data = payload.data;
+    return (
+      typeof payload.subtype === 'string' &&
+      payload.subtype !== 'informational' &&
+      data?.['subtype'] === 'informational' &&
+      data['subtypeMarker'] === payload.subtype
+    );
+  });
+}
 
 function localOutput(content?: unknown): Record<string, unknown> {
   const message: Record<string, unknown> = {
@@ -240,6 +288,54 @@ describe('result with no terminal_reason (bypassed model loop)', () => {
     expect(events[0]!.type).toBe('error');
     expect(events[0]!.laneId).toBe(MATRIARCH_LANE_ID);
     expect(events[0]!.payload).toEqual({ type: 'error', message: BYPASSED_RESULT_TEXT, exitCode: null });
+  });
+
+  it('a hook-blocked prompt draws its reason once: the warning banner, then only the result:success system event', () => {
+    const router = makeRouter();
+    const banner = router.ingest(informational('warning', BLOCKED_PROMPT_TEXT, { prevent_continuation: true }));
+    const message = bypassedResult({ result: BLOCKED_PROMPT_TEXT });
+    const result = router.ingest(message);
+
+    const events = [...banner, ...result];
+    expect(bannerEvents(events)).toHaveLength(1);
+    expect(ofType(events, 'assistant_text')).toHaveLength(0);
+    expectOnlyResultSuccess(result, message);
+  });
+
+  it('a displayable banner with different content does not suppress the result string', () => {
+    const router = makeRouter();
+    const banner = router.ingest(informational('warning', BLOCKED_PROMPT_TEXT, { prevent_continuation: true }));
+    expect(bannerEvents(banner)).toHaveLength(1);
+
+    const result = router.ingest(bypassedResult());
+
+    const texts = ofType(result, 'assistant_text');
+    expect(texts).toHaveLength(1);
+    expect(texts[0]!.payload).toEqual({ type: 'assistant_text', text: BYPASSED_RESULT_TEXT });
+  });
+
+  it('an info-level informational message with the same content is not a banner and does not suppress the result string', () => {
+    const router = makeRouter();
+    const info = router.ingest(informational('info', BLOCKED_PROMPT_TEXT));
+    expect(bannerEvents(info)).toHaveLength(0);
+
+    const result = router.ingest(bypassedResult({ result: BLOCKED_PROMPT_TEXT }));
+
+    const texts = ofType(result, 'assistant_text');
+    expect(texts).toHaveLength(1);
+    expect(texts[0]!.payload).toEqual({ type: 'assistant_text', text: BLOCKED_PROMPT_TEXT });
+  });
+
+  it('a banner routed before the previous result does not suppress a later turn\'s result string', () => {
+    const router = makeRouter();
+    router.ingest(informational('warning', BLOCKED_PROMPT_TEXT, { prevent_continuation: true }));
+    router.ingest(bypassedResult({ result: BLOCKED_PROMPT_TEXT }));
+
+    const result = router.ingest(bypassedResult({ result: BLOCKED_PROMPT_TEXT }));
+
+    const texts = ofType(result, 'assistant_text');
+    expect(texts).toHaveLength(1);
+    expect(texts[0]!.payload).toEqual({ type: 'assistant_text', text: BLOCKED_PROMPT_TEXT });
   });
 });
 
