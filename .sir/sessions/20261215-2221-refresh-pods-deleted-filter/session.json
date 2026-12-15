@@ -1,0 +1,71 @@
+{
+  "id": "20261215-2221-refresh-pods-deleted-filter",
+  "name": "refresh-pods-deleted-filter",
+  "scope": "small",
+  "branchType": "fix",
+  "status": "WRAPPED",
+  "started": "2026-12-15T22:21:28Z",
+  "ended": "2026-12-15T23:35:54Z",
+  "integration": "pr",
+  "pushed": true,
+  "parent": null,
+  "children": [],
+  "runs": [
+    {
+      "cc": "9e5cb201-6784-4887-b633-84c5e9d7706c",
+      "phase": "small",
+      "sir": "1.0.62",
+      "started": "2026-12-15T22:21:28Z",
+      "ended": "2026-12-15T23:35:54Z",
+      "outcome": "complete"
+    }
+  ],
+  "criteria": [
+    "C1: In src/renderer/src/state/store.ts, refreshPods's success path writes to state.pods only the listed Pods whose ids are not in deletedPods, chooses the first tab (when activePodId is null) from that filtered list rather than from result.value, and resolves { ok: true, value } with that same filtered array. Its fail-closed path, its 'loading' write and its error path are unchanged.",
+    "C2: applyPod in src/renderer/src/state/store.ts returns without committing (state stays the same object, no listener fires) when the Pod's id is in deletedPods, and writes exactly as before for any other id. openPod keeps its own deletedPods check; the sentence in openPod's docblock that gives applyPod appending the row as the reason for that check is reworded so it stays true now that applyPod refuses deleted ids itself.",
+    "C3: The deletedPods field docblock in store.ts names every writer that refuses a deleted id (patchRuntime, refreshPods's answer, applyPod), and rule 1 of onPodPermissionMode's docblock no longer says a late pods.list answer can put a deleted Pod back in pods; it states the check as defence in depth, the row writers already refusing deleted ids. The check itself (if (this.deletedPods.has(push.podId)) return;) stays. After the change, git grep -n -E \"put the deleted Pod back|bring the deleted row back\" -- src prints nothing (at base it prints store.ts:630 and store.ts:786).",
+    "C4: src/renderer/src/state/store.test.ts gains a test that requests pods.list before a successful deletePod, resolves that held answer after it with the deleted Pod still listed, and asserts the deleted id is absent from state.pods and from the action's resolved value, while every other listed Pod is present in both.",
+    "C5: src/renderer/src/state/store.test.ts gains a test in which the active Pod is deleted (so activePodId is null) and a held pods.list answer, resolved after the delete, lists the deleted Pod first in tab order; it asserts activePodId becomes the first listed Pod that was not deleted.",
+    "C6: src/renderer/src/state/store.test.ts gains a test holding a pods.reconnect answer across a successful deletePod of that Pod and asserting the Pod stays out of state.pods after reconnectPod resolves, and a near-miss test holding a pods.reconnect answer across a FAILED deletePod and asserting the resolved Pod is in state.pods.",
+    "C7: The test at src/renderer/src/state/pod-permission-mode.test.ts:140-177 no longer asserts that the held pods.list answer puts Pod a back (its title and its precondition at :169); it asserts Pod a stays out of state.pods after the held answer resolves and that a podPermissionMode push for a still leaves the state the same object. The file's other tests are unchanged.",
+    "C8: Three injected defects, each reverted afterwards with the file restored byte-for-byte (shown with cmp against a scratch copy taken before the injection): (a) refreshPods writing result.value to state.pods unfiltered fails the C4 test on its state.pods assertion; (b) refreshPods choosing the first tab from result.value fails the C5 test on its activePodId assertion; (c) deleting applyPod's deletedPods check fails the C6 deleted-Pod test on its state.pods assertion. For each, the implementer quotes the failing assertion's line.",
+    "C9: npm --prefix C:/Users/dmarq/Development/Repos/orcastrate test passes the whole suite (its RUN line names the repository root), and npm --prefix C:/Users/dmarq/Development/Repos/orcastrate run typecheck exits 0.",
+    "C10: No added or changed line cites a session id, a task id or a .sir/ path: git -C C:/Users/dmarq/Development/Repos/orcastrate diff -U0 -- src | grep '^+' | grep -cE '[.]sir/|[0-9]{8}-[0-9]{4}-' prints 0 (run by the reviewer), and git diff --name-only lists only the three handed files."
+  ],
+  "escalations": [
+    {
+      "id": "E1",
+      "question": "The backlog row asks only that refreshPods filter its pods.list answer through deletedPods. applyPod (store.ts:1201-1208) has the same hole: a pods.update or pods.reconnect answer that resolves after deletePod appends the deleted Pod's row back (updatePod store.ts:722, reconnectPod store.ts:817, reorderPods store.ts:745; only openPod checks the tombstone, store.ts:795). Cover refreshPods only, or also refuse deleted ids in applyPod?",
+      "reason": "ambiguous",
+      "resolved": true,
+      "answer": "Also refuse deleted ids in applyPod (answered at Gate 1).",
+      "options": [
+        {
+          "summary": "Also refuse deleted ids in applyPod",
+          "rationale": "One check in the one helper every other Pod-row writer goes through closes the same bug for updatePod, reconnectPod and reorderPods, mirroring how patchRuntime guards runtime writes; reconnect spawns a CLI, so its answer can plausibly arrive after a delete.",
+          "evidence": {
+            "kind": "repo",
+            "sources": [
+              "src/renderer/src/state/store.ts"
+            ]
+          }
+        },
+        {
+          "summary": "Filter refreshPods only, as the row words it; carry applyPod as a new backlog row",
+          "rationale": "Keeps this session to the row exactly as written and leaves the other writers for a later session.",
+          "evidence": {
+            "kind": "repo",
+            "sources": [
+              ".sir/backlog.md"
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "metrics": {
+    "userInteractions": 2,
+    "escalationsRaised": 1,
+    "reviewRounds": 0
+  }
+}

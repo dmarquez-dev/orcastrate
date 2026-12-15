@@ -2506,3 +2506,152 @@ describe('runtime writes for a deleted Pod', () => {
     store.stop();
   });
 });
+
+// ---------------------------------------------------------------------------
+// Pod-row writes for a deleted Pod
+// ---------------------------------------------------------------------------
+
+describe('Pod-row writes for a deleted Pod', () => {
+  const ROW_1 = makeStubPod({ id: 'pod-1', title: 'One', tabOrder: 0 });
+  const ROW_2 = makeStubPod({ id: 'pod-2', title: 'Two', tabOrder: 1 });
+  const ROW_3 = makeStubPod({ id: 'pod-3', title: 'Three', tabOrder: 2 });
+
+  /**
+   * A store started on `ROW_1..3`, whose first `pods.list` answers at once and
+   * whose second is held by the test. Startup makes `pod-1` the active Pod.
+   */
+  async function startedWithHeldRefresh(): Promise<{
+    store: WorkspaceStateStore;
+    list: Deferred<IpcResult<Pod[]>>;
+  }> {
+    const list = deferred<IpcResult<Pod[]>>();
+    let listCalls = 0;
+    const api = stubOrcastrateApi({
+      pods: {
+        list: () => {
+          listCalls += 1;
+          return listCalls === 1
+            ? Promise.resolve({ ok: true, value: [ROW_1, ROW_2, ROW_3] })
+            : list.promise;
+        },
+      },
+    });
+    const store = makeStore(api);
+    store.start();
+    await flush();
+    expect(store.getState().activePodId).toBe('pod-1');
+    return { store, list };
+  }
+
+  it('drops a deleted Pod from a pods.list answer requested before the delete, in state and in the resolved value', async () => {
+    const { store, list } = await startedWithHeldRefresh();
+
+    // Requested before the delete; its answer is held until after it.
+    const refreshing = store.actions.refreshPods();
+    const deleted = await store.actions.deletePod({ podId: 'pod-2', deleteSession: false });
+    expect(deleted.ok).toBe(true);
+
+    list.resolve({ ok: true, value: [ROW_1, ROW_2, ROW_3] });
+    const refreshed = await refreshing;
+
+    expect(store.getState().pods).toEqual([ROW_1, ROW_3]);
+    expect(refreshed).toEqual({ ok: true, value: [ROW_1, ROW_3] });
+    store.stop();
+  });
+
+  it('opens the first listed Pod that was not deleted when the deleted active Pod is listed first in tab order', async () => {
+    const { store, list } = await startedWithHeldRefresh();
+
+    const refreshing = store.actions.refreshPods();
+    // Deleting the active Pod leaves nothing selected.
+    const deleted = await store.actions.deletePod({ podId: 'pod-1', deleteSession: false });
+    expect(deleted.ok).toBe(true);
+    expect(store.getState().activePodId).toBeNull();
+
+    // Array order differs from tab order: `pod-1` is first by `tabOrder`, and
+    // `pod-2` is the first listed Pod that was not deleted.
+    list.resolve({ ok: true, value: [ROW_3, ROW_1, ROW_2] });
+    await refreshing;
+
+    expect(store.getState().activePodId).toBe('pod-2');
+    store.stop();
+  });
+
+  /** A store started on `makeStubPods()` whose `pods.reconnect` answer is held. */
+  async function startedWithHeldReconnect(): Promise<{
+    api: StubOrcastrateApi;
+    store: WorkspaceStateStore;
+    reconnect: Deferred<IpcResult<Pod>>;
+  }> {
+    const reconnect = deferred<IpcResult<Pod>>();
+    const api = stubOrcastrateApi({
+      pods: {
+        list: async () => ({ ok: true, value: makeStubPods() }),
+        reconnect: () => reconnect.promise,
+      },
+    });
+    const store = makeStore(api);
+    store.start();
+    await flush();
+    return { api, store, reconnect };
+  }
+
+  it('keeps a Pod deleted while its pods.reconnect was pending out of the list once the reconnect resolves', async () => {
+    const { store, reconnect } = await startedWithHeldReconnect();
+
+    const pending = store.actions.reconnectPod('pod-2');
+    await flush();
+    const deleted = await store.actions.deletePod({ podId: 'pod-2', deleteSession: false });
+    expect(deleted.ok).toBe(true);
+
+    const resolved = makeStubPod({ id: 'pod-2', status: 'running' });
+    reconnect.resolve({ ok: true, value: resolved });
+    const result = await pending;
+
+    expect(store.getState().pods.some((pod) => pod.id === 'pod-2')).toBe(false);
+    // The answer itself resolves unchanged.
+    expect(result).toEqual({ ok: true, value: resolved });
+    store.stop();
+  });
+
+  it('applies a held pods.reconnect answer for a Pod whose delete failed (near miss)', async () => {
+    const { api, store, reconnect } = await startedWithHeldReconnect();
+    api.failInvoke('podDelete', ipcError('NOT_FOUND', 'no such Pod'));
+
+    const pending = store.actions.reconnectPod('pod-2');
+    await flush();
+    const deleted = await store.actions.deletePod({ podId: 'pod-2', deleteSession: false });
+    expect(deleted.ok).toBe(false);
+
+    const resolved = makeStubPod({ id: 'pod-2', title: 'Reconnected', status: 'running' });
+    reconnect.resolve({ ok: true, value: resolved });
+    await pending;
+
+    expect(store.getState().pods).toContain(resolved);
+    store.stop();
+  });
+
+  it('keeps a Pod deleted while its pods.update was pending out of the list once the update resolves', async () => {
+    const update = deferred<IpcResult<Pod>>();
+    const api = stubOrcastrateApi({
+      pods: {
+        list: async () => ({ ok: true, value: makeStubPods() }),
+        update: () => update.promise,
+      },
+    });
+    const store = makeStore(api);
+    store.start();
+    await flush();
+
+    const pending = store.actions.updatePod({ podId: 'pod-2', title: 'Renamed' });
+    await flush();
+    const deleted = await store.actions.deletePod({ podId: 'pod-2', deleteSession: false });
+    expect(deleted.ok).toBe(true);
+
+    update.resolve({ ok: true, value: makeStubPod({ id: 'pod-2', title: 'Renamed' }) });
+    await pending;
+
+    expect(store.getState().pods.some((pod) => pod.id === 'pod-2')).toBe(false);
+    store.stop();
+  });
+});
