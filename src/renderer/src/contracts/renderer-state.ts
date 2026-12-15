@@ -181,6 +181,14 @@ export declare function useWorkspace(): WorkspaceStore;
  * broken by `createdAt` ascending, then `id`. The order is stable across
  * re-renders and across refetches. The Pod bar renders this array in index
  * order and performs no sorting of its own.
+ *
+ * PERMISSION MODE: a Pod's `permissionMode` follows `push:podPermissionMode`,
+ * the mode the CLI running that Pod's session last reported. The store
+ * subscribes to `on.podPermissionMode` in `start()` with the other push
+ * channels and unsubscribes it once in `stop()`. A push writes the mode onto
+ * the named Pod's row, changes no other field and issues no IPC call. A push
+ * for a Pod the list does not hold, for a Pod `deletePod` removed, or carrying
+ * the mode the row already holds commits nothing.
  */
 export interface PodListView extends Loadable<PodTabVm[]> {}
 
