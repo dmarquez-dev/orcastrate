@@ -37,6 +37,7 @@ import type {
   PermissionRequestedPush,
   PermissionResolvedPush,
   PodCommandsPush,
+  PodPermissionModePush,
   CreatePodRequest,
   DeletePodRequest,
   PodDeletionResult,
@@ -113,6 +114,7 @@ export const EVENT_CHANNEL_METHODS = {
   helmChanged: 'helmChanged',
   podCommands: 'podCommands',
   autoModeSupport: 'autoModeSupport',
+  podPermissionMode: 'podPermissionMode',
 } as const satisfies Record<EventChannelKey, keyof OrcastrateApi['on']>;
 
 // ---------------------------------------------------------------------------
@@ -511,6 +513,13 @@ export interface StubEmitters extends StubAutoModeSupportEmit {
   helmChanged(push: HelmChangedPush): void;
   /** One Pod's whole slash-command list, as main pushes it. */
   podCommands(push: PodCommandsPush): void;
+  /**
+   * One Pod's CLI-reported permission mode, as main pushes it. Delivers `push`
+   * to every live `on.podPermissionMode` subscriber, synchronously, as the
+   * same object; a stub never emitted to delivers nothing, and
+   * `listenerCount('podPermissionMode')` reports the live subscriber count.
+   */
+  podPermissionMode(push: PodPermissionModePush): void;
 }
 
 /**
@@ -753,6 +762,7 @@ export function stubOrcastrateApi(overrides: StubApiOverrides = {}): StubOrcastr
       helmChanged: subscribe<HelmChangedPush>('helmChanged'),
       podCommands: subscribe<PodCommandsPush>('podCommands'),
       autoModeSupport: subscribe<AutoModeSupportPush>('autoModeSupport'),
+      podPermissionMode: subscribe<PodPermissionModePush>('podPermissionMode'),
       ...overrides.on,
     },
 
@@ -765,6 +775,7 @@ export function stubOrcastrateApi(overrides: StubApiOverrides = {}): StubOrcastr
       helmChanged: (push) => emitTo('helmChanged', push),
       podCommands: (push) => emitTo('podCommands', push),
       autoModeSupport: (push) => emitTo('autoModeSupport', push),
+      podPermissionMode: (push) => emitTo('podPermissionMode', push),
     },
 
     failInvoke(channelKey, error) {

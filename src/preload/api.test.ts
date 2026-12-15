@@ -264,6 +264,7 @@ describe('push subscriptions', () => {
     ['helmChanged', EVENT_CHANNELS.helmChanged],
     ['podCommands', EVENT_CHANNELS.podCommands],
     ['autoModeSupport', EVENT_CHANNELS.autoModeSupport],
+    ['podPermissionMode', EVENT_CHANNELS.podPermissionMode],
   ] as const;
 
   for (const [name, channel] of subscriptions) {
@@ -426,6 +427,7 @@ describe('push subscriptions', () => {
     api.on.helmChanged(() => {});
     api.on.podCommands(() => {});
     api.on.autoModeSupport(() => {});
+    api.on.podPermissionMode(() => {});
 
     expect([...ipc.listeners.keys()].sort()).toEqual(
       [...Object.values(EVENT_CHANNELS)].sort(),

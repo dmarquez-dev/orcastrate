@@ -46,9 +46,9 @@ describe('the frozen channel constants themselves', () => {
     expect(new Set(values).size).toBe(values.length);
   });
 
-  it('declares exactly 8 push channels, all with distinct wire names', () => {
+  it('declares exactly 9 push channels, all with distinct wire names', () => {
     const values = Object.values(EVENT_CHANNELS);
-    expect(Object.keys(EVENT_CHANNELS).length).toBe(8);
+    expect(Object.keys(EVENT_CHANNELS).length).toBe(9);
     expect(new Set(values).size).toBe(values.length);
   });
 
@@ -67,6 +67,10 @@ describe('the frozen channel constants themselves', () => {
   it("names the slash-command pull 'pod:commands', distinct from its push", () => {
     expect(INVOKE_CHANNELS.podCommands).toBe('pod:commands');
     expect(EVENT_CHANNELS.podCommands).toBe('push:podCommands');
+  });
+
+  it("names the CLI-reported permission-mode push 'push:podPermissionMode'", () => {
+    expect(EVENT_CHANNELS.podPermissionMode).toBe('push:podPermissionMode');
   });
 
   // A wire name colliding across the two constant objects would let a push
@@ -146,7 +150,10 @@ describe('push channels (criterion 2)', () => {
     // answers `supportedCommands`, exactly as the real query would, rather
     // than from calling a push sink by hand. `push:autoModeSupport` comes the
     // same way: the session answers `supportedModels` with an entry for the
-    // model the fixture's `system`/`init` names.
+    // model the fixture's `system`/`init` names. `push:podPermissionMode`
+    // comes from the fixture too: fixture 01's init reports `bypassPermissions`
+    // to a Pod `openPod` creates in `'default'`, so main writes the reported
+    // mode to the row and pushes it.
     const h = harness({
       supportedCommands: () => async () => [
         { name: 'review', description: 'Review a diff', argumentHint: '', aliases: [] },
