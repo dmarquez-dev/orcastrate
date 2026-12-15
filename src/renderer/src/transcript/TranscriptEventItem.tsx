@@ -44,6 +44,13 @@ function Labelled({ label, children }: { label: string; children?: ReactNode }) 
   );
 }
 
+/**
+ * EXACT TEXT of the second line under a banner whose stored `data` carries
+ * `prevent_continuation: true`: the CLI stopped after that message, and this
+ * says so in words.
+ */
+const BANNER_STOPPED_NOTE = 'Claude Code stopped after this message.';
+
 const DIVIDER_COPY: Record<ConversationBoundarySubtype, string> = {
   [CONVERSATION_CLEARED_SUBTYPE]: CONVERSATION_CLEARED_DIVIDER,
   [CONVERSATION_COMPACTED_SUBTYPE]: CONVERSATION_COMPACTED_DIVIDER,
@@ -205,7 +212,10 @@ function EventBody({
       // predicate, so the row the default mode keeps is exactly the row drawn
       // as a banner. The level is carried in words by the label and only
       // secondarily by colour; the content is a text child, never parsed as
-      // markup, and no level announces itself as an alert.
+      // markup, and no level announces itself as an alert. A banner the CLI
+      // stopped after (`banner.stopped`) gets a second, muted line under the
+      // content saying so, at every level: never the warning colour and never
+      // an alert.
       const banner = informationalBannerOf(payload);
       if (banner !== null) {
         // Typed by the level union, so an added or removed level fails to
@@ -225,6 +235,9 @@ function EventBody({
             >
               {banner.content}
             </p>
+            {banner.stopped ? (
+              <p className={`${styles.eventText} ${styles.muted}`}>{BANNER_STOPPED_NOTE}</p>
+            ) : null}
           </Labelled>
         );
       }

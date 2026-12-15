@@ -237,13 +237,20 @@ export function makeConversationBoundaryEvent(
  * store breaks this fixture at compile time rather than leaving it agreeing
  * with the renderer about a shape the router no longer writes. Both carriers
  * read the marker's single definition; neither is spelled out here.
+ *
+ * `options.preventContinuation`, when given, is stored as the CLI's own
+ * `prevent_continuation` field in `data`, as the router keeps it when the CLI
+ * sent it. Left out, `data` carries no such key, exactly as before the option
+ * existed.
  */
 export function makeInformationalBannerEvent(
   seq: Seq,
   level: InformationalLevel,
   content: string,
   overrides: Partial<NormalizedEvent> = {},
+  options: { readonly preventContinuation?: boolean } = {},
 ): NormalizedEvent {
+  const { preventContinuation } = options;
   const payload: InformationalBannerPayload = {
     type: 'system',
     subtype: INFORMATIONAL_BANNER_SUBTYPE,
@@ -254,6 +261,7 @@ export function makeInformationalBannerEvent(
       content,
       uuid: `informational-uuid-${seq}`,
       session_id: 'session-1',
+      ...(preventContinuation === undefined ? {} : { prevent_continuation: preventContinuation }),
       subtypeMarker: INFORMATIONAL_BANNER_SUBTYPE,
     },
   };

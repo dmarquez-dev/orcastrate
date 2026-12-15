@@ -566,7 +566,7 @@ describe('an informational banner the lane router marked is visible, in place', 
 
   it.each([...INFORMATIONAL_LEVELS])('reads a %s banner on the subtype carrier alone', (level) => {
     const payload = system(INFORMATIONAL_BANNER_SUBTYPE, { level, content: `a ${level} banner` });
-    expect(informationalBannerOf(payload)).toEqual({ level, content: `a ${level} banner` });
+    expect(informationalBannerOf(payload)).toEqual({ level, content: `a ${level} banner`, stopped: false });
   });
 
   it('reads the marker on the data carrier alone, because over-showing is the safe way to be wrong', () => {
@@ -578,6 +578,7 @@ describe('an informational banner the lane router marked is visible, in place', 
     expect(informationalBannerOf(payload)).toEqual({
       level: 'notice',
       content: 'carried by data alone',
+      stopped: false,
     });
   });
 
@@ -596,6 +597,7 @@ describe('an informational banner the lane router marked is visible, in place', 
       expect(informationalBannerOf(payload), other).toEqual({
         level: 'warning',
         content: 'the subtype carrier answers',
+        stopped: false,
       });
     }
   });
@@ -762,7 +764,7 @@ describe('an informational banner the lane router marked is visible, in place', 
     const before = structuredClone(event);
     const first = informationalBannerOf(event.payload);
     const second = informationalBannerOf(event.payload);
-    expect(first).toEqual({ level: 'notice', content: 'n' });
+    expect(first).toEqual({ level: 'notice', content: 'n', stopped: false });
     expect(second).toEqual(first);
     expect(second).not.toBe(first);
     expect(event).toEqual(before);
@@ -773,6 +775,146 @@ describe('an informational banner the lane router marked is visible, in place', 
     for (const data of odd) {
       expect(() => informationalBannerOf(system(INFORMATIONAL_BANNER_SUBTYPE, data))).not.toThrow();
       expect(informationalBannerOf(system(INFORMATIONAL_BANNER_SUBTYPE, data))).toBeNull();
+    }
+  });
+
+  /**
+   * `stopped` is the CLI's `prevent_continuation`, read as an OWN data property
+   * holding the boolean `true` and as nothing else. Every case below carries
+   * the marker, a visible level and non-empty content, so the one field the
+   * case varies is the only thing deciding `stopped`.
+   */
+  const markedData = (): Record<string, unknown> => ({
+    subtypeMarker: INFORMATIONAL_BANNER_SUBTYPE,
+    level: 'warning',
+    content: 'c',
+  });
+
+  it('returns stopped true when data has its own prevent_continuation set to the boolean true', () => {
+    const payload = system(INFORMATIONAL_BANNER_SUBTYPE, { ...markedData(), prevent_continuation: true });
+    expect(informationalBannerOf(payload)).toEqual({ level: 'warning', content: 'c', stopped: true });
+  });
+
+  it('returns stopped false when prevent_continuation is the boolean false', () => {
+    const payload = system(INFORMATIONAL_BANNER_SUBTYPE, { ...markedData(), prevent_continuation: false });
+    expect(informationalBannerOf(payload)).toEqual({ level: 'warning', content: 'c', stopped: false });
+  });
+
+  it('returns stopped false when prevent_continuation is absent', () => {
+    const data = markedData();
+    expect(Object.hasOwn(data, 'prevent_continuation')).toBe(false);
+    expect(informationalBannerOf(system(INFORMATIONAL_BANNER_SUBTYPE, data))).toEqual({
+      level: 'warning',
+      content: 'c',
+      stopped: false,
+    });
+  });
+
+  it('returns stopped false when prevent_continuation is the string "true"', () => {
+    const payload = system(INFORMATIONAL_BANNER_SUBTYPE, { ...markedData(), prevent_continuation: 'true' });
+    expect(informationalBannerOf(payload)).toEqual({ level: 'warning', content: 'c', stopped: false });
+  });
+
+  it('returns stopped false when prevent_continuation is the number 1', () => {
+    const payload = system(INFORMATIONAL_BANNER_SUBTYPE, { ...markedData(), prevent_continuation: 1 });
+    expect(informationalBannerOf(payload)).toEqual({ level: 'warning', content: 'c', stopped: false });
+  });
+
+  it('returns stopped false when prevent_continuation true is inherited through the prototype', () => {
+    const data: object = Object.assign(Object.create({ prevent_continuation: true }), markedData());
+    // Positive control: an ordinary read does see the inherited `true`.
+    expect(Reflect.get(data, 'prevent_continuation')).toBe(true);
+    expect(informationalBannerOf(system(INFORMATIONAL_BANNER_SUBTYPE, data))).toEqual({
+      level: 'warning',
+      content: 'c',
+      stopped: false,
+    });
+  });
+
+  it('returns stopped false when prevent_continuation is an own getter returning true, and never runs the getter', () => {
+    let getterCalls = 0;
+    const data = markedData();
+    Object.defineProperty(data, 'prevent_continuation', {
+      enumerable: true,
+      get: () => {
+        getterCalls += 1;
+        return true;
+      },
+    });
+    expect(informationalBannerOf(system(INFORMATIONAL_BANNER_SUBTYPE, data))).toEqual({
+      level: 'warning',
+      content: 'c',
+      stopped: false,
+    });
+    expect(getterCalls).toBe(0);
+    // Positive control: an ordinary read does run the getter, and it says `true`.
+    expect(Reflect.get(data, 'prevent_continuation')).toBe(true);
+    expect(getterCalls).toBe(1);
+  });
+
+  it('returns null, as without it, for every non-banner case that also carries prevent_continuation true', () => {
+    const cases: readonly [string, EventPayload][] = [
+      ['not system', { type: 'thinking', text: 'informational_banner' }],
+      [
+        'no marker on either carrier',
+        system('informational', {
+          type: 'system',
+          subtype: 'informational',
+          level: 'warning',
+          content: 'c',
+          prevent_continuation: true,
+        }),
+      ],
+      [
+        'another Orcastrate marker on the subtype carrier',
+        system(CONVERSATION_CLEARED_SUBTYPE, { ...markedData(), prevent_continuation: true }),
+      ],
+      [
+        'level info',
+        system(INFORMATIONAL_BANNER_SUBTYPE, { ...markedData(), level: 'info', prevent_continuation: true }),
+      ],
+      [
+        'no level',
+        system(INFORMATIONAL_BANNER_SUBTYPE, {
+          subtypeMarker: INFORMATIONAL_BANNER_SUBTYPE,
+          content: 'c',
+          prevent_continuation: true,
+        }),
+      ],
+      [
+        'empty content',
+        system(INFORMATIONAL_BANNER_SUBTYPE, { ...markedData(), content: '', prevent_continuation: true }),
+      ],
+      [
+        'non-string content',
+        system(INFORMATIONAL_BANNER_SUBTYPE, { ...markedData(), content: 7, prevent_continuation: true }),
+      ],
+    ];
+    for (const [label, payload] of cases) {
+      expect(informationalBannerOf(payload), label).toBeNull();
+    }
+  });
+
+  it('the router-shaped banner fixture built with preventContinuation stores it as prevent_continuation in data', () => {
+    for (const preventContinuation of [true, false]) {
+      const payload = makeInformationalBannerEvent(1, 'warning', 'c', {}, { preventContinuation }).payload;
+      if (payload.type !== 'system') throw new Error(`fixture with ${preventContinuation} is not a system event`);
+      expect(payload.subtype).toBe(INFORMATIONAL_BANNER_SUBTYPE);
+      expect(payload.data).toEqual({
+        type: 'system',
+        subtype: 'informational',
+        level: 'warning',
+        content: 'c',
+        uuid: 'informational-uuid-1',
+        session_id: 'session-1',
+        prevent_continuation: preventContinuation,
+        subtypeMarker: INFORMATIONAL_BANNER_SUBTYPE,
+      });
+      expect(informationalBannerOf(payload)).toEqual({
+        level: 'warning',
+        content: 'c',
+        stopped: preventContinuation,
+      });
     }
   });
 });
