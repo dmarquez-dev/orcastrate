@@ -137,7 +137,7 @@ describe('a podPermissionMode push that changes nothing', () => {
     store.stop();
   });
 
-  it('leaves the state the same object for a deleted Pod, before and after a held pods.list answer puts it back in the list', async () => {
+  it('leaves the state the same object for a deleted Pod, before and after a held pods.list answer that still lists it resolves', async () => {
     const held = deferred<IpcResult<Pod[]>>();
     let listCalls = 0;
     const api = stubOrcastrateApi({
@@ -164,15 +164,12 @@ describe('a podPermissionMode push that changes nothing', () => {
 
     held.resolve({ ok: true, value: [POD_A, POD_B] });
     await refreshing;
-    // Precondition: the late answer brought the deleted Pod back into the list,
-    // so only the deleted-Pod rule stands between the push and its row.
-    expect(store.getState().pods.map((pod) => pod.id)).toContain('a');
+    // The late answer still lists Pod a, and the deleted Pod stays out of the list.
+    expect(store.getState().pods.map((pod) => pod.id)).not.toContain('a');
 
     const afterRelease = store.getState();
     api.emit.podPermissionMode({ podId: 'a', permissionMode: 'bypassPermissions' });
-    // Soft, so the final check below is still reached when this identity check fails.
-    expect.soft(store.getState()).toBe(afterRelease);
-    expect(podOf(store, 'a').permissionMode).toBe('default');
+    expect(store.getState()).toBe(afterRelease);
     store.stop();
   });
 });

@@ -250,9 +250,12 @@ export class WorkspaceStateStore {
   private readonly podCommandsPushes = new Map<PodId, number>();
   /**
    * Every Pod `deletePod` has removed. A late answer or push for one of them
-   * must not re-create the record the delete just cleared, so `patchRuntime`
-   * refuses writes for these ids. Pod ids are never reused, so an entry lives
-   * as long as the store.
+   * must not re-create the runtime record or the Pod row the delete just
+   * cleared, so these ids are refused by `patchRuntime` (runtime writes), by
+   * `refreshPods` (which drops them from a `pods.list` answer) and by
+   * `applyPod` (row writes from action answers). `onPodPermissionMode`,
+   * `openPod` and `setActivePod` check them as well. Pod ids are never
+   * reused, so an entry lives as long as the store.
    */
   private readonly deletedPods = new Set<PodId>();
 
@@ -625,9 +628,11 @@ export class WorkspaceStateStore {
    * it from the row. The rules, in the order they are checked:
    *
    *   1. A push for a Pod `deletePod` has removed commits nothing. This is
-   *      checked first, by this handler itself, because the row write does not
-   *      pass through `patchRuntime`, and a late `pods.list` answer requested
-   *      before the delete can put the deleted Pod back in `pods`.
+   *      checked first, by this handler itself, as defence in depth: the row
+   *      write does not pass through `patchRuntime`, and although the row
+   *      writers already refuse deleted ids (`refreshPods` drops them from a
+   *      `pods.list` answer, `applyPod` refuses their rows), this rule does
+   *      not rest on that.
    *   2. A push for a Pod `state.pods` does not hold commits nothing. Absence
    *      is a legitimate state (the list may not have answered yet), so it is
    *      an early return, not an error.
@@ -678,20 +683,25 @@ export class WorkspaceStateStore {
           store.update((state) => ({ ...state, podsPhase: 'error', podsError: result.error }));
           return result;
         }
+        // A Pod `deletePod` removed while this list was in flight is dropped
+        // from the answer, so the late answer cannot put its tab back. The
+        // state, the first-tab pick and the resolved value all read this one
+        // filtered list.
+        const pods = result.value.filter((pod) => !store.deletedPods.has(pod.id));
         store.update((state) => ({
           ...state,
           podsPhase: 'ready',
           podsError: null,
-          pods: result.value,
+          pods,
         }));
         // First list with nothing selected: open the leftmost tab, so the app
         // does not start on a blank workspace. A later refresh never steals
         // the user's selection, because `activePodId` is no longer null.
         if (store.state.activePodId === null) {
-          const first = orderPods(result.value)[0];
+          const first = orderPods(pods)[0];
           if (first !== undefined) store.actions.setActivePod(first.id);
         }
-        return result;
+        return { ok: true, value: pods };
       },
 
       async createPod(req: CreatePodRequest): Promise<ActionResult<Pod>> {
@@ -782,10 +792,11 @@ export class WorkspaceStateStore {
        * to it in this layer. A failure is resolved as the bridge's own
        * `IpcError` and applies nothing. A success is applied to the Pod list
        * unless `deletePod` removed the Pod while the open was in flight: the
-       * tombstone is read AFTER the open resolves, because `applyPod` appends
-       * a Pod the list does not hold and would bring the deleted row back. The
-       * result resolves unchanged either way. The composer's fields are not
-       * touched.
+       * tombstone is read AFTER the open resolves, for the id the open was
+       * asked for. `applyPod` refuses a deleted id too, by the id the answer
+       * carries; this check keys the refusal to the requested Pod as well.
+       * The result resolves unchanged either way. The composer's fields are
+       * not touched.
        */
       async openPod(podId: PodId): Promise<ActionResult<Pod>> {
         const api = store.api;
@@ -1198,7 +1209,14 @@ export class WorkspaceStateStore {
 
   // --- internals -----------------------------------------------------------
 
+  /**
+   * Writes a Pod returned by an action onto its row, appending it when the
+   * list does not hold it. A Pod `deletePod` has removed is refused: the state
+   * stays the same object and no listener fires, so a late answer for a
+   * deleted Pod cannot bring its row back.
+   */
   private applyPod(pod: Pod): void {
+    if (this.deletedPods.has(pod.id)) return;
     this.update((state) => ({
       ...state,
       pods: state.pods.some((candidate) => candidate.id === pod.id)
