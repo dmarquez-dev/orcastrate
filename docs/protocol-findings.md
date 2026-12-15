@@ -357,6 +357,41 @@ on the fixture prints 0, for the four commands tried — `/context`, `/model`,
 `/effort` and `/theme`. The same key form finds the six `thinking_tokens` lines,
 so the 0 is not a mis-shaped predicate.
 
+**The bundled CLI never sends `local_command_output`.** The `claude.exe` in
+`@anthropic-ai/claude-agent-sdk-win32-x64` 0.3.235 (CLI 2.1.235) holds
+`local_command_output` 8 times, and none of them builds such a message. Four
+are inside the context-stats keys `local_command_output_tokens` and
+`local_command_output_percent`, a string-table copy and a source copy of each.
+Two are the SDK message schema's declaration,
+`subtype:wt("local_command_output")`, described as "Output from a local slash
+command (e.g. /voice, /usage)", and its string constant. Two are the inbound
+message adapter's case, `if(e.subtype==="local_command_output")`, which
+consumes such a message, and its string constant. What the CLI does send for a
+local command is visible in its conversion of its own messages to SDK messages:
+a `system/local_command` message whose content carries `<local-command-stdout>`
+or `<local-command-stderr>` has those tags stripped and becomes an `assistant`
+message with `stop_reason` `end_turn` and `parent_tool_use_id` null, logged as
+`[engine] yield-twin assistant (local_command)`. That is the `<synthetic>`
+`assistant` line 08 records for each of the four commands. To re-check after a
+CLI upgrade, run these from the repository root in Git Bash. The first prints
+8 for 0.3.235:
+`grep -a -o 'local_command_output' node_modules/@anthropic-ai/claude-agent-sdk-win32-x64/claude.exe | wc -l`.
+The emit-shaped pattern prints 0:
+`grep -a -o 'type:"system",subtype:"local_command_output"' node_modules/@anthropic-ai/claude-agent-sdk-win32-x64/claude.exe | wc -l`.
+The positive control is the same pattern with `compact_boundary`, a subtype
+the CLI does send, in place of `local_command_output`; it prints 7:
+`grep -a -o 'type:"system",subtype:"compact_boundary"' node_modules/@anthropic-ai/claude-agent-sdk-win32-x64/claude.exe | wc -l`.
+Not all 7 are emits: 4 of the 7 build the SDK message, whose keys are
+snake-case (`compact_metadata`), and 3 build the CLI's internal message, which
+carries `content:"Conversation compacted"`; one of those 3 is in the inbound
+message adapter. So while the control prints 7, the pattern's shape finds the
+SDK message of a subtype the CLI does send. A count other than 8, or an
+emit-shaped count above 0, means the CLI changed and this paragraph needs
+re-checking. A control count other than 7, and above all 0, means the pattern
+no longer matches how the CLI builds messages, which a new minifier or build can
+change; the emit-shaped 0 then shows nothing, and this paragraph's conclusion
+cannot be drawn from it until the pattern is re-derived.
+
 **The skill turn ran the model and echoed nothing.** It is a `system/init`, six
 `system` `thinking_tokens` lines, an `assistant` `thinking` block with empty
 text, the text reply, and a `result` with `terminal_reason` `completed`. The
