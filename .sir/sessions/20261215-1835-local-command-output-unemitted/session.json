@@ -1,0 +1,67 @@
+{
+  "id": "20261215-1835-local-command-output-unemitted",
+  "name": "local-command-output-unemitted",
+  "scope": "small",
+  "status": "WRAPPED",
+  "started": "2026-12-15T18:35:09Z",
+  "ended": "2026-12-15T19:24:43Z",
+  "pushed": true,
+  "parent": null,
+  "children": [],
+  "integration": "pr",
+  "branchType": "docs",
+  "criteria": [
+    "C1: `docs/protocol-findings.md` gains one paragraph placed after the paragraph that opens '**Four commands bypassed the model loop, and none sent `local_command_output`.**' (line 349 at base 42ee4fb) and before the one that opens '**The skill turn ran the model and echoed nothing.**'. It states that the CLI bundled in `@anthropic-ai/claude-agent-sdk-win32-x64` 0.3.235 never sends `system/local_command_output`. It accounts for all 8 occurrences of `local_command_output` in that package's `claude.exe`: 4 inside the context-stats keys `local_command_output_tokens` and `local_command_output_percent`, 2 for the SDK message schema's declaration, and 2 for the inbound message adapter's case. It also states that the CLI's conversion to SDK messages turns a `system/local_command` message carrying `<local-command-stdout>` or `<local-command-stderr>` into a synthetic `assistant` message, which is the `<synthetic>` line 08 records.",
+    "C2: The C1 paragraph gives a re-check recipe for a CLI upgrade: (a) a count of `local_command_output` in `claude.exe`, expected 8 for 0.3.235; (b) a count of an emit-shaped pattern, `type:\"system\",subtype:\"local_command_output\"`, expected 0; (c) a positive control, the same pattern with `compact_boundary` in place of the subtype, `type:\"system\",subtype:\"compact_boundary\"`, expected 7, which shows the pattern finds a subtype the CLI does send, with the paragraph saying that 4 of the 7 build SDK messages and 3 build the CLI's internal messages; no other form of the control is quoted. Each command is quoted exactly as it runs in Git Bash from the repository root, and prints the number the paragraph says (the reviewer reproduces each).",
+    "C3: In `src/main/lane/lane-router.ts`, the docblock sentences from 'This mapping rests on the' through 'turns sent their output as synthetic `assistant` messages instead.' (lines 555-559 at base) are rewritten. The new text says the bundled CLI never sends `local_command_output` and sends a local command's output as a synthetic `assistant` message instead, and that the mapping is kept because the SDK declares the type. Every changed line in `git diff 42ee4fb -- src/main/lane/lane-router.ts` is a comment line inside the docblock paragraph that opens '`local_command_output` is the output of a local slash command' (line 546 at base). No code line changes.",
+    "C4: No line added in either file cites a session id, a task id, a backlog row id such as F3, or a `.sir/` path. `git diff 42ee4fb -- docs/protocol-findings.md src/main/lane/lane-router.ts | grep '^+' | grep -cE '[.]sir/|2026[0-9]{4}-[0-9]{4}|\\bF[0-9]\\b|\\bT[0-9]+\\b'` prints 0. The added text uses no line-number citation into `lane-router.ts`; it names symbols instead.",
+    "C5: Outside the session's own `.sir/` records, the change touches exactly `docs/protocol-findings.md` and `src/main/lane/lane-router.ts` (`git status --porcelain`, run by the orchestrator or reviewer). `npm run typecheck` exits 0, and `npx vitest run tests/router` passes with the same file and test counts as at base (12 files, 358 tests, measured in this session at 42ee4fb)."
+  ],
+  "runs": [
+    {
+      "phase": "small",
+      "cc": "2ae4653a-fae7-4606-b02b-d83607f524c0",
+      "sir": "1.0.62",
+      "started": "2026-12-15T18:35:09Z",
+      "ended": "2026-12-15T19:24:43Z",
+      "outcome": "complete"
+    }
+  ],
+  "escalations": [
+    {
+      "id": "E1",
+      "taskId": "T1",
+      "question": "C2(c) contradicts itself: 'the same pattern with `compact_boundary` in place of the subtype' (`type:\"system\",subtype:\"compact_boundary\"`) prints 7, while the expected figure 3 holds only for the `,session_id`-suffixed form the paragraph quotes. Which control should C2 name?",
+      "reason": "ambiguous",
+      "resolved": true,
+      "answer": "Amend C2(c) to the bare swap, expected 7, and fix now (recommended option), asked at Gate 3. The same answer fixes now the docblock-version contract gap and the three correctness risks, in one revision round.",
+      "options": [
+        {
+          "summary": "Amend C2(c) to the bare swap, expected 7, and fix now: the paragraph quotes the bare form as the control, says which of the 7 build SDK messages, and drops the `,session_id` form and its 'carries next' clause",
+          "rationale": "The control then differs from pattern (b) only in the subtype, which is what a control of (b) should be, and the inaccurate 'carries next' clause goes with it. Costs one revision round.",
+          "evidence": { "kind": "judgment" }
+        },
+        {
+          "summary": "Amend C2(c) to name the `,session_id` form, expected 3, and leave the paragraph as it is",
+          "rationale": "Matches what the orchestrator measured and the paragraph already quotes; every match is also a match of the bare form, so it still shows the shape finds an emitted subtype. No revision round.",
+          "evidence": { "kind": "repo", "sources": ["docs/protocol-findings.md"] }
+        },
+        {
+          "summary": "Rule C2 met as written, reading 'expected 3' as governing and 'same pattern' as loose wording",
+          "rationale": "No change, but it records a met verdict against a criterion whose letter the reviewer showed cannot hold.",
+          "evidence": { "kind": "judgment" }
+        }
+      ]
+    }
+  ],
+  "amendments": [
+    {
+      "id": "A1",
+      "escalation": "E1",
+      "criterion": "C2",
+      "before": "(c) a positive control, the same pattern with `compact_boundary` in place of the subtype, expected 3, which shows the pattern finds a subtype the CLI does send.",
+      "after": "(c) a positive control, the same pattern with `compact_boundary` in place of the subtype, `type:\"system\",subtype:\"compact_boundary\"`, expected 7, which shows the pattern finds a subtype the CLI does send, with the paragraph saying that 4 of the 7 build SDK messages and 3 build the CLI's internal messages; no other form of the control is quoted."
+    }
+  ],
+  "metrics": { "userInteractions": 2, "escalationsRaised": 1, "reviewRounds": 2 }
+}

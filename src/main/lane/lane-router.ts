@@ -552,11 +552,15 @@ class LaneRouterImpl implements LaneRouter {
    * the message keeps the ordinary Matriarch `system` event below. The
    * `assistant_text` goes through `emit`, so it also counts as Matriarch text
    * for the bypassed-turn test in `routeResult`: the command's result does not
-   * repeat what its local output already showed. This mapping rests on the
-   * SDK's `SDKLocalCommandOutputMessage` declaration alone: no capture in
-   * `tests/fixtures/protocol` records a `local_command_output` message.
-   * `08-slash-commands.ndjson`'s `/context`, `/model`, `/effort` and `/theme`
-   * turns sent their output as synthetic `assistant` messages instead.
+   * repeat what its local output already showed. The CLI bundled with the SDK
+   * at 0.3.235 (CLI 2.1.235) never sends `local_command_output`: it sends a
+   * local command's output as a synthetic `assistant` message instead, as
+   * `08-slash-commands.ndjson` records for `/context`, `/model`, `/effort` and
+   * `/theme`. That was measured on that version, and an upgrade can change
+   * it; `docs/protocol-findings.md` gives the evidence from the CLI binary and
+   * the commands to re-check it. The mapping is kept because the SDK declares
+   * the type, so a CLI that does send it with a non-empty string `content` has
+   * that string shown as text rather than as a bare `system` event.
    *
    * `compact_boundary` (the SDK's `SDKCompactBoundaryMessage`, emitted on
    * /compact, manual or automatic) is a conversation boundary: ONE Matriarch
