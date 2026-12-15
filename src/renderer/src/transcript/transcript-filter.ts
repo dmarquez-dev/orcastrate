@@ -390,10 +390,20 @@ const OTHER_ORCASTRATE_MARKERS: readonly string[] = [
   STARTUP_RECONCILIATION_SUBTYPE,
 ];
 
-/** What a banner row shows. A NEW object per call; never the stored data. */
+/**
+ * What a banner row shows. A NEW object per call; never the stored data.
+ *
+ * `stopped` is `true` exactly when the stored `data` has an OWN data property
+ * `prevent_continuation` whose value is the boolean `true` — the CLI's word
+ * that execution stops after this message (a Stop hook denied continuation,
+ * say). It is `false` for every other value or shape of that field: `false`,
+ * absent, the string `"true"`, the number `1`, a property inherited through
+ * the prototype, or an own getter (which is never run).
+ */
 export interface InformationalBanner {
   readonly level: InformationalLevel;
   readonly content: string;
+  readonly stopped: boolean;
 }
 
 /**
@@ -414,7 +424,11 @@ export interface InformationalBanner {
  * is an object whose own `subtypeMarker` is the banner marker. Not marked ->
  * `null`. Marked: `data.level` must equal one of `INFORMATIONAL_LEVELS` and
  * `data.content` must be a non-empty string, or `null`. Then `{ level,
- * content }`.
+ * content, stopped }`, where `stopped` is `true` exactly when `data` has an
+ * own data property `prevent_continuation` holding the boolean `true` (read
+ * through its descriptor, so an own getter is never run and reads as
+ * `false`), and `false` otherwise. `stopped` is read last and never decides
+ * whether the result is `null`.
  *
  * WHY THIS ONE IS PERMISSIBLE. The marker it reads is written only by
  * Orcastrate's own lane router, on its route for a CLI `informational` banner
@@ -423,10 +437,10 @@ export interface InformationalBanner {
  * equals the marker is refused as `malformed` (`routeSystem`), and a
  * `subtypeMarker` key the CLI sent is stripped from stored `data` (`cliData`).
  * So the marker cannot change without this repository changing it. The CLI's
- * own words — the `informational` subtype, a level — are read ONLY after the
- * marker matched, never to decide whether it matched: an unmarked
- * `informational` event, whatever its level, is hidden like any other CLI
- * subtype.
+ * own words — the `informational` subtype, a level, `prevent_continuation` —
+ * are read ONLY after the marker matched, never to decide whether it matched:
+ * an unmarked `informational` event, whatever its level, is hidden like any
+ * other CLI subtype.
  *
  * WHY IT IS WORTH AN EXEMPTION. The banner is what the CLI shows the user
  * when it has something to say outside the turn — most pointedly a
@@ -461,7 +475,8 @@ export function informationalBannerOf(
   if (level === undefined) return null;
   const content = ownField(fields, 'content');
   if (typeof content !== 'string' || content.length === 0) return null;
-  return { level, content };
+  const stopped = ownField(fields, 'prevent_continuation') === true;
+  return { level, content, stopped };
 }
 
 /** An OWN field of `fields`, read from its property descriptor, so no getter runs. */

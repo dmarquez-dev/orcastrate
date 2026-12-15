@@ -572,9 +572,12 @@ class LaneRouterImpl implements LaneRouter {
    * event below, carrying no marker. Either way the event lands on the
    * Matriarch: `tool_use_id` is kept in `data` and never used to resolve a
    * lane, even when it names a registered Calf's dispatch, and
-   * `prevent_continuation` is kept in `data` and not acted on. The banner
-   * event is pushed directly, not through `emit`, so it never counts as
-   * Matriarch text and opens, closes, registers or materializes no lane.
+   * `prevent_continuation` is kept in `data` and not acted on by this
+   * router; the renderer's transcript filter (`informationalBannerOf`) reads
+   * it from a banner event's `data`, and a boolean `true` there draws a
+   * stopped note under the banner row. The banner event is pushed directly,
+   * not through `emit`, so it never counts as Matriarch text and opens,
+   * closes, registers or materializes no lane.
    *
    * REFUSED SUBTYPES. Some subtypes are markers only Orcastrate may write, and
    * a CLI line whose `subtype` EQUALS one is kept as ONE Matriarch `malformed`

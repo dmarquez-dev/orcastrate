@@ -6,8 +6,9 @@
  *
  * The LABELS are pinned here as literals on purpose: the component reads them
  * from the shared module, and a test that compared the shared constant with
- * itself would pass whatever the constant said. The MARKER is read from the
- * shared module and never spelled out in this file.
+ * itself would pass whatever the constant said. The STOPPED NOTE is pinned as a
+ * literal for the same reason: the component reads it from its own constant.
+ * The MARKER is read from the shared module and never spelled out in this file.
  *
  * CLASS CHECKS AND THE CSS-MODULE PROXY. CSS processing is off under vitest, so
  * `styles.<key>` is a Proxy that returns a string for ANY key and can never
@@ -64,6 +65,23 @@ function contentElementOf(row: HTMLElement, what: string): Element {
   return element;
 }
 
+/** EXACT TEXT of the line under a banner the CLI stopped after. */
+const STOPPED_NOTE = 'Claude Code stopped after this message.';
+
+/**
+ * The two elements carrying `styles.eventText` in a stopped banner's `row`, in
+ * document order: the content, then the stopped note.
+ */
+function stoppedParagraphsOf(row: HTMLElement, what: string): { content: Element; note: Element } {
+  const found = row.getElementsByClassName(classOf('eventText'));
+  expect(found.length, `${what}: elements carrying styles.eventText`).toBe(2);
+  const content = found.item(0);
+  if (content === null) throw new Error(`${what}: no content element carries styles.eventText`);
+  const note = found.item(1);
+  if (note === null) throw new Error(`${what}: no stopped-note element carries styles.eventText`);
+  return { content, note };
+}
+
 const CASES: readonly { level: InformationalLevel; label: string }[] = [
   { level: 'notice', label: 'Notice' },
   { level: 'suggestion', label: 'Suggestion' },
@@ -78,6 +96,31 @@ describe.each(CASES)('the $level banner', ({ level, label }) => {
     expect(row.textContent).toBe(`${label}${content}`);
     expect(row.querySelector('pre')).toBeNull();
     expect(row.textContent).not.toContain('System:');
+  });
+
+  it('when stopped, reads exactly the label, the content and then the stopped note', () => {
+    const content = `A ${level} from a Stop hook.`;
+    const row = renderRow(
+      makeInformationalBannerEvent(8, level, content, {}, { preventContinuation: true }),
+    );
+
+    expect(row.textContent).toBe(`${label}${content}Claude Code stopped after this message.`);
+    const { content: contentElement, note } = stoppedParagraphsOf(row, level);
+    expect(contentElement.textContent).toBe(content);
+    expect(note.textContent).toBe(STOPPED_NOTE);
+    expect(note.tagName).toBe('P');
+    expect(contentElement.nextElementSibling).toBe(note);
+  });
+
+  it('when prevent_continuation is false, reads exactly the label and the content, with no note', () => {
+    const content = `A ${level} the CLI did not stop after.`;
+    const row = renderRow(
+      makeInformationalBannerEvent(9, level, content, {}, { preventContinuation: false }),
+    );
+
+    expect(row.textContent).toBe(`${label}${content}`);
+    expect(contentElementOf(row, level).textContent).toBe(content);
+    expect(within(row).queryByText(STOPPED_NOTE)).toBeNull();
   });
 });
 
@@ -127,6 +170,45 @@ describe('the banner row', () => {
 
     const alerting = CASES.filter(({ level }, index) => {
       const row = renderRow(makeInformationalBannerEvent(21 + index, level, `${level} text`));
+      return within(row).queryAllByRole('alert').length > 0;
+    }).map(({ level }) => level);
+    expect(alerting).toEqual([]);
+  });
+
+  it('the stopped note is muted and never the warning colour, at every level', () => {
+    const muted = classOf('muted');
+    const warningClass = classOf('bannerWarning');
+
+    const notes = CASES.map(({ level }, index) => {
+      const row = renderRow(
+        makeInformationalBannerEvent(31 + index, level, `${level} text`, {}, { preventContinuation: true }),
+      );
+      return { level, ...stoppedParagraphsOf(row, level) };
+    });
+
+    for (const { level, note } of notes) {
+      expect(note.classList.contains(classOf('eventText')), level).toBe(true);
+      expect(note.classList.contains(muted), level).toBe(true);
+      expect(note.classList.contains(warningClass), level).toBe(false);
+    }
+
+    // The presence check of the warning key that makes the absence checks of
+    // it above mean something: the stopped warning row's CONTENT does carry it.
+    const warning = notes.find(({ level }) => level === 'warning');
+    if (warning === undefined) throw new Error('no stopped warning row was rendered');
+    expect(warning.content.classList.contains(warningClass)).toBe(true);
+  });
+
+  it('no stopped banner row carries role alert, at any level', () => {
+    // Positive control: the query does find an alert where the code sets one.
+    const errorRow = renderRow(makeEvent(40, { type: 'error', message: 'the process died' }));
+    expect(within(errorRow).queryAllByRole('alert')).toHaveLength(1);
+
+    const alerting = CASES.filter(({ level }, index) => {
+      const row = renderRow(
+        makeInformationalBannerEvent(41 + index, level, `${level} text`, {}, { preventContinuation: true }),
+      );
+      expect(within(row).getByText(STOPPED_NOTE), level).toBeTruthy();
       return within(row).queryAllByRole('alert').length > 0;
     }).map(({ level }) => level);
     expect(alerting).toEqual([]);
@@ -222,5 +304,36 @@ describe('the banner row in the transcript pane', () => {
     expect(within(row).getByText('Warning')).toBeTruthy();
     expect(within(row).getByText(CONTENT)).toBeTruthy();
     expect(row.textContent).not.toContain('System:');
+  });
+});
+
+describe('the stopped banner row in the transcript pane', () => {
+  const CONTENT = 'A Stop hook denied continuation.';
+  const events = (): NormalizedEvent[] => [
+    makeEvent(1, { type: 'system', subtype: 'init', data: null }),
+    makeInformationalBannerEvent(2, 'warning', CONTENT, {}, { preventContinuation: true }),
+  ];
+
+  it('shows the stopped note in the default conversation mode', () => {
+    render(<TranscriptPane {...paneProps(events())} />);
+
+    // Conversation mode is in force: the `init` line is hidden.
+    expect(screen.queryByTestId('transcript-event:1')).toBeNull();
+
+    const row = screen.getByTestId('transcript-event:2');
+    expect(row.textContent).toBe(`Warning${CONTENT}Claude Code stopped after this message.`);
+    expect(within(row).getByText(STOPPED_NOTE)).toBeTruthy();
+  });
+
+  it('shows the stopped note in everything mode', () => {
+    render(<TranscriptPane {...paneProps(events())} />);
+    fireEvent.click(screen.getByTestId(PRIMARY_FILTER));
+
+    // Everything mode is in force: the `init` line is shown.
+    expect(screen.getByTestId('transcript-event:1')).toBeTruthy();
+
+    const row = screen.getByTestId('transcript-event:2');
+    expect(row.textContent).toBe(`Warning${CONTENT}Claude Code stopped after this message.`);
+    expect(within(row).getByText(STOPPED_NOTE)).toBeTruthy();
   });
 });

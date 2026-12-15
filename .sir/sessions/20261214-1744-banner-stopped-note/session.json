@@ -1,0 +1,107 @@
+{
+  "id": "20261214-1744-banner-stopped-note",
+  "name": "banner-stopped-note",
+  "scope": "small",
+  "status": "WRAPPED",
+  "branchType": "feat",
+  "integration": "pr",
+  "criteria": [
+    "C1: `InformationalBanner` in `src/renderer/src/transcript/transcript-filter.ts` gains `readonly stopped: boolean`. `informationalBannerOf` returns `stopped: true` exactly when `data` has an OWN data property `prevent_continuation` whose value is the boolean `true`, read through `ownField` so no getter runs; it returns `stopped: false` when the field is `false`, absent, the string `\"true\"`, the number `1`, inherited through the prototype, or an own getter returning `true`. Which payloads return non-null is unchanged: every case that returned `null` at base still does.",
+    "C2: `src/renderer/src/transcript/transcript-filter.test.ts`: the existing `toEqual` assertions on a returned banner (at base `:569`, `:578-581`, `:596-599`, `:765`) gain `stopped: false`, and new tests, titled by condition and outcome, cover every C1 case one by one, the getter case also asserting the getter was never invoked.",
+    "C3: `src/renderer/src/transcript/TranscriptEventItem.tsx`: a banner with `stopped: true` renders, inside its row and after the content paragraph, a second paragraph whose text is exactly `Claude Code stopped after this message.`, carrying `styles.eventText` and `styles.muted` and not `styles.bannerWarning`, at all three levels. The text is one module-level constant in that file. A banner with `stopped: false` renders no note, so its row text stays exactly `${label}${content}`. Neither paragraph carries role alert. The comment above the banner branch mentions the note. No stylesheet changes.",
+    "C4: `src/renderer/src/transcript/informational-banner.test.tsx`: for each level, a stopped banner's row text is exactly `${label}${content}Claude Code stopped after this message.`, with the note pinned as a string literal in the test file; the note element carries `muted` and not `bannerWarning`, each absence check paired in the same test with a presence check of the same key on another element (the CSS-module Proxy makes a lone absence check vacuous); a stopped warning banner shows the note in the transcript pane in both `conversation` and `everything` mode; the existing non-stopped tests pass unchanged.",
+    "C5: `src/renderer/src/transcript/test-fixtures.ts`: `makeInformationalBannerEvent` can build a stopped banner (`prevent_continuation: true` in `data`, the payload still typed as `InformationalBannerPayload`) without changing what existing calls build: the test `the router-shaped banner fixture carries the marker on BOTH carriers` passes unchanged.",
+    "C6: The docblocks of `InformationalBanner` and of `informationalBannerOf` (its DECISION paragraph ends `Then { level, content }` at base, `transcript-filter.ts:416-417`) state `stopped` and exactly what it reads. No added or changed line in the five files cites a session id, a task id or a `.sir/` path; the orchestrator checks this with `git diff main -- <the five files>` filtered to added lines and `grep -cE '[.]sir/|[0-9]{8}-[0-9]{4}-|\\bT[0-9]+\\b'`, which must print 0.",
+    "C7: `npm --prefix C:/Users/dmarq/Development/Repos/orcastrate run typecheck` exits 0, and `npm --prefix C:/Users/dmarq/Development/Repos/orcastrate test` passes in full, with its file and test counts reported from a run before the change and a run after it.",
+    "C8: Two injected defects, each run and then reverted, with the failing assertion's line quoted: (a) reading `prevent_continuation` by truthiness instead of `=== true` in `informationalBannerOf` fails the string-`\"true\"` test of C2; (b) not rendering the note in `TranscriptEventItem.tsx` fails the stopped-row text tests of C4. After each revert the file is byte-identical to its pre-injection state.",
+    "C9: Outside this session's `.sir/` records, only the five files named in C1 to C5 and `src/main/lane/lane-router.ts` (C10) change; the orchestrator checks `git status --porcelain` before the commit.",
+    "C10: In `src/main/lane/lane-router.ts`, the `routeSystem` docblock sentence that says `prevent_continuation` \"is kept in `data` and not acted on\" (`:575` at base) still says the router does not act on it, and now also says the renderer reads it to draw a stopped note under the banner. No other line of `lane-router.ts` changes, and no added line cites a session id, a task id or a `.sir/` path."
+  ],
+  "started": "2026-12-14T17:44:32Z",
+  "ended": "2026-12-15T17:55:53Z",
+  "pushed": true,
+  "parent": null,
+  "children": [],
+  "runs": [
+    {
+      "cc": "23b01b1f-73ea-4c53-9968-ee928e3f8734",
+      "phase": "small",
+      "sir": "1.0.62",
+      "started": "2026-12-14T17:44:32Z",
+      "ended": "2026-12-15T17:55:53Z",
+      "outcome": "complete"
+    }
+  ],
+  "escalations": [
+    {
+      "id": "E1",
+      "question": "How should a banner row show that Claude Code stopped after the message (data.prevent_continuation === true)?",
+      "reason": "ambiguous",
+      "resolved": true,
+      "answer": "Second muted line under the banner text, reading exactly \"Claude Code stopped after this message.\" (chosen at Gate 1).",
+      "options": [
+        {
+          "summary": "A second line under the banner text, in muted text, reading exactly \"Claude Code stopped after this message.\"",
+          "rationale": "Says it in words, beside the content it qualifies; reuses the existing muted class so no stylesheet changes; the app's own copy names the CLI \"Claude Code\".",
+          "evidence": {
+            "kind": "repo",
+            "sources": [
+              "src/renderer/src/transcript/TranscriptEventItem.tsx",
+              "src/renderer/src/beachcomber/copy.ts",
+              "src/renderer/src/helm/copy.ts"
+            ]
+          }
+        },
+        {
+          "summary": "Fold it into the row's label: \"Warning · stopped\" instead of \"Warning\".",
+          "rationale": "Shorter and keeps one text line, but changes the label the level tests pin and is terser than the content it qualifies.",
+          "evidence": {
+            "kind": "repo",
+            "sources": [
+              "src/renderer/src/transcript/informational-banner.test.tsx",
+              "src/shared/informational-banner.ts"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "E2",
+      "question": "Fix now the `src/main/lane/lane-router.ts:575` docblock (\"`prevent_continuation` is kept in `data` and not acted on\"), which needs a sixth file and so amends C9?",
+      "reason": "expensive-to-reverse",
+      "resolved": true,
+      "answer": "Fix it now (asked at Gate 3 as the contract-gap disposition): C9 widened to include lane-router.ts, C10 added for the docblock sentence.",
+      "options": [
+        {
+          "summary": "Fix it now: one clause in the router docblock saying the renderer reads the field.",
+          "rationale": "The sentence would lead a later reader to think nothing reads the field. The fix is one clause, priced at a C9 amendment, a re-dispatch and a re-review.",
+          "evidence": { "kind": "repo", "sources": ["src/main/lane/lane-router.ts"] }
+        },
+        {
+          "summary": "Carry: a backlog row to restate the docblock.",
+          "rationale": "Keeps this diff to the five handed files, but files a one-clause comment fix as work for another session.",
+          "evidence": { "kind": "judgment" }
+        },
+        {
+          "summary": "Drop: the sentence is accurate about the router itself.",
+          "rationale": "The reviewer judged it not falsified, only incomplete.",
+          "evidence": { "kind": "judgment" }
+        }
+      ]
+    }
+  ],
+  "amendments": [
+    {
+      "id": "A1",
+      "escalation": "E2",
+      "criterion": "C9",
+      "before": "C9: Outside this session's `.sir/` records, only the five files named in C1 to C5 change; the orchestrator checks `git status --porcelain` before the commit.",
+      "after": "C9: Outside this session's `.sir/` records, only the five files named in C1 to C5 and `src/main/lane/lane-router.ts` (C10) change; the orchestrator checks `git status --porcelain` before the commit."
+    }
+  ],
+  "metrics": {
+    "userInteractions": 3,
+    "escalationsRaised": 2,
+    "reviewRounds": 1
+  }
+}
