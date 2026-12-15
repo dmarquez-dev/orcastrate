@@ -24,6 +24,7 @@ import {
   type PodCommandsPush,
   type PodDeletionResult,
   type PodEventPush,
+  type PodPermissionModePush,
   type PodStatusPush,
   type ReadEventsRequest,
   type ReadEventsResponse,
@@ -170,6 +171,8 @@ export function createOrcastrateApi(ipc: PreloadIpc): OrcastrateApi {
         subscribe(EVENT_CHANNELS.podCommands, cb),
       autoModeSupport: (cb: (p: AutoModeSupportPush) => void) =>
         subscribe(EVENT_CHANNELS.autoModeSupport, cb),
+      podPermissionMode: (cb: (p: PodPermissionModePush) => void) =>
+        subscribe(EVENT_CHANNELS.podPermissionMode, cb),
     },
   };
 }

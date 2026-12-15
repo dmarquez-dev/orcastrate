@@ -79,7 +79,7 @@ import type {
 
 import { cwdMissing, IpcFailure, notFound } from '../ipc/failure';
 import { createLaneRouter } from '../lane';
-import { PodRunnerError, UNROUTED_LANE_ID } from '../pod';
+import { isAllowedPermissionMode, PodRunnerError, UNROUTED_LANE_ID } from '../pod';
 
 import {
   armPendingEcho,
@@ -844,6 +844,47 @@ export class PodManager implements PodManagerApi, StartupReconciler {
   }
 
   /**
+   * Reads one raw SDK message for the permission mode the CLI reports, and
+   * keeps the Pod row in that mode. Only a `system`/`init` or a
+   * `system`/`status` is read; the message is only READ.
+   *
+   * - Nothing for a disposed session: a closed, beached or deleted Pod, or one
+   *   whose `deletePod` is under way, speaks for nothing.
+   * - Nothing for a `permissionMode` that fails `isAllowedPermissionMode`:
+   *   that covers an absent one, a non-string and a mode outside the SDK's
+   *   union. It is not an error and nothing is logged.
+   * - Nothing when the row is gone or already holds the reported mode, which
+   *   is how the report that follows Orcastrate's own change is absorbed.
+   * - Otherwise the row is written FIRST, with its own `lastActiveAt` passed
+   *   back so the store does not restamp it (a CLI report is bookkeeping, not
+   *   use of the Pod), and THEN exactly one `push:podPermissionMode` is sent,
+   *   so a list issued after the push answers that mode or a later one.
+   *
+   * It logs nothing on any path, because a report can ride on every status
+   * message; a write that throws is logged once by the guard that calls this,
+   * and then nothing is pushed for that report.
+   */
+  #observePermissionMode(session: PodSession, message: unknown): void {
+    if (session.disposed) return;
+    if (typeof message !== 'object' || message === null) return;
+    const record = message as Record<string, unknown>;
+    if (record['type'] !== 'system') return;
+    if (record['subtype'] !== 'init' && record['subtype'] !== 'status') return;
+    const permissionMode = record['permissionMode'];
+    // DROPPED SILENTLY, ON PURPOSE. A compacting status carries no mode at
+    // all, and the CLI may report `manual`, which neither the SDK's union nor
+    // the `pods.permission_mode` CHECK admits. Neither is a failure of this
+    // Pod; writing it would only raise the CHECK, and logging it would repeat
+    // on every status message.
+    if (!isAllowedPermissionMode(permissionMode)) return;
+    const pod = this.#store.getPod(session.podId);
+    if (pod === null) return;
+    if (pod.permissionMode === permissionMode) return;
+    this.#store.updatePod(session.podId, { permissionMode, lastActiveAt: pod.lastActiveAt });
+    this.#push.podPermissionMode({ podId: session.podId, permissionMode });
+  }
+
+  /**
    * The Pod's stored terminal slash-command set, which seeds a starting
    * session's `SlashCommandState`. A failed read logs ONE warn naming the Pod
    * and seeds nothing, so the session filters nothing until its first init.
@@ -1463,6 +1504,12 @@ export class PodManager implements PodManagerApi, StartupReconciler {
         // nor is cost by the ingest, the command list or the store write above.
         guard('auto-mode support', () => {
           this.#observeAutoMode(session, message);
+        });
+        // A FIFTH guard, for the same reason: the permission-mode write neither
+        // costs nor is cost by the ingest, the command list, the terminal-command
+        // store write or the auto-mode read above.
+        guard('permission mode', () => {
+          this.#observePermissionMode(session, message);
         });
       },
       onTurnEnd: () => {

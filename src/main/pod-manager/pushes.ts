@@ -21,6 +21,7 @@ import {
   type PermissionResolvedPush,
   type PodCommandsPush,
   type PodEventPush,
+  type PodPermissionModePush,
   type PodStatusPush,
 } from '../../shared/contracts/ipc';
 
@@ -36,6 +37,8 @@ export interface Pushes {
   podCommands(payload: PodCommandsPush): void;
   /** The app-level cached auto-mode flag; the caller sends it only on change. */
   autoModeSupport(payload: AutoModeSupportPush): void;
+  /** A Pod's CLI-reported mode; the caller sends it only after writing a changed row. */
+  podPermissionMode(payload: PodPermissionModePush): void;
 }
 
 export function createPushes(send: SendToRenderer): Pushes {
@@ -62,6 +65,9 @@ export function createPushes(send: SendToRenderer): Pushes {
     },
     autoModeSupport(payload) {
       send(EVENT_CHANNELS.autoModeSupport, payload);
+    },
+    podPermissionMode(payload) {
+      send(EVENT_CHANNELS.podPermissionMode, payload);
     },
   };
 }

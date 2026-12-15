@@ -568,10 +568,12 @@ describe('which channels can say what went wrong', () => {
     // invoke channel of the same key, the startup pull of that list, came
     // later and moved the invoke total above, not this one. One more push
     // channel, `autoModeSupport`, carries main's cached auto-mode flag to the
-    // New Pod dialog and added no invoke channel. A
+    // New Pod dialog and added no invoke channel. One more push channel,
+    // `podPermissionMode`, carries a Pod's permission mode as its CLI reported
+    // it and added no invoke channel either. A
     // push channel is not classified for an error surface — pushes carry no
     // envelope — so the only thing to pin here is the count.
-    expect(Object.keys(EVENT_CHANNELS).length).toBe(8);
+    expect(Object.keys(EVENT_CHANNELS).length).toBe(9);
   });
 
   it.each(INVOKE_KEYS)(

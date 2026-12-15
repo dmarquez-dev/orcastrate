@@ -1,0 +1,49 @@
+{
+  "id": "20261215-1929-permission-mode-from-cli",
+  "name": "permission-mode-from-cli",
+  "scope": "standard",
+  "branchType": "fix",
+  "integration": "pr",
+  "status": "WRAPPED",
+  "brief": "Keep a Pod's stored and displayed permission mode in step with the mode the Claude Code CLI reports, closing backlog row F5. The bundled CLI announces every mode change, whether Orcastrate's own set_permission_mode, EnterPlanMode or ExitPlanMode, as a system/status message carrying permissionMode, and every session opens with a system/init that carries it too. The pod manager reads both. When the reported mode is one of the six allowed modes and differs from the Pod row's, it writes the row and sends a new Pod-scoped push. The renderer writes that push onto the Pod, so the tab's bypass badge follows the CLI, and a reopen resumes in the mode the agent was really running under. The CLI wins, per Gate 1's E1. A mode outside the allowed list, a status with no mode, a mode equal to the stored one, and anything that arrives after the Pod is closed or deleted all change nothing. The status transcript event is stored exactly as today. One human check drives a Bypass Pod into plan mode and back through EnterPlanMode and ExitPlanMode, across a reopen.",
+  "started": "2026-12-15T19:29:45Z",
+  "ended": "2026-12-15T22:15:13Z",
+  "parent": null,
+  "children": [],
+  "runs": [
+    {
+      "cc": "2ff32d2e-4e3e-4829-a8d8-0ba52c3bc2b5",
+      "phase": "discuss",
+      "sir": "1.0.62",
+      "started": "2026-12-15T19:29:45Z",
+      "ended": "2026-12-15T19:33:46Z",
+      "outcome": "complete"
+    },
+    {
+      "cc": "8ffd9c8e-c753-4854-b4f1-a485875097fa",
+      "phase": "spec",
+      "sir": "1.0.62",
+      "started": "2026-12-15T19:38:37Z",
+      "ended": "2026-12-15T20:14:23Z",
+      "outcome": "complete"
+    },
+    {
+      "cc": "0034ceb8-be0d-466f-962c-814fdc661a54",
+      "phase": "implement",
+      "sir": "1.0.62",
+      "started": "2026-12-15T20:15:27Z",
+      "ended": "2026-12-15T21:06:57Z",
+      "outcome": "complete"
+    },
+    {
+      "cc": "e7a37ea7-36e9-4b0f-ade8-a50014efd67e",
+      "phase": "review",
+      "sir": "1.0.62",
+      "started": "2026-12-15T21:24:36Z",
+      "ended": "2026-12-15T22:15:13Z",
+      "outcome": "complete"
+    }
+  ],
+  "metrics": { "userInteractions": 4, "escalationsRaised": 2, "reviewRounds": 0 },
+  "pushed": true
+}

@@ -16,6 +16,7 @@ import {
   INVOKE_CHANNELS,
   type IpcResult,
   type PodCommandsPush,
+  type PodPermissionModePush,
 } from '@shared/contracts/ipc';
 import { BEACHCOMBER_ROOTS } from '@shared/contracts/beachcomber';
 
@@ -63,7 +64,7 @@ describe('stubOrcastrateApi — coverage of the frozen surface', () => {
 
   it('maps every EVENT_CHANNELS member to a stub subscriber', () => {
     expect(Object.keys(EVENT_CHANNEL_METHODS).sort()).toEqual([...eventKeys].sort());
-    expect(eventKeys.length).toBe(8);
+    expect(eventKeys.length).toBe(9);
   });
 
   it('covers all 22 invoke channels, so the stub cannot lag the surface', () => {
@@ -187,6 +188,29 @@ describe('stubOrcastrateApi — driving pushes', () => {
 
     expect(seen).toEqual([{ supported: false }, { supported: true }]);
     expect(seen[0]).toBe(push);
+  });
+
+  it('fans one podPermissionMode push object out to two subscribers, and only to the other after one unsubscribes', () => {
+    const api = stubOrcastrateApi();
+    const first: PodPermissionModePush[] = [];
+    const second: PodPermissionModePush[] = [];
+    const offFirst = api.on.podPermissionMode((p) => first.push(p));
+    api.on.podPermissionMode((p) => second.push(p));
+
+    const push: PodPermissionModePush = { podId: 'pod-1', permissionMode: 'plan' };
+    api.emit.podPermissionMode(push);
+    expect(first).toHaveLength(1);
+    expect(second).toHaveLength(1);
+    expect(first[0]).toBe(push);
+    expect(second[0]).toBe(push);
+
+    offFirst();
+    expect(api.listenerCount('podPermissionMode')).toBe(1);
+    const later: PodPermissionModePush = { podId: 'pod-1', permissionMode: 'acceptEdits' };
+    api.emit.podPermissionMode(later);
+    expect(first).toHaveLength(1);
+    expect(second).toHaveLength(2);
+    expect(second[1]).toBe(later);
   });
 });
 

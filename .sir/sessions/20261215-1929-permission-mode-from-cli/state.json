@@ -1,0 +1,84 @@
+{
+  "session": "20261215-1929-permission-mode-from-cli",
+  "updatedAt": "2026-12-15T22:15:13Z",
+  "worktree": "C:/Users/dmarq/Development/Repos/orcastrate/.claude-worktrees/20261215-1929-permission-mode-from-cli",
+  "branch": "fix/permission-mode-from-cli",
+  "verification": [
+    {
+      "command": "npm --prefix <worktree> test",
+      "runnable": true,
+      "probe": "at base 63c504a: RUN  v4.1.11 C:/Users/dmarq/Development/Repos/orcastrate/.claude-worktrees/20261215-1929-permission-mode-from-cli; Test Files  203 passed (203); Tests  3392 passed (3392)"
+    },
+    {
+      "command": "npm --prefix <worktree> run typecheck",
+      "runnable": true,
+      "probe": "at base 63c504a: tsc --noEmit -p tsconfig.node.json --composite false; tsc --noEmit -p tsconfig.web.json --composite false; exit=0"
+    }
+  ],
+  "tasks": [
+    { "id": "T1", "status": "done", "revisionRounds": 0, "model": "opus", "startRef": "63c504af845a9790094504c1acf90b82bea38151", "commit": "7414e61dafb35768de73b94db97709ec28048067" },
+    { "id": "T2", "status": "done", "revisionRounds": 0, "model": "opus", "startRef": "7414e61dafb35768de73b94db97709ec28048067", "commit": "e135d7343c1fa16d83435c7668a95b3bcfa7b85e" }
+  ],
+  "escalations": [
+    {
+      "id": "E1",
+      "question": "When the CLI reports a permission mode that differs from the Pod's stored one, which side wins?",
+      "reason": "ambiguous",
+      "resolved": true,
+      "answer": "The CLI wins (asked inside Gate 1): write the CLI's mode to the Pod row and push it to the renderer, so a reopen resumes in the mode the agent was actually running under.",
+      "options": [
+        {
+          "summary": "The CLI wins",
+          "rationale": "Write the CLI's mode to the Pod row and push it, so the stored mode and a reopen follow what the agent ran under.",
+          "evidence": { "kind": "repo", "sources": ["src/main/pod-manager/pod-manager.ts", "src/renderer/src/pods/PodTab.tsx"] }
+        },
+        {
+          "summary": "Orcastrate wins",
+          "rationale": "Re-apply the stored mode, which undoes any change made inside the CLI.",
+          "evidence": { "kind": "judgment" }
+        },
+        {
+          "summary": "Show only",
+          "rationale": "Display the CLI's mode without writing the Pod row.",
+          "evidence": { "kind": "judgment" }
+        }
+      ]
+    },
+    {
+      "id": "E2",
+      "taskId": "T1",
+      "question": "T1-C5 defines 'pushes nothing' as the whole h.attemptedCounts() record equal before and after a delivery, but for a delivery to an open session the untouched ingest guard (pod-manager.ts:1624) pushes one push:podEvent for every system message, which C7 requires stay stored, so C8-C13 cannot be met as written. How should C5's 'pushes nothing' read for a delivery to an open session?",
+      "reason": "expensive-to-reverse",
+      "resolved": true,
+      "answer": "Pin podEvent at +1: for a delivery to an open session (C8-C13) the attemptedCounts record after equals the record before except push:podEvent, which rises by exactly 1 (the ingest's push); C15 and C16 keep whole-record equality. Amended into T1-C5 as A1.",
+      "options": [
+        {
+          "summary": "Pin podEvent at exactly +1",
+          "rationale": "For a delivery to an open session the record after equals the record before except push:podEvent, which rises by exactly 1 (the ingest's push); C15 and C16 keep whole-record equality. Every other channel stays under the whole-record check and the ingest's count is pinned, not freed.",
+          "evidence": { "kind": "repo", "sources": ["src/main/pod-manager/pod-manager.ts", "tests/unit/pod-manager/helpers.ts"] }
+        },
+        {
+          "summary": "Exclude podEvent without pinning it",
+          "rationale": "Every key except push:podEvent is equal before and after; still catches a stray push on another channel but no longer checks the ingest made exactly one.",
+          "evidence": { "kind": "judgment" }
+        },
+        {
+          "summary": "Compare only the new channel",
+          "rationale": "attemptedCounts()['push:podPermissionMode'] is unchanged; smallest wording change, but drops C5's purpose of catching a push on a channel the test did not think of.",
+          "evidence": { "kind": "judgment" }
+        }
+      ]
+    }
+  ],
+  "amendments": [
+    {
+      "id": "A1",
+      "escalation": "E2",
+      "artifact": "manifest.json",
+      "before": "T1-C5: 'pushes nothing' means the whole h.attemptedCounts() record (helpers.ts:353-360) is equal before and after the delivery.",
+      "after": "T1-C5: the same, except that for a delivery to an open session (C8-C13) push:podEvent rises by exactly 1 (guard('ingest', ...), pod-manager.ts:1441 at 63c504a); C15 and C16 keep whole-record equality.",
+      "inFlight": []
+    }
+  ],
+  "metrics": { "userInteractions": 4, "escalationsRaised": 2, "reviewRounds": 0 }
+}

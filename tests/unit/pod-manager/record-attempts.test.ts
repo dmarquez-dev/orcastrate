@@ -27,6 +27,7 @@ const PUSH_METHODS = [
   'permissionResolved',
   'podCommands',
   'autoModeSupport',
+  'podPermissionMode',
 ] as const satisfies readonly (keyof Pushes)[];
 
 describe('recordAttempts forwards every argument to the underlying method', () => {

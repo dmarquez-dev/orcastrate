@@ -44,6 +44,7 @@ import type {
   PodCommandsPush,
   PodDeletionResult,
   PodEventPush,
+  PodPermissionModePush,
   PodStatusPush,
   SlashCommandInfo,
   Unsubscribe,
@@ -361,6 +362,7 @@ export class WorkspaceStateStore {
       api.on.permissionResolved((push) => this.onPermissionResolved(push)),
       api.on.podCommands((push) => this.onPodCommands(push)),
       api.on.autoModeSupport((push) => this.onAutoModeSupport(push)),
+      api.on.podPermissionMode((push) => this.onPodPermissionMode(push)),
     ];
 
     void this.loadRoutingMode();
@@ -614,6 +616,43 @@ export class WorkspaceStateStore {
     this.update((state) =>
       state.autoModeSupport === push.supported ? state : { ...state, autoModeSupport: push.supported },
     );
+  }
+
+  /**
+   * The permission mode the CLI running a Pod's session last reported. The
+   * Pod row is the mode's one owner in the renderer, so the push is written
+   * there, as `onPodStatus` writes `status`, and the tab's bypass badge reads
+   * it from the row. The rules, in the order they are checked:
+   *
+   *   1. A push for a Pod `deletePod` has removed commits nothing. This is
+   *      checked first, by this handler itself, because the row write does not
+   *      pass through `patchRuntime`, and a late `pods.list` answer requested
+   *      before the delete can put the deleted Pod back in `pods`.
+   *   2. A push for a Pod `state.pods` does not hold commits nothing. Absence
+   *      is a legitimate state (the list may not have answered yet), so it is
+   *      an early return, not an error.
+   *   3. A push carrying the mode the row already holds commits nothing, so
+   *      the state stays the same object and no listener fires.
+   *   4. Otherwise one new state is committed, in which `pods` replaces only
+   *      that Pod's row, with `permissionMode` set to the pushed mode and
+   *      every other field as it was. Other rows keep their identity, and the
+   *      runtimes are untouched.
+   *
+   * No IPC call is made: the push carries the whole fact.
+   */
+  private onPodPermissionMode(push: PodPermissionModePush): void {
+    if (this.deletedPods.has(push.podId)) return;
+    this.update((state) => {
+      const pod = state.pods.find((candidate) => candidate.id === push.podId);
+      if (pod === undefined) return state;
+      if (pod.permissionMode === push.permissionMode) return state;
+      return {
+        ...state,
+        pods: state.pods.map((candidate) =>
+          candidate === pod ? { ...pod, permissionMode: push.permissionMode } : candidate,
+        ),
+      };
+    });
   }
 
   // --- actions -------------------------------------------------------------
