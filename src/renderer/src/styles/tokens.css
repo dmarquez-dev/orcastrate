@@ -138,6 +138,49 @@
   --oc-action-stop: #e0c341;
   --oc-action-stop-bg: #3a3418;
 
+  /* AMENDMENT — PERMISSION-MODE colours, a NEW FAMILY and deliberately not
+     `--oc-status-*`: a mode names what a Pod is ALLOWED to do, not what state
+     it is in, so these stay outside that family's distinctness rule. One
+     token per mode whose Pod tab shows a word chip (`POD_TAB_MODE_WORD` in
+     `renderer-view.ts`), named `--oc-mode-` plus the mode in kebab-case:
+     `acceptEdits` EDITS violet, `plan` PLAN teal, `dontAsk` DENY a cool
+     indigo, `auto` AUTO amber. `default` and `bypassPermissions` have no
+     token; the bypass chip keeps the danger pair above and stays the only
+     red chip, so no mode token equals either danger value. Colour is never
+     the only carrier: the chip's word and its accessible name carry the mode
+     before its hue does.
+     CONTRAST on the three surfaces a Pod tab is drawn on, every figure above
+     the 4.5:1 AA floor for text. Columns are `--oc-bg-raised` (resting tab),
+     `--oc-bg-hover` (hovered tab), `--oc-bg-selected` (active tab):
+       accept-edits   7.130   6.223   5.375
+       plan           8.131   7.096   6.129
+       dont-ask       7.597   6.630   5.727
+       auto           9.889   8.631   7.454
+     SEPARATION from the neighbour each could be mistaken for, as WCAG ratio
+     and OKLCH hue difference:
+       dont-ask against `--oc-status-running`, the running dot on the same
+       tab: 1.315, 24.7 degrees.
+       auto against `--oc-status-waiting`, the filled amber permission badge
+       it can sit beside: 1.416, 11.3 degrees. The two share a hue family and
+       are kept apart by SHAPE (an outline on a transparent ground against a
+       filled ground) and by WORD, not by hue.
+       accept-edits against `--oc-status-orphaned`, drawn in the lane rail and
+       not on the Pod tab: 1.475, 6.9 degrees. The pair separates by
+       lightness.
+     MEASUREMENT. Contrast is the WCAG 2.x contrast ratio over sRGB relative
+     luminance, (L1 + 0.05) / (L2 + 0.05). Hue difference is the absolute
+     difference of OKLCH hue angles in degrees, folded into [0, 180], with
+     OKLab computed from linear sRGB through Ottosson's linear-sRGB-to-LMS
+     matrix, a cube root, and his LMS-to-OKLab matrix; hue is atan2(b, a).
+     `mode-tokens.test.ts` computes every figure above from this file and
+     asserts it, a contrast figure within 0.005 and a hue figure within 0.5
+     degrees, so a revalued token fails that test until this record is
+     re-measured. */
+  --oc-mode-accept-edits: #d49cf5;
+  --oc-mode-plan: #4fd1c5;
+  --oc-mode-dont-ask: #aab4f2;
+  --oc-mode-auto: #f2cc7a;
+
   /* Spacing scale. Nothing between these steps. */
   --oc-space-1: 4px;
   --oc-space-2: 8px;
