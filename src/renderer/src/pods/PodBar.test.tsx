@@ -317,4 +317,33 @@ describe("the Pod tab's permission-mode chip", () => {
     const chip = screen.getByTestId(testId(TEST_IDS.podTabModeBadge, 'a'));
     expect(chip.className).toBe(styles.modeBadge);
   });
+
+  it.each(['acceptEdits', 'plan', 'dontAsk', 'auto'] as const)(
+    'sets data-mode to %s on the chip of a Pod in that mode, and on no other element of its tab button',
+    (mode) => {
+      renderBar([tabVm({ id: 'a', permissionMode: mode })]);
+      const tab = screen.getByTestId(testId(TEST_IDS.podTab, 'a'));
+      const chip = within(tab).getByTestId(testId(TEST_IDS.podTabModeBadge, 'a'));
+
+      expect(chip.getAttribute('data-mode')).toBe(mode);
+      expect([...tab.querySelectorAll('[data-mode]')]).toEqual([chip]);
+    },
+  );
+
+  it.each(['default', 'bypassPermissions'] as const)(
+    'puts no data-mode in the tab button of a Pod in %s, beside a plan tab button that carries one',
+    (mode) => {
+      renderBar([
+        tabVm({ id: 'a', permissionMode: mode }),
+        tabVm({ id: 'b', permissionMode: 'plan' }),
+      ]);
+      // Positive control: the same query, scoped the same way, finds the plan
+      // tab's attribute.
+      const planTab = screen.getByTestId(testId(TEST_IDS.podTab, 'b'));
+      expect(planTab.querySelectorAll('[data-mode]')).toHaveLength(1);
+
+      const tab = screen.getByTestId(testId(TEST_IDS.podTab, 'a'));
+      expect(tab.querySelectorAll('[data-mode]')).toHaveLength(0);
+    },
+  );
 });

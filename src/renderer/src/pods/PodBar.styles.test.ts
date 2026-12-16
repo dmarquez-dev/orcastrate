@@ -19,6 +19,7 @@
 
 import { describe, expect, it } from 'vitest';
 
+import { POD_TAB_MODE_WORD } from '../contracts/renderer-view';
 import podBarCss from './PodBar.module.css#?raw';
 
 const strip = (source: string): string => source.replace(/\/\*[\s\S]*?\*\//g, '');
@@ -538,26 +539,54 @@ describe("the docblock's tracking claim", () => {
   });
 });
 
-describe('the mode chip is a neutral outline in the bypass chip type', () => {
-  /** The value one rule, found by its exact selector, gives one property. */
-  const declared = (selector: string, property: string): string | undefined =>
-    declarationsOf(css).find((one) => one.selector === selector && one.property === property)
-      ?.value;
+/**
+ * The modes that show a word chip: those whose `POD_TAB_MODE_WORD` entry is not
+ * null, in that table's order.
+ */
+const WORDED_MODES = Object.entries(POD_TAB_MODE_WORD)
+  .filter(([, word]) => word !== null)
+  .map(([mode]) => mode);
 
+/**
+ * The token each worded mode's chip is drawn in. Literal names, so a rule that
+ * swapped two tokens fails here; the suite's TOKENS check above holds each one
+ * to a name the frozen map carries.
+ */
+const MODE_TOKEN: Readonly<Record<string, string>> = {
+  acceptEdits: '--oc-mode-accept-edits',
+  plan: '--oc-mode-plan',
+  dontAsk: '--oc-mode-dont-ask',
+  auto: '--oc-mode-auto',
+};
+
+/** The selector of one mode's colour rule, quoted as the status dot's are. */
+const modeSelector = (mode: string): string => `.modeBadge[data-mode='${mode}']`;
+
+/** A selector that names `.modeBadge` itself, not a longer class beginning with it. */
+const NAMES_MODE_BADGE = /\.modeBadge(?![\w-])/;
+
+/** Every rule whose selector list has an entry `names` matches: its selectors and its body. */
+function rulesNaming(names: RegExp): { selectors: string[]; body: string }[] {
+  return [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+    .map((match) => ({
+      selectors: (match[1] ?? '').split(',').map((one) => one.trim()),
+      body: match[2] ?? '',
+    }))
+    .filter((rule) => rule.selectors.some((one) => names.test(one)));
+}
+
+/** The value one rule, found by its exact selector, gives one property. */
+const declared = (selector: string, property: string): string | undefined =>
+  declarationsOf(css).find((one) => one.selector === selector && one.property === property)?.value;
+
+describe("the mode chip: an outline in the bypass chip's type, coloured per mode by data-mode", () => {
   const TYPE = ['font-size', 'font-weight', 'letter-spacing'] as const;
   const typeOf = (selector: string): Record<string, string | undefined> =>
     Object.fromEntries(TYPE.map((property) => [property, declared(selector, property)]));
 
-  it('outlines it in the hairline strong border on a transparent ground, in the primary foreground', () => {
-    expect({
-      border: declared('.modeBadge', 'border'),
-      background: declared('.modeBadge', 'background'),
-      color: declared('.modeBadge', 'color'),
-    }).toEqual({
-      border: 'var(--oc-border-hairline) solid var(--oc-border-strong)',
-      background: 'transparent',
-      color: 'var(--oc-fg-primary)',
-    });
+  it('outlines the base rule in a hairline solid border on a transparent ground', () => {
+    expect(declared('.modeBadge', 'border')).toMatch(/^var\(--oc-border-hairline\) solid(?:\s|$)/);
+    expect(declared('.modeBadge', 'background')).toBe('transparent');
   });
 
   it("sets it in the bypass chip's font size, weight and tracking", () => {
@@ -569,16 +598,84 @@ describe('the mode chip is a neutral outline in the bypass chip type', () => {
     expect(typeOf('.modeBadge')).toEqual(bypass);
   });
 
-  it('declares it in one rule of its own and draws no word from the sheet', () => {
-    const namesModeBadge = /\.modeBadge(?![\w-])/;
-    const rulesNaming = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
-      .map((match) => (match[1] as string).split(',').map((one) => one.trim()))
-      .filter((selectors) => selectors.some((one) => namesModeBadge.test(one)));
-    expect(rulesNaming).toEqual([['.modeBadge']]);
+  it.each(WORDED_MODES)(
+    "draws the %s chip's border-color and color from that mode's own --oc-mode-* token",
+    (mode) => {
+      const token = MODE_TOKEN[mode];
+      if (token === undefined) {
+        throw new Error(`no --oc-mode-* token is expected for the mode ${mode}`);
+      }
+      expect({
+        'border-color': declared(modeSelector(mode), 'border-color'),
+        color: declared(modeSelector(mode), 'color'),
+      }).toEqual({ 'border-color': `var(${token})`, color: `var(${token})` });
+    },
+  );
+
+  it('selects each worded mode by data-mode exactly once among the rules naming .modeBadge, and no other mode', () => {
+    const selected = rulesNaming(NAMES_MODE_BADGE)
+      .flatMap((rule) => rule.selectors)
+      .flatMap((selector) =>
+        [...selector.matchAll(/\[data-mode=(['"]?)([^'"\]]*)\1\]/g)].map((match) => match[2] ?? ''),
+      );
+    expect([...selected].sort()).toEqual([...WORDED_MODES].sort());
+  });
+
+  it('names four different --oc-mode-* tokens in the color of the four per-mode rules', () => {
+    expect(WORDED_MODES).toHaveLength(4);
+    const tokens = WORDED_MODES.map(
+      (mode) => /^var\((--oc-mode-[\w-]+)\)$/.exec(declared(modeSelector(mode), 'color') ?? '')?.[1],
+    );
+    expect(tokens.filter((token) => token === undefined)).toEqual([]);
+    expect(new Set(tokens).size).toBe(4);
+  });
+
+  it('references --oc-danger and --oc-danger-bg in no rule naming .modeBadge, while the same scan finds --oc-danger in .bypassBadge', () => {
+    const DANGER = /--oc-danger(?:-bg)?(?![\w-])/;
+    const dangerSelectors = (names: RegExp): string[][] =>
+      rulesNaming(names)
+        .filter((rule) => DANGER.test(rule.body))
+        .map((rule) => rule.selectors);
+    // Positive control: the scan finds the bypass chip's danger colours.
+    expect(dangerSelectors(/\.bypassBadge(?![\w-])/)).toEqual([['.bypassBadge']]);
+    expect(dangerSelectors(NAMES_MODE_BADGE)).toEqual([]);
+  });
+
+  it.each(WORDED_MODES)(
+    "declares border-color and color and no other property in the .modeBadge[data-mode='%s'] rule",
+    (mode) => {
+      const properties = declarationsOf(css)
+        .filter((one) => one.selector === modeSelector(mode))
+        .map((one) => one.property);
+      expect(properties.sort()).toEqual(['border-color', 'color']);
+    },
+  );
+
+  it('declares it in a base rule and one single-selector rule per worded mode, and draws no word from the sheet', () => {
+    expect(rulesNaming(NAMES_MODE_BADGE).map((rule) => rule.selectors)).toEqual([
+      ['.modeBadge'],
+      ...WORDED_MODES.map((mode) => [modeSelector(mode)]),
+    ]);
 
     const drawing = selectorsDeclaring(/\bcontent\s*:/);
     // Positive control: the scan does find the bypass chip's drawn word.
     expect(drawing).toContain('.bypassBadge::before');
-    expect(drawing.filter((one) => namesModeBadge.test(one))).toEqual([]);
+    expect(drawing.filter((one) => NAMES_MODE_BADGE.test(one))).toEqual([]);
+  });
+});
+
+describe('the bypass chip keeps its danger colours and its drawn word', () => {
+  it('outlines .bypassBadge in a danger hairline on the danger ground with a danger word, and draws BYPASS before it', () => {
+    expect({
+      border: declared('.bypassBadge', 'border'),
+      background: declared('.bypassBadge', 'background'),
+      color: declared('.bypassBadge', 'color'),
+      content: declared('.bypassBadge::before', 'content'),
+    }).toEqual({
+      border: 'var(--oc-border-hairline) solid var(--oc-danger)',
+      background: 'var(--oc-danger-bg)',
+      color: 'var(--oc-danger)',
+      content: "'BYPASS'",
+    });
   });
 });
