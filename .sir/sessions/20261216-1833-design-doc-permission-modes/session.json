@@ -1,0 +1,63 @@
+{
+  "id": "20261216-1833-design-doc-permission-modes",
+  "name": "design-doc-permission-modes",
+  "scope": "small",
+  "status": "WRAPPED",
+  "branchType": "docs",
+  "integration": "pr",
+  "criteria": [
+    "C1: In `docs/superpowers/specs/2026-08-18-orcastrate-design.md`, the `permissionMode` bullet (between the `resume` bullet and the `env` bullet) says the New Pod dialog offers every entry of `PERMISSION_MODE_OPTIONS`, naming all six modes (`default`, `acceptEdits`, `plan`, `dontAsk`, `auto`, `bypassPermissions`), and that `auto` is left out while the flag the dialog holds says the most recent Pod session's model lacks auto mode. Check: `grep -c -e \"three exposed modes\" -e \"persistent warning badge\" -e \"restricted by Orcastrate\" docs/superpowers/specs/2026-08-18-orcastrate-design.md` prints 0 (it printed 3 at base 6bd8295).",
+    "C2: The bullet says choosing `bypassPermissions` requires an explicit confirmation in the dialog before the Pod can be created, and that its Pod tab shows a red BYPASS chip; that `acceptEdits`, `plan`, `dontAsk` and `auto` each show a word chip on the Pod tab; and that `default` shows no chip. It describes no colour for the word chips.",
+    "C3: The bullet ties the offered set to the SDK's `PermissionMode` union (six members in the installed `@anthropic-ai/claude-agent-sdk` `sdk.d.ts`), and keeps the CLI probe's seventh value only as a clause saying the CLI also accepts `manual` (recorded in `docs/protocol-findings.md`, finding 2), which the SDK union does not declare and Orcastrate does not offer. It cites no line number inside `node_modules`.",
+    "C4: Every factual claim in the rewritten bullet is true of the tree at the branch base 6bd8295, checked against `src/renderer/src/contracts/renderer-view.ts` (`PERMISSION_MODE_OPTIONS`, `POD_TAB_MODE_WORD`), `src/renderer/src/pods/NewPodDialog.tsx` (`visibleModeOptions`, `bypassConfirmed`), `src/renderer/src/pods/PodTab.tsx`, `src/renderer/src/pods/PodBar.module.css` (`.bypassBadge`) and the SDK's `PermissionMode` type.",
+    "C5: The change is confined to the `permissionMode` bullet: no line of the file outside that bullet changes, and no other file changes except this session's `.sir/` records. The orchestrator or the reviewer runs the git half of this check (`git diff -U0 6bd8295 -- docs/superpowers/specs/2026-08-18-orcastrate-design.md`).",
+    "C6: Every line of the rewritten bullet is at most 80 columns, its continuation lines are indented two spaces as the neighbouring bullets' are, and the bullet cites no session id, task id or `.sir/` path."
+  ],
+  "escalations": [
+    {
+      "id": "E1",
+      "taskId": "T1",
+      "question": "C1 says `auto` is left out of the New Pod dialog 'when the selected model does not support it', but the dialog has no model selector: it hides `auto` only while the renderer's copy of main's auto-mode flag is false, a flag set from the most recent Pod session to report auto-mode support. No true bullet can meet C1's letter. Amend C1's `auto` clause?",
+      "reason": "expensive-to-reverse",
+      "resolved": true,
+      "answer": "Amend C1 (asked at Gate 3): its `auto` clause now reads 'left out while the flag the dialog holds says the most recent Pod session's model lacks auto mode', recorded as A1; the bullet as reworded in revision round 1 meets it, per the re-review.",
+      "options": [
+        {
+          "summary": "Amend C1's `auto` clause to 'left out while the flag the dialog holds says the most recent Pod session's model lacks auto mode', and judge the bullet as it stands against it",
+          "rationale": "The criterion's premise was false of the tree when written; the reworded bullet already states what the code does, and the re-review found it met under this reading",
+          "evidence": { "kind": "repo", "sources": ["src/renderer/src/pods/NewPodDialog.tsx", "src/main/pod-manager/pod-manager.ts", "src/shared/contracts/ipc.ts"] }
+        },
+        {
+          "summary": "Keep C1 as written and record it as not met, with the reason",
+          "rationale": "Honest about the miss, but leaves a criterion that is false of the code in the session record, where a later reader could take it as authority",
+          "evidence": { "kind": "judgment" }
+        }
+      ]
+    }
+  ],
+  "amendments": [
+    {
+      "id": "A1",
+      "escalation": "E1",
+      "criterion": "C1",
+      "before": "and that `auto` is left out when the selected model does not support it.",
+      "after": "and that `auto` is left out while the flag the dialog holds says the most recent Pod session's model lacks auto mode."
+    }
+  ],
+  "pushed": true,
+  "started": "2026-12-16T18:33:36Z",
+  "ended": "2026-12-16T18:50:07Z",
+  "parent": null,
+  "children": [],
+  "runs": [
+    {
+      "cc": "01f0ef46-29bc-47b5-82e7-a073dc89e880",
+      "phase": "small",
+      "sir": "1.0.62",
+      "started": "2026-12-16T18:33:36Z",
+      "ended": "2026-12-16T18:50:07Z",
+      "outcome": "complete"
+    }
+  ],
+  "metrics": { "userInteractions": 2, "escalationsRaised": 1, "reviewRounds": 1 }
+}
