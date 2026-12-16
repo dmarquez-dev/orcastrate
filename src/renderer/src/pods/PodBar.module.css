@@ -218,8 +218,13 @@
  * The permission-mode chip, for a mode whose `POD_TAB_MODE_WORD` entry is not
  * null. Its word is the element's own text, not a `::before`, and its
  * accessible name is the mode's label. It shares the bypass chip's size,
- * weight and tracking, and none of its danger colour: a neutral outline on a
- * transparent ground, so the word, not a hue, says which mode it is.
+ * weight and tracking, and a hairline outline on a transparent ground.
+ *
+ * The outline and the word take the mode's own `--oc-mode-*` hue, chosen by
+ * the chip's `data-mode` attribute in the rules below, which set
+ * `border-color` and `color` and nothing else. The hue is not the only
+ * carrier: the word and the accessible name still say which mode it is. No
+ * mode chip is red; `--oc-danger` stays the bypass chip's alone.
  */
 .modeBadge {
   display: inline-flex;
@@ -232,6 +237,26 @@
   font-size: var(--oc-text-xs);
   font-weight: var(--oc-weight-bold);
   letter-spacing: var(--oc-tracking-wide);
+}
+
+.modeBadge[data-mode='acceptEdits'] {
+  border-color: var(--oc-mode-accept-edits);
+  color: var(--oc-mode-accept-edits);
+}
+
+.modeBadge[data-mode='plan'] {
+  border-color: var(--oc-mode-plan);
+  color: var(--oc-mode-plan);
+}
+
+.modeBadge[data-mode='dontAsk'] {
+  border-color: var(--oc-mode-dont-ask);
+  color: var(--oc-mode-dont-ask);
+}
+
+.modeBadge[data-mode='auto'] {
+  border-color: var(--oc-mode-auto);
+  color: var(--oc-mode-auto);
 }
 
 .unread {

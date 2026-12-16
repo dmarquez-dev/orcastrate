@@ -226,6 +226,35 @@ export const TOKENS = {
    * never the only carrier: the banner's label names the level in words.
    */
   warning: '--oc-warning',
+
+  // AMENDMENT — ADDITIONS ONLY. Nothing above is renamed, revalued, removed or
+  // reordered, so no existing component's appearance changes as a side effect.
+
+  /**
+   * PERMISSION-MODE colours: one per permission mode whose Pod tab shows a
+   * word chip (`POD_TAB_MODE_WORD` in `renderer-view.ts`), named `--oc-mode-`
+   * plus the mode in kebab-case. `default` and `bypassPermissions` have none;
+   * the bypass chip keeps `danger`/`dangerBg` and stays the only red chip.
+   *
+   * A NEW FAMILY, deliberately NOT an `--oc-status-*`: a mode names what a Pod
+   * is allowed to do, not what state it is in, so these four stay outside the
+   * status family's distinctness rule. Each value and its measured contrast on
+   * the three Pod tab surfaces, with its separation from the neighbour it
+   * could be mistaken for, are recorded beside it in `tokens.css`.
+   * `styles/mode-tokens.test.ts` measures every figure from the token values
+   * and asserts it against a table of its own, which repeats that record and
+   * is kept in step with it by hand.
+   *
+   * Colour is never the only carrier of meaning: the chip's word and its
+   * accessible name carry the mode before its hue does.
+   */
+  modeAcceptEdits: '--oc-mode-accept-edits',
+  /** The `plan` chip. See `modeAcceptEdits` for the family. */
+  modePlan: '--oc-mode-plan',
+  /** The `dontAsk` chip. See `modeAcceptEdits` for the family. */
+  modeDontAsk: '--oc-mode-dont-ask',
+  /** The `auto` chip. See `modeAcceptEdits` for the family. */
+  modeAuto: '--oc-mode-auto',
 } as const;
 
 /** `cssVar(TOKENS.bgPanel)` -> `"var(--oc-bg-panel)"`. */

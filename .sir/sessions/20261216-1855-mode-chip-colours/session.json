@@ -1,0 +1,49 @@
+{
+  "id": "20261216-1855-mode-chip-colours",
+  "name": "mode-chip-colours",
+  "scope": "standard",
+  "branchType": "feat",
+  "integration": "pr",
+  "status": "WRAPPED",
+  "brief": "Colour each permission-mode chip on a Pod tab by what its mode means. T1 adds four --oc-mode-* tokens to tokens.css and TOKENS as an additions-only amendment: acceptEdits violet #d49cf5, plan teal #4fd1c5, dontAsk cool indigo #aab4f2, auto amber #f2cc7a. Each clears 4.5:1 on the raised, hover and selected tab surfaces. A new mode-tokens.test.ts computes the contrast and separation figures from tokens.css and asserts them. T2 sets data-mode on the chip in PodTab.tsx, adds one .modeBadge[data-mode='<mode>'] rule per worded mode that sets border-color and color from the mode's token, rewrites the neutral-chip docblock and tests, and pins the unchanged red bypass chip. The bypass chip stays the only red one (Gate 1 E1). The floor is for open tabs; a dimmed closed tab is exempt (Gate 2 D1). H1 checks the hues in the real app at Gate 3.",
+  "started": "2026-12-16T18:55:02Z",
+  "ended": "2026-12-16T23:35:30Z",
+  "parent": null,
+  "children": [],
+  "runs": [
+    {
+      "cc": "517fa869-6c45-42b6-8e8f-57639706b444",
+      "phase": "discuss",
+      "sir": "1.0.62",
+      "started": "2026-12-16T18:55:02Z",
+      "ended": "2026-12-16T19:12:02Z",
+      "outcome": "complete"
+    },
+    {
+      "cc": "69ae5b36-b930-4b74-809c-f7b62dcfd047",
+      "phase": "spec",
+      "sir": "1.0.62",
+      "started": "2026-12-16T19:17:15Z",
+      "ended": "2026-12-16T21:24:17Z",
+      "outcome": "complete"
+    },
+    {
+      "cc": "1f9fe474-2059-4e1b-a41e-c9fe4a9181e4",
+      "phase": "implement",
+      "sir": "1.0.62",
+      "started": "2026-12-16T22:32:19Z",
+      "ended": "2026-12-16T23:07:54Z",
+      "outcome": "complete"
+    },
+    {
+      "cc": "16e662cb-d28a-4d88-83d1-91402844edbe",
+      "phase": "review",
+      "sir": "1.0.62",
+      "started": "2026-12-16T23:09:09Z",
+      "ended": "2026-12-16T23:35:30Z",
+      "outcome": "complete"
+    }
+  ],
+  "metrics": { "userInteractions": 4, "escalationsRaised": 2, "reviewRounds": 1 },
+  "pushed": true
+}

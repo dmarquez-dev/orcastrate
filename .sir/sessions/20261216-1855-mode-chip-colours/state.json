@@ -1,0 +1,92 @@
+{
+  "session": "20261216-1855-mode-chip-colours",
+  "updatedAt": "2026-12-16T23:24:16Z",
+  "worktree": "C:/Users/dmarq/Development/Repos/orcastrate/.claude-worktrees/20261216-1855-mode-chip-colours",
+  "branch": "feat/mode-chip-colours",
+  "verification": [
+    {
+      "command": "npm --prefix <worktree> run typecheck",
+      "runnable": true,
+      "probe": "typecheck:node and typecheck:web printed no diagnostics, exit=0; tsc --listFiles over tsconfig.web.json listed the worktree's src/renderer/src/pods/PodTab.tsx (count 1)"
+    },
+    {
+      "command": "npm --prefix <worktree> test",
+      "runnable": true,
+      "probe": "RUN v4.1.11 C:/Users/dmarq/Development/Repos/orcastrate/.claude-worktrees/20261216-1855-mode-chip-colours; Test Files 206 passed (206); Tests 3435 passed (3435); exit=0"
+    }
+  ],
+  "tasks": [
+    { "id": "T1", "status": "done", "startRef": "5ae9c3ba4ee66bceaca4a2838e0623ba740b71a9", "model": "opus", "revisionRounds": 1, "commit": "346b0c1ba136e3936c5f71d1e40411cb660f3dbd" },
+    { "id": "T2", "status": "done", "startRef": "e983e877efc4da3c5483996b69419dfd6783d583", "model": "opus", "revisionRounds": 0, "commit": "f72bc098d2b8bea815e7998fa3a267b9ea1ec763" }
+  ],
+  "escalations": [
+    {
+      "id": "E1",
+      "question": "Which permission-mode chip is red, and what colour does dontAsk (DENY) get? The bundled Claude Code CLI colours both bypassPermissions and dontAsk with its error colour, which contradicts the backlog row's 'the bypass chip the only red one'.",
+      "reason": "ambiguous",
+      "resolved": true,
+      "answer": "Bypass red, DENY a cool hue. The bypass chip stays the only red one (--oc-danger, unchanged); DENY gets its own cool slate or indigo token, measured apart from --oc-status-running (#4da3ff). Asked at Gate 1, re-asked once after a research round the user requested there.",
+      "options": [
+        {
+          "summary": "Bypass red, DENY a cool hue",
+          "rationale": "Every source that colours the dangerous mode makes it red, and only the Claude Code CLI also makes DENY red; a restricted mode is not a dangerous one.",
+          "evidence": {
+            "kind": "external",
+            "sources": [
+              "https://code.claude.com/docs/en/permission-modes",
+              "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/packages/cli/src/ui/components/ApprovalModeIndicator.tsx",
+              "https://carbondesignsystem.com/patterns/status-indicator-pattern/",
+              "https://primer.style/foundations/color/overview"
+            ]
+          }
+        },
+        {
+          "summary": "Bypass red, DENY grey",
+          "rationale": "Carbon's colour for an inactive or not-started state; keeps red for danger alone.",
+          "evidence": {
+            "kind": "external",
+            "sources": [
+              "https://carbondesignsystem.com/patterns/status-indicator-pattern/"
+            ]
+          }
+        },
+        {
+          "summary": "Both red, like the CLI",
+          "rationale": "Parity with the Claude Code CLI's own per-mode colour table, which maps both bypassPermissions and dontAsk to its error colour.",
+          "evidence": {
+            "kind": "repo",
+            "sources": [
+              "node_modules/@anthropic-ai/claude-agent-sdk-win32-x64/claude.exe"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "E2",
+      "question": "A closed Pod's tab is drawn at opacity 0.65 (.tabClosed, PodBar.module.css:100-102), and the mode chip sits inside it, so EDITS, PLAN and DENY fall below 4.5:1 on every tab surface there (about 3.2 to 4.3) and AUTO on the selected one (about 4.1). Does the 4.5:1 floor apply to open tabs only?",
+      "reason": "ambiguous",
+      "resolved": true,
+      "answer": "Accept and record: the 4.5:1 floor is for open tabs. A closed tab dims every mark by design; the closed-tab figures are recorded in spec.md's Assumptions and no criterion changes. Answered at Gate 2 (D1).",
+      "options": [
+        {
+          "summary": "Accept and record: the floor is for open tabs",
+          "rationale": "A closed tab dims every mark by design; the title in --oc-fg-muted already sits near 2.8 to 3.3 there, and the closed state is said in words for anyone who cannot see the dimming.",
+          "evidence": { "kind": "repo", "sources": ["src/renderer/src/pods/PodBar.module.css"] }
+        },
+        {
+          "summary": "Lighter, near-white tints that clear 4.5 even when dimmed",
+          "rationale": "Meets the floor everywhere, but removes most of the hue, so the four chips converge.",
+          "evidence": { "kind": "judgment" }
+        },
+        {
+          "summary": "Exclude the chip from the closed-tab dimming",
+          "rationale": "Keeps the hues at full contrast, but changes the closed-tab design, which is outside this session's scope.",
+          "evidence": { "kind": "judgment" }
+        }
+      ]
+    }
+  ],
+  "amendments": [],
+  "metrics": { "userInteractions": 4, "escalationsRaised": 2, "reviewRounds": 1 }
+}

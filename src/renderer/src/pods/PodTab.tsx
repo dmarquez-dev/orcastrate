@@ -223,11 +223,18 @@ export function PodTab({
           technology; its name is the mode's label, on `aria-label` and
           `title`. `bypassPermissions` maps to null, so it never shows beside
           the bypass chip above.
+
+          `data-mode` carries the `PermissionMode` string unchanged, and it is
+          what the stylesheet colours the chip by, one rule per worded mode,
+          as the status dot is keyed by `data-status`. The word and the label,
+          not the hue, carry the mode: a user who cannot tell the hues apart
+          still reads which mode the Pod is in.
         */}
         {modeWord !== null ? (
           <span
             aria-label={modeLabel}
             className={styles.modeBadge}
+            data-mode={pod.permissionMode}
             data-testid={testId(TEST_IDS.podTabModeBadge, pod.id)}
             role="img"
             title={modeLabel}
