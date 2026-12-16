@@ -1,0 +1,33 @@
+{
+  "id": "20261215-2339-stale-channel-counts",
+  "name": "stale-channel-counts",
+  "scope": "small",
+  "branchType": "test",
+  "status": "WRAPPED",
+  "started": "2026-12-15T23:39:31Z",
+  "ended": "2026-12-16T00:12:02Z",
+  "integration": "pr",
+  "pushed": true,
+  "criteria": [
+    "C1: The subscription-lifecycle test in `src/renderer/src/state/store.test.ts` (title at line 558 at base) derives the channels it checks from `EVENT_CHANNELS` in `@shared/contracts/ipc` — every key except `helmChanged`, which is the panel store's — instead of a typed-out list, and for each of them asserts `listenerCount` is 1 after `start()` is called twice and 0 after `stop()`; the post-stop `podEvent` emit check stays. Its title states no number and claims no more than its assertions check.",
+    "C2: Injected defect: with the `api.on.podPermissionMode(...)` entry removed from `WorkspaceStateStore.start` in `src/renderer/src/state/store.ts`, the C1 test fails, and the failing assertion it reports is the after-`start()` `listenerCount` check for `podPermissionMode` (quote the failure line). `store.ts` is then restored, and `cmp` against a scratch copy taken before the injection prints nothing.",
+    "C3: The test title at `src/renderer/src/state/panel-store.test.ts:682` (at base) no longer states how many channels are the workspace store's, and states no other count; the test body is unchanged.",
+    "C4: The `pushChannels` docblock in `tests/unit/pod-manager/helpers.ts` (line 308 at base) no longer names an ordinal or count of `Pushes` methods; no code changes in that file.",
+    "C5: `grep -n \"all five channels\\|the other five\\|a sixth method\" src/renderer/src/state/store.test.ts src/renderer/src/state/panel-store.test.ts tests/unit/pod-manager/helpers.ts`, run from the repository root, prints nothing (it prints 3 lines at base, measured at authorship).",
+    "C6: Nothing else changes: the three files are the only ones modified, and the only lines changed in them are those C1, C3 and C4 need (C1's included: the `EVENT_CHANNELS` import). The orchestrator checks the git half.",
+    "C7: `npm --prefix <repo root> test` passes with the same test count as the implementer's own pre-change run of it, and `npm --prefix <repo root> run typecheck` exits 0."
+  ],
+  "parent": null,
+  "children": [],
+  "runs": [
+    {
+      "cc": "20db2bb6-58c6-41f2-96f6-40799dc617bd",
+      "phase": "small",
+      "sir": "1.0.62",
+      "started": "2026-12-15T23:39:31Z",
+      "ended": "2026-12-16T00:12:02Z",
+      "outcome": "complete"
+    }
+  ],
+  "metrics": { "userInteractions": 2, "escalationsRaised": 0, "reviewRounds": 1 }
+}
