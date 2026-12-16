@@ -624,8 +624,9 @@ export class WorkspaceStateStore {
   /**
    * The permission mode the CLI running a Pod's session last reported. The
    * Pod row is the mode's one owner in the renderer, so the push is written
-   * there, as `onPodStatus` writes `status`, and the tab's bypass badge reads
-   * it from the row. The rules, in the order they are checked:
+   * there, as `onPodStatus` writes `status`, and the tab's bypass badge and
+   * its mode chip read it from the row. The rules, in the order they are
+   * checked:
    *
    *   1. A push for a Pod `deletePod` has removed commits nothing. This is
    *      checked first, by this handler itself, as defence in depth: the row

@@ -253,11 +253,15 @@ const STATUS_WORD = {
   beached: 'Beached, process stopped',
 } as const;
 
-describe('the status dot is the only mark on a Pod tab', () => {
+describe("the status dot is a tab's only mark while its Pod is in the 'default' permission mode", () => {
   /*
    * The working indicator that used to sit beside the dot is gone: ONE mark
    * carries the state, and the dot absorbs the motion the indicator used to
-   * carry. The motion itself is a `@keyframes` in `PodBar.module.css` keyed to
+   * carry. Every tab below is rendered in `default` (the fixture's mode), which
+   * shows no mode chip; a mode with a `POD_TAB_MODE_WORD` entry adds that chip,
+   * a second mark that says the mode rather than the status.
+   *
+   * The motion itself is a `@keyframes` in `PodBar.module.css` keyed to
    * `.statusDot[data-status='running']` — Vitest blanks `*.module.css` and
    * jsdom applies no stylesheet, so NOTHING here can observe it. What this
    * suite proves is the MARKUP the stylesheet hangs off: exactly one
