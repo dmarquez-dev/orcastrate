@@ -172,10 +172,12 @@
      difference of OKLCH hue angles in degrees, folded into [0, 180], with
      OKLab computed from linear sRGB through Ottosson's linear-sRGB-to-LMS
      matrix, a cube root, and his LMS-to-OKLab matrix; hue is atan2(b, a).
-     `mode-tokens.test.ts` computes every figure above from this file and
-     asserts it, a contrast figure within 0.005 and a hue figure within 0.5
-     degrees, so a revalued token fails that test until this record is
-     re-measured. */
+     `mode-tokens.test.ts` computes every figure above from the values in
+     this file and asserts each against a table of its own that repeats this
+     record, a contrast figure within 0.005 and a hue figure within 0.5
+     degrees. That test strips comments before parsing and never reads this
+     record, so the record is kept in step with its table by hand: a revalued
+     token is re-measured and both are updated. */
   --oc-mode-accept-edits: #d49cf5;
   --oc-mode-plan: #4fd1c5;
   --oc-mode-dont-ask: #aab4f2;

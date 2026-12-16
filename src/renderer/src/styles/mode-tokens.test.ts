@@ -1,7 +1,7 @@
 /**
  * The `--oc-mode-*` family: one colour per permission mode that shows a word
- * chip on a Pod tab, and the measured figures recorded beside it in
- * `tokens.css`.
+ * chip on a Pod tab, and the figures measured from it, which `tokens.css`
+ * records beside it.
  *
  * WHAT IS ASSERTED, and nothing wider:
  *   - the family names exactly the modes whose `POD_TAB_MODE_WORD` entry is
@@ -9,9 +9,12 @@
  *   - every mode colour clears 4.5:1 against each of the three surfaces a Pod
  *     tab is drawn on (`--oc-bg-raised` resting, `--oc-bg-hover` hovered,
  *     `--oc-bg-selected` active);
- *   - each of those twelve figures, and the three neighbour separations, still
- *     equal the figures `tokens.css` records, so a revalued token cannot leave
- *     a stale record behind it;
+ *   - each of those twelve figures, and the three neighbour separations, as
+ *     computed from the token values, equal the figure this file's own
+ *     `CONTRAST_FIGURES` or `SEPARATION_FIGURES` table gives. Those tables
+ *     repeat the record in `tokens.css`, and that record is kept in step with
+ *     them by hand: comments are stripped before parsing, so nothing here
+ *     reads the record, and a stale one does not fail this file;
  *   - no mode colour repeats another, the danger pair, or any status hue.
  *
  * MEASUREMENT. Contrast is the WCAG 2.x contrast ratio over sRGB relative
@@ -127,7 +130,10 @@ const SURFACES = ['--oc-bg-raised', '--oc-bg-hover', '--oc-bg-selected'] as cons
 /** The mode tokens `tokens.css` declares, in declaration order. */
 const declaredModeTokens = [...declared.keys()].filter((name) => name.startsWith(MODE_PREFIX));
 
-/** The recorded figure for each mode on each surface, three decimals. */
+/**
+ * The expected figure for each mode on each surface, three decimals. It
+ * repeats the record in `tokens.css`, kept in step with it by hand.
+ */
 const CONTRAST_FIGURES: Record<string, Record<(typeof SURFACES)[number], number>> = {
   '--oc-mode-accept-edits': {
     '--oc-bg-raised': 7.13,
@@ -195,8 +201,8 @@ describe('the --oc-mode-* token family', () => {
   });
 
   // `expect.soft` so one drifted figure does not hide the next: every figure
-  // that no longer matches its record is reported in the same run.
-  it('measures each mode token on each tab surface at the figure tokens.css records, within 0.005', () => {
+  // that no longer matches its table entry is reported in the same run.
+  it('measures each mode token on each tab surface at its figure in CONTRAST_FIGURES, within 0.005', () => {
     for (const [mode, figures] of Object.entries(CONTRAST_FIGURES)) {
       for (const surface of SURFACES) {
         expect
@@ -206,7 +212,7 @@ describe('the --oc-mode-* token family', () => {
     }
   });
 
-  it('measures each recorded neighbour pair at its recorded WCAG ratio within 0.005 and OKLCH hue difference within 0.5 degrees', () => {
+  it('measures each neighbour pair in SEPARATION_FIGURES at the WCAG ratio it lists within 0.005 and the OKLCH hue difference it lists within 0.5 degrees', () => {
     for (const { mode, status, ratio, hue } of SEPARATION_FIGURES) {
       const modeHex = tokenValue(mode);
       const statusHex = tokenValue(status);
