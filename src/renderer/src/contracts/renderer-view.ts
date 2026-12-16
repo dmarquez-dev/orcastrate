@@ -216,6 +216,29 @@ export const PERMISSION_MODE_OPTIONS: readonly PermissionModeOption[] = [
   },
 ];
 
+/**
+ * The word a Pod tab's mode chip shows for each permission mode. `null` means
+ * the tab shows no mode chip for that mode. `default` is null because it is the
+ * baseline and needs no reminder; `bypassPermissions` is
+ * null because it keeps its own chip (`TEST_IDS.podTabBypassBadge`), so the two
+ * chips never appear together. A non-null value is a short word in capital
+ * letters; the chip's accessible name is the mode's label, read from
+ * `PERMISSION_MODE_OPTIONS`, never written here.
+ *
+ * The `Record<PermissionMode, …>` annotation is what makes a change to the
+ * union a compile error here: a union member with no key fails, and so does a
+ * key the union does not hold. Wrapping it in `Partial<>` would drop the first
+ * of those two checks.
+ */
+export const POD_TAB_MODE_WORD: Record<PermissionMode, string | null> = {
+  default: null,
+  acceptEdits: 'EDITS',
+  plan: 'PLAN',
+  dontAsk: 'DENY',
+  auto: 'AUTO',
+  bypassPermissions: null,
+};
+
 // ---------------------------------------------------------------------------
 // Lane rail (T6)
 // ---------------------------------------------------------------------------
@@ -455,6 +478,11 @@ export const TEST_IDS = {
   /** The pending-permission badge on a Pod tab. `pod-tab-permission:<podId>`. */
   podTabPermissionBadge: 'pod-tab-permission',
   podTabBypassBadge: 'pod-tab-bypass',
+  /**
+   * The permission-mode chip on a Pod tab, shown only for a mode whose
+   * `POD_TAB_MODE_WORD` entry is not null. `pod-tab-mode:<podId>`.
+   */
+  podTabModeBadge: 'pod-tab-mode',
   newPodButton: 'new-pod-button',
   newPodDialog: 'new-pod-dialog',
   newPodTitleInput: 'new-pod-title',

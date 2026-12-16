@@ -86,6 +86,7 @@ describe('TEST_IDS coverage for T6 (AC12)', () => {
       'podTab',
       'podTabPermissionBadge',
       'podTabBypassBadge',
+      'podTabModeBadge',
       'newPodButton',
       'newPodDialog',
       'newPodTitleInput',
