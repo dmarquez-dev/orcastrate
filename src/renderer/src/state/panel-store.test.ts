@@ -679,7 +679,7 @@ describe('the helmChanged push (criterion 12)', () => {
     expect(helm(store).stale).toBe(false);
   });
 
-  it('subscribes to helmChanged and nothing else — the other five are the workspace store\'s', () => {
+  it('subscribes to helmChanged and nothing else — the rest are the workspace store\'s', () => {
     const api = stubOrcastrateApi();
     const store = makeStore(api);
     store.start();

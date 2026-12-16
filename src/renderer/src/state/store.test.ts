@@ -19,7 +19,7 @@ import type {
   ReadEventsResponse,
   SlashCommandInfo,
 } from '@shared/contracts/ipc';
-import { INVOKE_CHANNELS } from '@shared/contracts/ipc';
+import { EVENT_CHANNELS, INVOKE_CHANNELS } from '@shared/contracts/ipc';
 import type { RoutingMode } from '@shared/contracts/lane-router';
 
 import type { ActionResult } from '../contracts/renderer-state';
@@ -555,33 +555,27 @@ describe('local precondition failures (criterion 4)', () => {
 // ---------------------------------------------------------------------------
 
 describe('subscription lifecycle (criterion 5)', () => {
-  it('subscribes to all five channels once and unsubscribes every one', () => {
+  it('subscribes once to every push channel but helmChanged across a repeated start, leaves helmChanged unsubscribed, and unsubscribes each on stop so a later podEvent changes nothing', () => {
     const api = stubOrcastrateApi();
     const store = makeStore(api);
+    // Read off the contract rather than typed out, so a channel added there is
+    // checked here; helmChanged is the panel store's, so this store must leave it at zero.
+    const channels = (Object.keys(EVENT_CHANNELS) as (keyof typeof EVENT_CHANNELS)[]).filter(
+      (key) => key !== 'helmChanged',
+    );
 
     store.start();
     store.start(); // idempotent: StrictMode must not double-subscribe
 
-    for (const channel of [
-      'podEvent',
-      'podStatus',
-      'laneChanged',
-      'permissionRequested',
-      'permissionResolved',
-    ] as const) {
-      expect(api.listenerCount(channel)).toBe(1);
+    for (const channel of channels) {
+      expect(api.listenerCount(channel), channel).toBe(1);
     }
+    expect(api.listenerCount('helmChanged'), 'helmChanged').toBe(0);
 
     store.stop();
 
-    for (const channel of [
-      'podEvent',
-      'podStatus',
-      'laneChanged',
-      'permissionRequested',
-      'permissionResolved',
-    ] as const) {
-      expect(api.listenerCount(channel)).toBe(0);
+    for (const channel of channels) {
+      expect(api.listenerCount(channel), channel).toBe(0);
     }
 
     const before = store.getState();

@@ -305,8 +305,8 @@ function channelOf(property: PropertyKey): string {
 
 /**
  * Every channel a `Pushes` method maps to, read off the object `createPushes`
- * actually returns rather than typed out here, so a sixth method is counted the
- * moment it exists.
+ * actually returns rather than typed out here, so a method added there is
+ * counted the moment it exists.
  */
 function pushChannels(): string[] {
   return Object.keys(createPushes(() => {})).map(channelOf);
