@@ -1,0 +1,49 @@
+{
+  "id": "20261216-0027-pod-tab-permission-mode",
+  "name": "pod-tab-permission-mode",
+  "scope": "standard",
+  "status": "WRAPPED",
+  "branchType": "feat",
+  "integration": "pr",
+  "brief": "Show every Pod's permission mode on its tab, not only bypass. A tab in acceptEdits, plan, dontAsk or auto gets one neutral word chip (pod-tab-mode:<podId>) in the shape of the existing red BYPASS chip, its visible word drawn from a Record<PermissionMode, ...> copy table in renderer-view.ts and its accessible name the mode's label in PERMISSION_MODE_OPTIONS. A default tab shows nothing; the bypass chip is unchanged and never shares the tab with a mode chip. TEST_IDS gains podTabModeBadge after podTabBypassBadge. The chip follows the CLI-reported mode through the existing podPermissionMode push, so the work is renderer-only: PodTab.tsx, PodBar.module.css, renderer-view.ts, their tests, and the docblocks that describe the bypass chip as the tab's only mode mark. One human check in the real app.",
+  "started": "2026-12-16T00:27:09Z",
+  "ended": "2026-12-16T18:26:35Z",
+  "parent": null,
+  "children": [],
+  "runs": [
+    {
+      "cc": "1d6555ed-2567-4e4d-bbec-a481fac5b4a2",
+      "phase": "discuss",
+      "sir": "1.0.62",
+      "started": "2026-12-16T00:27:09Z",
+      "ended": "2026-12-16T00:41:15Z",
+      "outcome": "complete"
+    },
+    {
+      "cc": "7721b7e6-8a50-4ed4-8a2c-e689ce7baa3e",
+      "phase": "spec",
+      "sir": "1.0.62",
+      "started": "2026-12-16T00:42:16Z",
+      "ended": "2026-12-16T16:29:55Z",
+      "outcome": "complete"
+    },
+    {
+      "cc": "0610212a-5a44-40bc-88d8-030f8e946601",
+      "phase": "implement",
+      "sir": "1.0.62",
+      "started": "2026-12-16T16:33:02Z",
+      "ended": "2026-12-16T17:00:37Z",
+      "outcome": "complete"
+    },
+    {
+      "cc": "b9632062-33ea-4dd1-9a7b-4a573743cb19",
+      "phase": "review",
+      "sir": "1.0.62",
+      "started": "2026-12-16T18:04:05Z",
+      "ended": "2026-12-16T18:26:31Z",
+      "outcome": "complete"
+    }
+  ],
+  "metrics": { "userInteractions": 3, "escalationsRaised": 1, "reviewRounds": 0 },
+  "pushed": true
+}

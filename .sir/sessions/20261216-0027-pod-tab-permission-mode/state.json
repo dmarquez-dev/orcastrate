@@ -1,0 +1,32 @@
+{
+  "session": "20261216-0027-pod-tab-permission-mode",
+  "updatedAt": "2026-12-16T18:06:59Z",
+  "worktree": "C:/Users/dmarq/Development/Repos/orcastrate/.claude-worktrees/20261216-0027-pod-tab-permission-mode",
+  "branch": "feat/pod-tab-permission-mode",
+  "verification": [
+    {
+      "command": "npm --prefix <worktree> run typecheck",
+      "runnable": true,
+      "probe": "typecheck:node and typecheck:web printed no diagnostics, exit=0; tsc --listFiles over tsconfig.web.json listed the worktree's src/renderer/src/pods/PodTab.tsx (count 1)"
+    },
+    {
+      "command": "npm --prefix <worktree> test",
+      "runnable": true,
+      "probe": "RUN v4.1.11 C:/Users/dmarq/Development/Repos/orcastrate/.claude-worktrees/20261216-0027-pod-tab-permission-mode; Test Files 206 passed (206); Tests 3421 passed (3421); exit=0"
+    }
+  ],
+  "tasks": [
+    { "id": "T1", "status": "done", "startRef": "5d8b08ef39ddfd68c1fc65abf1fb1461dd36559d", "model": "opus", "revisionRounds": 0, "commit": "14965f3f182e261b2e6837a422847229bbe5ad3b" },
+    { "id": "T2", "status": "done", "startRef": "14965f3f182e261b2e6837a422847229bbe5ad3b", "model": "opus", "revisionRounds": 0, "commit": "482dadb82ef7e4c4cbb6d8af940f5b863d225841" }
+  ],
+  "escalations": [
+    {
+      "id": "E1",
+      "question": "How should a non-bypass permission mode be shown on a Pod's tab: a short word chip per mode in the shape of the existing BYPASS chip, a colour on the tab or its border, or both?",
+      "reason": "ambiguous",
+      "resolved": true,
+      "answer": "A short word chip per mode, in the shape of the existing BYPASS chip; not a colour on the tab or its border, and not both. Answered at Gate 1."
+    }
+  ],
+  "metrics": { "userInteractions": 3, "escalationsRaised": 1, "reviewRounds": 0 }
+}
