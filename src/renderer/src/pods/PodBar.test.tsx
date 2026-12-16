@@ -1,10 +1,18 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
-import { BYPASS_PERMISSIONS_WARNING, TEST_IDS } from '../contracts/renderer-view';
-import { statusToken } from '../shell/contract-runtime';
+import type { PermissionMode } from '@shared/contracts/events';
+
+import {
+  BYPASS_PERMISSIONS_WARNING,
+  PERMISSION_MODE_OPTIONS,
+  POD_TAB_MODE_WORD,
+  TEST_IDS,
+} from '../contracts/renderer-view';
+import { statusToken, testId } from '../shell/contract-runtime';
 import { PodBar } from './PodBar';
+import styles from './PodBar.module.css';
 import { POD_TAB_DELETE_TEST_ID } from './PodTab';
 import { renderedPodIds, tabVm } from './test-fixtures';
 
@@ -38,6 +46,30 @@ const THREE = [
   tabVm({ id: 'b', title: 'Bravo', status: 'idle' }),
   tabVm({ id: 'c', title: 'Charlie', status: 'waiting' }),
 ];
+
+/** The `label` of a mode's `PERMISSION_MODE_OPTIONS` entry, read from that array. */
+function labelOf(mode: PermissionMode): string {
+  const option = PERMISSION_MODE_OPTIONS.find((one) => one.mode === mode);
+  if (option === undefined) throw new Error(`PERMISSION_MODE_OPTIONS has no entry for ${mode}`);
+  return option.label;
+}
+
+/** A mode's chip word from `POD_TAB_MODE_WORD`, for a mode that has one. */
+function wordOf(mode: PermissionMode): string {
+  const word = POD_TAB_MODE_WORD[mode];
+  if (word === null) throw new Error(`POD_TAB_MODE_WORD holds no word for ${mode}`);
+  return word;
+}
+
+/** Every element carrying a mode chip's test id, anywhere in the document. */
+const modeChips = (): Element[] => [...document.querySelectorAll('[data-testid^="pod-tab-mode:"]')];
+
+/** The `<li>` holding the tab button of Pod `id` and its sibling controls. */
+function itemOf(id: string): HTMLElement {
+  const item = screen.getByTestId(testId(TEST_IDS.podTab, id)).closest('li');
+  if (item === null) throw new Error(`the tab button for pod ${id} has no enclosing <li>`);
+  return item;
+}
 
 describe('PodBar', () => {
   it('renders one tab per PodTabVm in the array order and sorts nothing', () => {
@@ -122,23 +154,31 @@ describe('PodBar', () => {
     expect(BYPASS_PERMISSIONS_WARNING).toBe('This Pod will never ask you about anything.');
   });
 
-  it('shows no bypass badge for the other three modes', () => {
+  it('shows no bypass badge on a tab in default, acceptEdits, plan, dontAsk or auto', () => {
     renderBar([
       tabVm({ id: 'a', permissionMode: 'default' }),
       tabVm({ id: 'b', permissionMode: 'acceptEdits' }),
       tabVm({ id: 'c', permissionMode: 'plan' }),
+      tabVm({ id: 'd', permissionMode: 'dontAsk' }),
+      tabVm({ id: 'e', permissionMode: 'auto' }),
     ]);
-    for (const id of ['a', 'b', 'c']) {
+    for (const id of ['a', 'b', 'c', 'd', 'e']) {
+      // Present-first: the absence below cannot be satisfied by a missing tab.
+      expect(screen.getByTestId(`${TEST_IDS.podTab}:${id}`)).toBeDefined();
       expect(screen.queryByTestId(`${TEST_IDS.podTabBypassBadge}:${id}`)).toBeNull();
     }
   });
 
   it('carries every Pod-bar test id from the contract', () => {
-    renderBar([tabVm({ id: 'a', awaitingPermission: true, permissionMode: 'bypassPermissions' })]);
+    renderBar([
+      tabVm({ id: 'a', awaitingPermission: true, permissionMode: 'bypassPermissions' }),
+      tabVm({ id: 'b', permissionMode: 'plan' }),
+    ]);
     expect(screen.getByTestId(TEST_IDS.podBar)).toBeDefined();
     expect(screen.getByTestId(`${TEST_IDS.podTab}:a`)).toBeDefined();
     expect(screen.getByTestId(`${TEST_IDS.podTabPermissionBadge}:a`)).toBeDefined();
     expect(screen.getByTestId(`${TEST_IDS.podTabBypassBadge}:a`)).toBeDefined();
+    expect(screen.getByTestId(`${TEST_IDS.podTabModeBadge}:b`)).toBeDefined();
     expect(screen.getByTestId(TEST_IDS.newPodButton)).toBeDefined();
   });
 
@@ -187,5 +227,94 @@ describe('PodBar', () => {
     expect(renderedPodIds(container)).toEqual(['a', 'b', 'c']);
     expect(container.querySelectorAll('[data-testid^="pod-tab-fork"]')).toHaveLength(0);
     expect(screen.queryAllByRole('button', { name: /^Fork / })).toEqual([]);
+  });
+});
+
+describe("the Pod tab's permission-mode chip", () => {
+  it('pins POD_TAB_MODE_WORD: a word for acceptEdits, plan, dontAsk and auto, null for default and bypassPermissions', () => {
+    expect(POD_TAB_MODE_WORD).toEqual({
+      default: null,
+      acceptEdits: 'EDITS',
+      plan: 'PLAN',
+      dontAsk: 'DENY',
+      auto: 'AUTO',
+      bypassPermissions: null,
+    });
+    const entries = Object.entries(POD_TAB_MODE_WORD);
+    expect(entries.filter(([, word]) => word !== null).map(([mode]) => mode)).toEqual([
+      'acceptEdits',
+      'plan',
+      'dontAsk',
+      'auto',
+    ]);
+    expect(entries.filter(([, word]) => word === null).map(([mode]) => mode)).toEqual([
+      'default',
+      'bypassPermissions',
+    ]);
+  });
+
+  it.each(['acceptEdits', 'plan', 'dontAsk', 'auto'] as const)(
+    'shows one chip inside the tab of a Pod in %s, drawing its word and named by its label',
+    (mode) => {
+      renderBar([tabVm({ id: 'a', permissionMode: mode })]);
+      const word = wordOf(mode);
+      const label = labelOf(mode);
+      const tab = screen.getByTestId(testId(TEST_IDS.podTab, 'a'));
+
+      // Exactly one chip in the document, and it sits inside the tab button.
+      expect(modeChips()).toHaveLength(1);
+      const chip = within(tab).getByTestId(testId(TEST_IDS.podTabModeBadge, 'a'));
+      expect(modeChips()).toEqual([chip]);
+
+      // The visible word is characters, carried by its one aria-hidden child.
+      expect(chip.textContent).toBe(word);
+      expect(chip.children).toHaveLength(1);
+      const hidden = chip.children[0];
+      expect(hidden?.getAttribute('aria-hidden')).toBe('true');
+      expect(hidden?.textContent).toBe(word);
+
+      // The accessible name is the mode's label, not the word.
+      expect(within(tab).getByRole('img', { name: label })).toBe(chip);
+      expect(chip.getAttribute('title')).toBe(label);
+    },
+  );
+
+  it('shows no mode chip and no bypass chip on a default tab, beside a plan tab that shows its mode chip', () => {
+    renderBar([
+      tabVm({ id: 'a', permissionMode: 'default' }),
+      tabVm({ id: 'b', permissionMode: 'plan' }),
+    ]);
+    // Positive control for the lookup: the plan tab's chip is found by the
+    // same prefix query, scoped the same way.
+    expect(itemOf('b').querySelectorAll('[data-testid^="pod-tab-mode:"]')).toHaveLength(1);
+
+    const item = itemOf('a');
+    expect(item.querySelectorAll('[data-testid^="pod-tab-mode:"]')).toHaveLength(0);
+    expect(item.querySelectorAll('[data-testid^="pod-tab-bypass:"]')).toHaveLength(0);
+  });
+
+  it('shows the bypass chip and no mode chip on a bypassPermissions tab, beside a plan tab that shows its mode chip', () => {
+    renderBar([
+      tabVm({ id: 'a', permissionMode: 'bypassPermissions' }),
+      tabVm({ id: 'b', permissionMode: 'plan' }),
+    ]);
+    // Positive control: the plan tab's mode chip is found by the same prefix
+    // query, scoped the same way.
+    expect(itemOf('b').querySelectorAll('[data-testid^="pod-tab-mode:"]')).toHaveLength(1);
+
+    const item = itemOf('a');
+    expect(item.querySelectorAll('[data-testid^="pod-tab-bypass:"]')).toHaveLength(1);
+    expect(item.querySelectorAll('[data-testid^="pod-tab-mode:"]')).toHaveLength(0);
+  });
+
+  it('classes the chip with styles.modeBadge alone, a key the module tells apart from bypassBadge', () => {
+    // vitest leaves CSS processing off, so `styles` is a Proxy that answers
+    // any key. The control shows it answers these two keys differently, so
+    // the equality below can fail.
+    expect(styles.modeBadge).not.toBe(styles.bypassBadge);
+
+    renderBar([tabVm({ id: 'a', permissionMode: 'plan' })]);
+    const chip = screen.getByTestId(testId(TEST_IDS.podTabModeBadge, 'a'));
+    expect(chip.className).toBe(styles.modeBadge);
   });
 });

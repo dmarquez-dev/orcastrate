@@ -537,3 +537,48 @@ describe("the docblock's tracking claim", () => {
     expect(value).toBe('var(--oc-tracking-wide)');
   });
 });
+
+describe('the mode chip is a neutral outline in the bypass chip type', () => {
+  /** The value one rule, found by its exact selector, gives one property. */
+  const declared = (selector: string, property: string): string | undefined =>
+    declarationsOf(css).find((one) => one.selector === selector && one.property === property)
+      ?.value;
+
+  const TYPE = ['font-size', 'font-weight', 'letter-spacing'] as const;
+  const typeOf = (selector: string): Record<string, string | undefined> =>
+    Object.fromEntries(TYPE.map((property) => [property, declared(selector, property)]));
+
+  it('outlines it in the hairline strong border on a transparent ground, in the primary foreground', () => {
+    expect({
+      border: declared('.modeBadge', 'border'),
+      background: declared('.modeBadge', 'background'),
+      color: declared('.modeBadge', 'color'),
+    }).toEqual({
+      border: 'var(--oc-border-hairline) solid var(--oc-border-strong)',
+      background: 'transparent',
+      color: 'var(--oc-fg-primary)',
+    });
+  });
+
+  it("sets it in the bypass chip's font size, weight and tracking", () => {
+    const bypass = typeOf('.bypassBadge');
+    // Control: two undefined values would compare equal, so the bypass chip's
+    // three must each be declared.
+    expect(TYPE.filter((property) => bypass[property] === undefined)).toEqual([]);
+
+    expect(typeOf('.modeBadge')).toEqual(bypass);
+  });
+
+  it('declares it in one rule of its own and draws no word from the sheet', () => {
+    const namesModeBadge = /\.modeBadge(?![\w-])/;
+    const rulesNaming = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+      .map((match) => (match[1] as string).split(',').map((one) => one.trim()))
+      .filter((selectors) => selectors.some((one) => namesModeBadge.test(one)));
+    expect(rulesNaming).toEqual([['.modeBadge']]);
+
+    const drawing = selectorsDeclaring(/\bcontent\s*:/);
+    // Positive control: the scan does find the bypass chip's drawn word.
+    expect(drawing).toContain('.bypassBadge::before');
+    expect(drawing.filter((one) => namesModeBadge.test(one))).toEqual([]);
+  });
+});

@@ -1,7 +1,14 @@
 import type { CSSProperties, DragEvent, JSX, KeyboardEvent } from 'react';
 
+import type { PermissionMode } from '@shared/contracts/events';
+
 import type { PodTabVm } from '../contracts/renderer-state';
-import { BYPASS_PERMISSIONS_WARNING, TEST_IDS } from '../contracts/renderer-view';
+import {
+  BYPASS_PERMISSIONS_WARNING,
+  PERMISSION_MODE_OPTIONS,
+  POD_TAB_MODE_WORD,
+  TEST_IDS,
+} from '../contracts/renderer-view';
 import { statusToken, testId } from '../shell/contract-runtime';
 import a11y from '../shell/a11y.module.css';
 import { POD_STATUS_LABEL } from './pod-status';
@@ -9,13 +16,27 @@ import styles from './PodBar.module.css';
 
 /*
  * The delete control's icon glyph. This app draws its icons as characters —
- * `+` on New Pod, `−` on a removed env row, `BYPASS` on the bypass chip — and
- * has no SVG anywhere, so a glyph is the convention rather than a shortcut. It
- * rides in an `aria-hidden` span with a `data-icon` attribute: the name is
- * what a screen reader gets, `data-icon` is what a test asserts the SHAPE by,
- * and neither is a colour.
+ * `+` on New Pod, `−` on a removed env row, `BYPASS` on the bypass chip, the
+ * mode's `POD_TAB_MODE_WORD` entry on the mode chip — and has no SVG anywhere,
+ * so a glyph is the convention rather than a shortcut. It rides in an
+ * `aria-hidden` span with a `data-icon` attribute: the name is what a screen
+ * reader gets, `data-icon` is what a test asserts the SHAPE by, and neither is
+ * a colour.
  */
 const CROSS = '×';
+
+/**
+ * The label of a mode's `PERMISSION_MODE_OPTIONS` entry: the mode chip's
+ * accessible name and tooltip. Read from that array, never copied here. Every
+ * `PermissionMode` has an entry, so a missing one is a defect and throws.
+ */
+function permissionModeLabel(mode: PermissionMode): string {
+  const option = PERMISSION_MODE_OPTIONS.find((one) => one.mode === mode);
+  if (option === undefined) {
+    throw new Error(`PERMISSION_MODE_OPTIONS has no entry for the permission mode ${mode}`);
+  }
+  return option.label;
+}
 
 /**
  * The DELETE control: `pod-tab-delete:<podId>`. Present for EVERY Pod, in
@@ -26,7 +47,7 @@ const CROSS = '×';
  * NOT in the frozen `TEST_IDS`, deliberately. That object's own note allows an
  * id a component adds for its internal use as long as it does not collide, and
  * `pod-tab-delete` collides with nothing (`pod-tab:` and `pod-tab-permission:`
- * / `pod-tab-bypass:` are all anchored on their own colon).
+ * / `pod-tab-bypass:` / `pod-tab-mode:` are all anchored on their own colon).
  */
 export const POD_TAB_DELETE_TEST_ID = 'pod-tab-delete';
 
@@ -84,6 +105,9 @@ export function PodTab({
   const { pod, active, opened, status, awaitingPermission, pendingPermissionCount, unreadEventCount } =
     tab;
   const bypass = pod.permissionMode === 'bypassPermissions';
+  // The table is the mode chip's only gate: a null entry shows no chip.
+  const modeWord = POD_TAB_MODE_WORD[pod.permissionMode];
+  const modeLabel = permissionModeLabel(pod.permissionMode);
 
   const itemClass = [
     styles.tabItem,
@@ -191,6 +215,24 @@ export function PodTab({
             title={BYPASS_PERMISSIONS_WARNING}
           >
             <span className={a11y.srOnly}>{BYPASS_PERMISSIONS_WARNING}</span>
+          </span>
+        ) : null}
+
+        {/*
+          The mode chip. Its visible word is characters, hidden from assistive
+          technology; its name is the mode's label, on `aria-label` and
+          `title`. `bypassPermissions` maps to null, so it never shows beside
+          the bypass chip above.
+        */}
+        {modeWord !== null ? (
+          <span
+            aria-label={modeLabel}
+            className={styles.modeBadge}
+            data-testid={testId(TEST_IDS.podTabModeBadge, pod.id)}
+            role="img"
+            title={modeLabel}
+          >
+            <span aria-hidden="true">{modeWord}</span>
           </span>
         ) : null}
 

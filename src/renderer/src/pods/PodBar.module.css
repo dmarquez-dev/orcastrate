@@ -214,6 +214,26 @@
   content: 'BYPASS';
 }
 
+/*
+ * The permission-mode chip, for a mode whose `POD_TAB_MODE_WORD` entry is not
+ * null. Its word is the element's own text, not a `::before`, and its
+ * accessible name is the mode's label. It shares the bypass chip's size,
+ * weight and tracking, and none of its danger colour: a neutral outline on a
+ * transparent ground, so the word, not a hue, says which mode it is.
+ */
+.modeBadge {
+  display: inline-flex;
+  align-items: center;
+  padding-inline: var(--oc-space-1);
+  border: var(--oc-border-hairline) solid var(--oc-border-strong);
+  border-radius: var(--oc-radius-sm);
+  background: transparent;
+  color: var(--oc-fg-primary);
+  font-size: var(--oc-text-xs);
+  font-weight: var(--oc-weight-bold);
+  letter-spacing: var(--oc-tracking-wide);
+}
+
 .unread {
   display: inline-flex;
   min-width: var(--oc-space-4);
