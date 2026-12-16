@@ -116,13 +116,21 @@ Per-Pod options:
   SDK reference and not verified against CLI 2.1.235 by this session's probe**,
   which is the same source that was wrong about `acceptEdits`, `env`, and
   `parent_agent_id`. Confirm before building on any of them. See Backlog.
-- `permissionMode` — user-selectable, restricted by Orcastrate to `default` |
-  `plan` | `bypassPermissions`. This is a **product choice, not a platform
-  limit**: the CLI accepts seven values — `default`, `plan`, `acceptEdits`,
-  `bypassPermissions`, `dontAsk`, `auto`, `manual`. The three exposed modes are
-  the ones whose consequences a Pod tab can honestly signal; `bypassPermissions`
-  is gated behind a confirmation and a persistent warning badge. Widening the
-  set later is a UI change, not a bridge change.
+- `permissionMode` — user-selectable. The New Pod dialog offers every entry of
+  `PERMISSION_MODE_OPTIONS` — `default`, `acceptEdits`, `plan`, `dontAsk`,
+  `auto`, `bypassPermissions` — which holds exactly the members of the
+  `PermissionMode` union that `@anthropic-ai/claude-agent-sdk` exports. The
+  CLI also accepts `manual` (`docs/protocol-findings.md`, finding 2), which
+  that union does not declare and Orcastrate does not offer. The dialog leaves
+  `auto` out only while the renderer's copy of the auto-mode flag is false.
+  Main sets the flag from the most recent Pod session to report whether its
+  model supports auto mode, and sends it only when it changes; a renderer
+  that has received no change since it started, as after a reload, holds an
+  unknown flag, and its dialog still offers `auto`. Choosing
+  `bypassPermissions` requires an explicit confirmation in the dialog before
+  the Pod can be created, and its Pod tab shows a red BYPASS chip.
+  `acceptEdits`, `plan`, `dontAsk` and `auto` each show a word chip on the
+  Pod tab; `default` shows no chip.
 - `env` — **replaces** the subprocess environment; it is not merged over the
   inherited one. `PodRunner` must therefore pass
   `{ ...process.env, ...envOverrides }`, or the Pod's `claude` process launches
