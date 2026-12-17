@@ -40,10 +40,14 @@ interface EnvRow {
  * the dialog is gone — creating a Pod from the empty workspace unmounts the
  * empty workspace, and its New Pod control with it.
  *
- * `autoModeSupported` is main's cached auto-mode flag, as `useAutoModeSupport()`
- * returns it to the caller: `false` hides the `auto` option, while `true` and
- * `null` (nothing received yet) both offer it. The caller reads the hook; this
- * component only takes the value.
+ * `autoModeSupported` is the renderer's copy of main's cached auto-mode
+ * answer, as `useAutoModeSupport()` returns it to the caller. Only the
+ * `autoModeSupport` push sets it, and main pushes only when its cached value
+ * changes, so it is `null` until the first push, including after a renderer
+ * reload while main's cache may already hold `false`. `false` hides the `auto`
+ * option, while `true` and `null` (nothing received yet) both offer it, so
+ * after such a reload the dialog offers `auto` even though main's cache says
+ * no. The caller reads the hook; this component only takes the value.
  */
 export interface NewPodDialogInternalProps extends NewPodDialogProps {
   browse(): Promise<ActionResult<{ path: string | null }>>;

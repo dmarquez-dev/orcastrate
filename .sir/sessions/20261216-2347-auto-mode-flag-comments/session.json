@@ -1,0 +1,33 @@
+{
+  "id": "20261216-2347-auto-mode-flag-comments",
+  "name": "auto-mode-flag-comments",
+  "scope": "small",
+  "status": "WRAPPED",
+  "branchType": "docs",
+  "integration": "pr",
+  "started": "2026-12-16T23:47:42Z",
+  "ended": "2026-12-17T00:00:10Z",
+  "pushed": true,
+  "parent": null,
+  "children": [],
+  "criteria": [
+    "C1: The `autoModeSupported` docblock above `NewPodDialogInternalProps` in `src/renderer/src/pods/NewPodDialog.tsx` no longer calls the value main's cached auto-mode flag. It says the value is the renderer's copy, set only by the `autoModeSupport` push, which main sends only when its cached value changes, so the value is `null` until the first push, including after a renderer reload while main's cache may be `false`. The existing rules stay stated: `false` hides the `auto` option, `true` and `null` both offer it, and the caller reads `useAutoModeSupport()` while this component only takes the value.",
+    "C2: The docblock above `onAutoModeSupport` in `src/renderer/src/state/store.ts` no longer opens on \"Main's cached auto-mode flag\". It says the handler writes the renderer's copy, which only this push sets, and the existing sentences stay: app-level, written straight onto the workspace state and never through `patchRuntime`, not cleared by deleting a Pod, the latest push wins, and a push equal to the held value commits nothing.",
+    "C3: The docblock above `AutoModeSupportContext` in `src/renderer/src/state/workspace-provider.tsx` no longer calls its value main's cached auto-mode flag. It says the value is the renderer's pushed copy, and keeps that the context exists because `WorkspaceStore` does not carry the value, and that its value is the store's raw `autoModeSupport`, so it changes only when a push changes it.",
+    "C4: `git grep -n \"[Mm]ain's cached auto-mode flag\" -- src/renderer/src/pods/NewPodDialog.tsx src/renderer/src/state/store.ts src/renderer/src/state/workspace-provider.tsx` prints nothing after the change. At base 3fb23f9 the same command prints 3 lines (NewPodDialog.tsx:43, store.ts:613, workspace-provider.tsx:75), which is its positive control. The orchestrator or the reviewer runs this git command; the implementer checks the same with the Grep tool.",
+    "C5: Only comment text changes in the three files: no line outside a `/** ... */` docblock is added, removed or changed, and no other file is changed. The comments that describe what the push carries are left as they are: `src/renderer/src/__tests__/failure-paths.e2e.test.tsx:570`, `src/renderer/src/state/auto-mode-support.test.tsx:4`, `src/renderer/src/test-utils/stub-api.ts:493`, `src/renderer/src/contracts/renderer-state.ts:914`, and the describe title at `src/renderer/src/__tests__/auto-mode-option.e2e.test.tsx:24`. The orchestrator or the reviewer checks this with `git diff --stat` and `git diff -U0` against 3fb23f9.",
+    "C6: No added or changed comment line cites a session id, a task id or a `.sir/` path: `git diff -U0 3fb23f9 -- src | grep \"^+\" | grep -cE \"[.]sir/|[0-9]{8}-[0-9]{4}|\\bT[0-9]+\\b\"` prints 0.",
+    "C7: `npm --prefix C:/Users/dmarq/Development/Repos/orcastrate run typecheck` exits 0, and `npm --prefix C:/Users/dmarq/Development/Repos/orcastrate test` passes in full, run after the edit."
+  ],
+  "runs": [
+    {
+      "cc": "a31f509d-6b9e-4a56-bb52-7f9ab7fc1007",
+      "phase": "small",
+      "sir": "1.0.62",
+      "started": "2026-12-16T23:47:42Z",
+      "ended": "2026-12-17T00:00:10Z",
+      "outcome": "complete"
+    }
+  ],
+  "metrics": { "userInteractions": 2, "escalationsRaised": 0, "reviewRounds": 0 }
+}
