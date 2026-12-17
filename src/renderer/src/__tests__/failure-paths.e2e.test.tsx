@@ -19,7 +19,7 @@
  *      which element carries the message and what the app does around it —
  *      the dialog stays open, the draft survives, the card stays.
  *
- * ARITHMETIC. There are TWENTY-TWO invoke channels. NINETEEN reach a rendered
+ * ARITHMETIC. There are TWENTY-FOUR invoke channels. TWENTY-ONE reach a rendered
  * error surface; THREE do not. Two of the three are exactly
  * `UNREACHABLE_CHANNELS`: no affordance calls them, so there is no failure to
  * surface. The third is `podCommands`, the startup pull of each Pod's
@@ -52,6 +52,15 @@
  * `driveEveryAffordance` therefore drives both deliberately, and the
  * call-count assertion in the classification test is what proves they landed.
  *
+ * THE CALF CONTROLS ADDED TWO CHANNELS, AND BOTH SURFACE. `pod:stopCalf` and
+ * `pod:sendToCalf` sit directly after `pod:interrupt` in `INVOKE_CHANNELS`,
+ * and a failure on either raises main's message as an error notification in
+ * the viewport. That took the total to twenty-four and the split to twenty-one
+ * and three. Their controls live on a running Calf's rail row, so the sweep's
+ * fixture lists one, and `driveCalfControls` drives them deliberately: a
+ * steer is sent only from a typed draft, which no amount of button clicking
+ * produces.
+ *
  * That all six surface is not luck. `renderer-panels.ts` gives each panel view
  * a single-writer `actionError` field for exactly this reason, and
  * `BeachcomberError` / `HelmNotices` render it unconditionally; both frozen
@@ -75,7 +84,7 @@ import type {
 } from '@shared/contracts/beachcomber';
 import { EVENT_CHANNELS, INVOKE_CHANNELS } from '@shared/contracts/ipc';
 import { PANEL_TEST_IDS, type PanelKey } from '../contracts/renderer-panels';
-import { TEST_IDS } from '../contracts/renderer-view';
+import { CALF_CONTROL_TEST_IDS, TEST_IDS } from '../contracts/renderer-view';
 import { testId } from '../shell/contract-runtime';
 import { BEACHCOMBER_LOCAL_TEST_IDS } from '../beachcomber';
 import { COPY } from '../helm/copy';
@@ -98,6 +107,8 @@ import {
 import {
   ALPHA_ID,
   BRAVO_ID,
+  CALF_EARLY,
+  CALF_EARLY_ID,
   MATRIARCH,
   MATRIARCH_ID,
   POD_ALPHA,
@@ -113,7 +124,7 @@ const INVOKE_KEYS = Object.keys(INVOKE_CHANNELS) as InvokeChannelKey[];
 
 /**
  * The classification sweep drives the whole app plus BOTH panels once per
- * invoke channel, `INVOKE_KEYS.length` times over (twenty-two), so it is the
+ * invoke channel, `INVOKE_KEYS.length` times over (twenty-four), so it is the
  * one place in this suite where the harness's own
  * cost matters. `delay: null` removes `user-event`'s inter-event yield; it
  * changes no assertion, because every step here is followed by `settle()`,
@@ -127,7 +138,7 @@ function fastUser(): UserEvent {
 }
 
 /**
- * Driving `INVOKE_KEYS.length` channels (twenty-two) through two panels each does not fit in vitest's
+ * Driving `INVOKE_KEYS.length` channels (twenty-four) through two panels each does not fit in vitest's
  * 5s default, and the honest fix for a genuinely long test is to say how long
  * it may take rather than to make it do less. It is a bound, not a wait: a
  * passing run does not spend it.
@@ -272,8 +283,8 @@ async function typeIfPresent(
  * sweeps so a click that reveals more buttons is followed on the next pass.
  *
  * This exists so a channel cannot be recorded as surface-less merely because
- * the scripted drive above forgot its button: close, interrupt, pin, steer and
- * the mode options are all reached here without being named. A click that the
+ * the scripted drive above forgot its button: close, interrupt, a Calf's Stop
+ * and the mode options are all reached here without being named. A click that the
  * DOM refuses (detached, or covered) is skipped rather than failed — this is a
  * reachability sweep, and the classification it feeds is two-sided, so a
  * skipped click that hid a real surface would fail the assertion, not pass it.
@@ -411,6 +422,34 @@ async function driveHelmPanel(user: UserEvent, watch: ScreenWatcher): Promise<vo
 }
 
 /**
+ * A running Calf's Stop and Steer, driven to the wire from its own rail row.
+ *
+ * `pod:stopCalf` is one click on Stop. `pod:sendToCalf` is behind Steer, a
+ * typed draft and Enter: Send stays disabled while the draft is empty, so the
+ * button sweep opens the form and never sends anything from it. The ids are
+ * bare, so every lookup is scoped to the Calf's `lane-row:<laneId>` element.
+ */
+async function driveCalfControls(user: UserEvent, watch: ScreenWatcher): Promise<void> {
+  const row = screen.queryByTestId(testId(TEST_IDS.laneRow, CALF_EARLY_ID));
+  if (row === null) return;
+
+  const stop = within(row).queryByTestId(CALF_CONTROL_TEST_IDS.stop);
+  if (stop !== null) {
+    await user.click(stop);
+    await settle(watch);
+  }
+
+  const steer = within(row).queryByTestId(TEST_IDS.laneRowSteer);
+  if (steer === null) return;
+  await user.click(steer);
+  await settle(watch);
+  const input = within(row).queryByTestId(CALF_CONTROL_TEST_IDS.steerInput);
+  if (input === null) return;
+  await user.type(input, 'are you there{Enter}');
+  await settle(watch);
+}
+
+/**
  * Drives the assembled app through every affordance that can reach an invoke
  * channel, tolerating the ones a given failure has made unreachable.
  *
@@ -443,6 +482,10 @@ async function driveEveryAffordance(
   });
   await settle(watch);
   await clickIfPresent(user, watch, TEST_IDS.permissionAllow);
+
+  // A running Calf's Stop, then a steer typed into its row: `pod:stopCalf`
+  // and `pod:sendToCalf`, while Bravo is still the active Pod.
+  await driveCalfControls(user, watch);
 
   // A second page of history: `events:read`.
   await clickIfPresent(user, watch, TEST_IDS.transcriptLoadMore);
@@ -514,7 +557,9 @@ async function driveEveryAffordance(
 }
 
 /**
- * Two Pods and a Matriarch, with the channel UNDER TEST left un-overridden.
+ * Two Pods, a Matriarch and one running Calf with an agent id, with the
+ * channel UNDER TEST left un-overridden. The Calf is what puts Stop and Steer
+ * on the rail for `driveCalfControls`.
  *
  * An explicit override replaces a channel wholesale, `failInvoke` included, so
  * overriding the one being failed would arm a failure that never fires.
@@ -539,7 +584,10 @@ function sweepApi(underTest: InvokeChannelKey, message: string): StubOrcastrateA
       underTest === 'podList'
         ? {}
         : { list: async () => ({ ok: true, value: [POD_ALPHA, POD_BRAVO] }) },
-    lanes: underTest === 'laneList' ? {} : { list: async () => ({ ok: true, value: [MATRIARCH] }) },
+    lanes:
+      underTest === 'laneList'
+        ? {}
+        : { list: async () => ({ ok: true, value: [MATRIARCH, CALF_EARLY] }) },
   });
   api.failInvoke(underTest, ipcError('INTERNAL', message));
   return api;
@@ -553,14 +601,14 @@ describe('which channels can say what went wrong', () => {
     expect(new Set(SURFACELESS_CHANNELS).size).toBe(SURFACELESS_CHANNELS.length);
     expect(new Set(UNREACHABLE_CHANNELS).size).toBe(UNREACHABLE_CHANNELS.length);
     expect(SURFACELESS_CHANNELS).toEqual(expect.arrayContaining([...UNREACHABLE_CHANNELS]));
-    // NINETEEN of TWENTY-TWO surface, and THREE do not. Both halves are pinned,
+    // TWENTY-ONE of TWENTY-FOUR surface, and THREE do not. Both halves are pinned,
     // not just their difference: a channel added to the frozen map without a
     // classification would move the total and be caught here, and a name added
     // to the allowlist would move the other. If either moves, this file's
     // header is stale and saying so is this assertion's whole job.
-    expect(INVOKE_KEYS.length).toBe(22);
+    expect(INVOKE_KEYS.length).toBe(24);
     expect(SURFACELESS_CHANNELS.length).toBe(3);
-    expect(INVOKE_KEYS.length - SURFACELESS_CHANNELS.length).toBe(19);
+    expect(INVOKE_KEYS.length - SURFACELESS_CHANNELS.length).toBe(21);
     // THE PUSH HALF OF THE SAME CLAIM. The Pod-lifecycle session widened
     // `PodStatus` and added a `system` subtype; it added NO channel in either
     // direction. The slash-command session then added ONE push channel,
@@ -614,7 +662,7 @@ describe('which channels can say what went wrong', () => {
 describe('every invoke channel failing in turn', () => {
   it('has a channel list to walk at all', () => {
     // Vacuity guard: an empty `it.each` below would report as a pass.
-    expect(INVOKE_KEYS.length).toBeGreaterThanOrEqual(22);
+    expect(INVOKE_KEYS.length).toBeGreaterThanOrEqual(24);
   });
 
   it.each(INVOKE_KEYS)(
@@ -656,7 +704,7 @@ describe('every invoke channel failing in turn', () => {
 
 /**
  * One test per channel the sweep above classified as HAVING a surface — all
- * NINETEEN of them. The sweep proves the message reaches some pixel; these prove
+ * TWENTY-ONE of them. The sweep proves the message reaches some pixel; these prove
  * WHICH pixel, and what the app does around it.
  */
 describe('the message main wrote is the message on screen', () => {
@@ -674,6 +722,8 @@ describe('the message main wrote is the message on screen', () => {
       'podClose',
       'podSend',
       'podInterrupt',
+      'podStopCalf',
+      'podSendToCalf',
       'podReconnect',
       'laneList',
       'eventsRead',
@@ -987,6 +1037,51 @@ describe('the message main wrote is the message on screen', () => {
     await flushPendingWork();
 
     await expectAlertInViewport('the interrupt never reached the Pod');
+  });
+
+  /*
+   * THE CALF CONTROLS' TWO CHANNELS. Both raise main's message as an alert in
+   * the viewport. Both controls sit on a running Calf's rail row and carry
+   * bare ids, so each is reached through that row.
+   */
+  it('shows the pods.stopCalf failure as an alert in the notification viewport', async () => {
+    const user = fastUser();
+    const api = stubOrcastrateApi({
+      pods: { list: async () => ({ ok: true, value: [{ ...POD_BRAVO, status: 'running' }] }) },
+      lanes: { list: async () => ({ ok: true, value: [MATRIARCH, CALF_EARLY] }) },
+    });
+    api.failInvoke('podStopCalf', ipcError('NOT_RUNNING', 'the stop never reached the Calf'));
+
+    mountWorkspace(api);
+
+    const row = await screen.findByTestId(testId(TEST_IDS.laneRow, CALF_EARLY_ID));
+    await user.click(within(row).getByTestId(CALF_CONTROL_TEST_IDS.stop));
+    await flushPendingWork();
+
+    expect(api.calls.podStopCalf).toEqual([[BRAVO_ID, CALF_EARLY_ID]]);
+    await expectAlertInViewport('the stop never reached the Calf');
+  });
+
+  it('shows the pods.sendToCalf failure as an alert in the notification viewport, keeping the steer draft', async () => {
+    const user = fastUser();
+    const api = stubOrcastrateApi({
+      pods: { list: async () => ({ ok: true, value: [{ ...POD_BRAVO, status: 'running' }] }) },
+      lanes: { list: async () => ({ ok: true, value: [MATRIARCH, CALF_EARLY] }) },
+    });
+    api.failInvoke('podSendToCalf', ipcError('UNSUPPORTED', 'the steer never reached the Calf'));
+
+    mountWorkspace(api);
+
+    const row = await screen.findByTestId(testId(TEST_IDS.laneRow, CALF_EARLY_ID));
+    await user.click(within(row).getByTestId(TEST_IDS.laneRowSteer));
+    const input = within(row).getByTestId(CALF_CONTROL_TEST_IDS.steerInput) as HTMLInputElement;
+    await user.type(input, 'check the tests{Enter}');
+    await flushPendingWork();
+
+    expect(api.calls.podSendToCalf).toEqual([[BRAVO_ID, CALF_EARLY_ID, 'check the tests']]);
+    await expectAlertInViewport('the steer never reached the Calf');
+    // A failed steer must not lose the text.
+    expect(input.value).toBe('check the tests');
   });
 
   it('shows the lanes.list failure as an alert in the notification viewport', async () => {

@@ -203,7 +203,7 @@ export const CALF_EARLY: Lane = makeStubLane({
   startedAt: '2026-01-01T00:00:05.000Z',
 });
 
-/** Started SECOND, and carries no `agentId`: Steer must not be offered here. */
+/** Started SECOND, and carries no `agentId`: neither Stop nor Steer may be offered here. */
 export const CALF_LATE: Lane = makeStubLane({
   id: CALF_LATE_ID,
   podId: BRAVO_ID,

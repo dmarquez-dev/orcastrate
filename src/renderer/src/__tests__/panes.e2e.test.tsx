@@ -29,6 +29,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Lane, LaneId, NormalizedEvent, Seq } from '@shared/contracts/events';
 import {
+  CALF_CONTROL_TEST_IDS,
   PANE_TEST_IDS,
   TEST_IDS,
   TRANSCRIPT_FILTER_TEST_IDS,
@@ -294,16 +295,19 @@ describe('the follower pane, steered from the rail', () => {
      * each row's controls, with the follower pane open, which is the state the
      * pin used to be at its most visible in.
      *
-     * The Matriarch draws only its select button: `agentId` is null on the
-     * harness fixture so Steer is not offered, and the pin is gone. The early
-     * Calf carries an `agentId` and so still draws Steer beside its select
-     * button, in that order. A rail that rendered nothing, or a row that lost
-     * Steer along with the pin, fails here — which a bare "the pin is absent"
+     * Stop and Steer are drawn only for a running Calf with an `agentId`. The
+     * Matriarch is not a Calf, so it draws only its select button, and the pin
+     * is gone. The early Calf is running and carries an `agentId`, so it draws
+     * its select button, then Stop, then Steer, in that order. The late Calf
+     * has no `agentId` and draws only its select button. A rail that rendered
+     * nothing, a row that lost a control along with the pin, or Stop and Steer
+     * in the other order, fails here — which a bare "the pin is absent"
      * assertion would not.
      */
     expect(rowControls(MATRIARCH_ID)).toEqual([testId(LANE_ROW_SELECT_TEST_ID, MATRIARCH_ID)]);
     expect(rowControls(CALF_EARLY_ID)).toEqual([
       testId(LANE_ROW_SELECT_TEST_ID, CALF_EARLY_ID),
+      CALF_CONTROL_TEST_IDS.stop,
       TEST_IDS.laneRowSteer,
     ]);
     expect(rowControls(CALF_LATE_ID)).toEqual([testId(LANE_ROW_SELECT_TEST_ID, CALF_LATE_ID)]);
@@ -474,7 +478,7 @@ function systemEvent(seq: Seq, laneId: LaneId, subtype: string): NormalizedEvent
   };
 }
 
-/** A lone Calf, so the Matriarch is the primary and the Calf can be steered. */
+/** A lone Calf, so the Matriarch is the primary and the Calf can be shown in the follower pane. */
 const LONE_CALF: Lane = makeStubLane({
   id: CALF_EARLY_ID,
   podId: BRAVO_ID,
