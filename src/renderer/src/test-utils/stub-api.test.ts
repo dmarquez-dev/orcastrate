@@ -67,8 +67,8 @@ describe('stubOrcastrateApi — coverage of the frozen surface', () => {
     expect(eventKeys.length).toBe(9);
   });
 
-  it('covers all 22 invoke channels, so the stub cannot lag the surface', () => {
-    expect(invokeKeys.length).toBe(22);
+  it('covers all 24 invoke channels, so the stub cannot lag the surface', () => {
+    expect(invokeKeys.length).toBe(24);
   });
 
   it('resolves an { ok: true } envelope on every invoke channel by default', async () => {
@@ -267,6 +267,42 @@ describe('stubOrcastrateApi — overrides and call recording', () => {
       ['pod-1', 'hello'],
       ['pod-1', 'again'],
     ]);
+  });
+
+  it('resolves pods.stopCalf and pods.sendToCalf to { ok: true, value: undefined } and records their arguments', async () => {
+    const api = stubOrcastrateApi();
+    expect(await api.pods.stopCalf('pod-1', 'lane-2')).toEqual({ ok: true, value: undefined });
+    expect(await api.pods.sendToCalf('pod-1', 'lane-2', '  rerun it  ')).toEqual({
+      ok: true,
+      value: undefined,
+    });
+    expect(api.calls.podStopCalf).toEqual([['pod-1', 'lane-2']]);
+    expect(api.calls.podSendToCalf).toEqual([['pod-1', 'lane-2', '  rerun it  ']]);
+  });
+
+  it('honours failInvoke and a per-method override on pods.stopCalf and pods.sendToCalf', async () => {
+    const api = stubOrcastrateApi();
+    const stopError = ipcError('INVALID_ARGUMENT', 'lane lane-2 is not running');
+    const sendError = ipcError('UNSUPPORTED', 'this Pod cannot relay a message to agent a1');
+    api.failInvoke('podStopCalf', stopError);
+    api.failInvoke('podSendToCalf', sendError);
+    expect(await api.pods.stopCalf('pod-1', 'lane-2')).toEqual({ ok: false, error: stopError });
+    expect(await api.pods.sendToCalf('pod-1', 'lane-2', 'x')).toEqual({
+      ok: false,
+      error: sendError,
+    });
+    // The failed calls are still recorded, as on every channel.
+    expect(api.calls.podStopCalf).toEqual([['pod-1', 'lane-2']]);
+    expect(api.calls.podSendToCalf).toEqual([['pod-1', 'lane-2', 'x']]);
+
+    const overridden = stubOrcastrateApi({
+      pods: { sendToCalf: async () => ({ ok: false, error: sendError }) },
+    });
+    expect(await overridden.pods.sendToCalf('pod-1', 'lane-2', 'x')).toEqual({
+      ok: false,
+      error: sendError,
+    });
+    expect((await overridden.pods.stopCalf('pod-1', 'lane-2')).ok).toBe(true);
   });
 
   it('defaults dialog.pickDirectory to an opaque picked path', async () => {

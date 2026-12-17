@@ -34,6 +34,7 @@ import {
 } from '../shared/contracts/ipc';
 import type {
   Lane,
+  LaneId,
   PermissionMode,
   Pod,
   PodId,
@@ -108,6 +109,10 @@ export function createOrcastrateApi(ipc: PreloadIpc): OrcastrateApi {
       send: (podId: PodId, text: string) =>
         call<void>(INVOKE_CHANNELS.podSend, podId, text),
       interrupt: (podId: PodId) => call<void>(INVOKE_CHANNELS.podInterrupt, podId),
+      stopCalf: (podId: PodId, laneId: LaneId) =>
+        call<void>(INVOKE_CHANNELS.podStopCalf, podId, laneId),
+      sendToCalf: (podId: PodId, laneId: LaneId, text: string) =>
+        call<void>(INVOKE_CHANNELS.podSendToCalf, podId, laneId, text),
       setPermissionMode: (podId: PodId, mode: PermissionMode) =>
         call<void>(INVOKE_CHANNELS.podSetPermissionMode, podId, mode),
     },

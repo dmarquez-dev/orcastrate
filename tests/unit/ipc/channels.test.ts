@@ -39,10 +39,10 @@ afterEach(async () => {
 });
 
 describe('the frozen channel constants themselves', () => {
-  it('declares exactly 22 invoke channels, all with distinct wire names', () => {
+  it('declares exactly 24 invoke channels, all with distinct wire names', () => {
     const keys = Object.keys(INVOKE_CHANNELS);
     const values = Object.values(INVOKE_CHANNELS);
-    expect(keys.length).toBe(22);
+    expect(keys.length).toBe(24);
     expect(new Set(values).size).toBe(values.length);
   });
 
@@ -89,7 +89,7 @@ describe('invoke channels (criterion 2)', () => {
 
     expect(new Set(installed).size, 'a channel was registered twice').toBe(installed.length);
     expect([...installed].sort()).toEqual([...declared].sort());
-    expect(installed.length).toBe(22);
+    expect(installed.length).toBe(24);
   });
 
   /**
@@ -324,6 +324,8 @@ describe('openness is derived from status, never carried beside it', () => {
     commands: true,
     send: true,
     interrupt: true,
+    stopCalf: true,
+    sendToCalf: true,
     setPermissionMode: true,
   };
 
@@ -351,6 +353,8 @@ describe('openness is derived from status, never carried beside it', () => {
     close: Exact<ValueOf<'close'>, void>;
     send: Exact<ValueOf<'send'>, void>;
     interrupt: Exact<ValueOf<'interrupt'>, void>;
+    stopCalf: Exact<ValueOf<'stopCalf'>, void>;
+    sendToCalf: Exact<ValueOf<'sendToCalf'>, void>;
     setPermissionMode: Exact<ValueOf<'setPermissionMode'>, void>;
   } = {
     list: true,
@@ -363,6 +367,8 @@ describe('openness is derived from status, never carried beside it', () => {
     close: true,
     send: true,
     interrupt: true,
+    stopCalf: true,
+    sendToCalf: true,
     setPermissionMode: true,
   };
 
@@ -395,6 +401,8 @@ describe('openness is derived from status, never carried beside it', () => {
     commands: true,
     send: true,
     interrupt: true,
+    stopCalf: true,
+    sendToCalf: true,
     setPermissionMode: true,
   };
 

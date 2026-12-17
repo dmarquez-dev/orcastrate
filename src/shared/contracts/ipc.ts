@@ -99,7 +99,11 @@ export const INVOKE_CHANNELS = {
   podClose: 'pod:close',
   podSend: 'pod:send',
   podInterrupt: 'pod:interrupt',
-  podSetPermissionMode: 'pod:setPermissionMode',
+  /** Stops one running Calf. See `OrcastrateApi['pods']['stopCalf']`. */
+  podStopCalf: 'pod:stopCalf',
+  /** Asks the Matriarch to relay text to one running Calf. See `sendToCalf`. */
+  podSendToCalf: 'pod:sendToCalf',
+  podSetPermissionMode:'pod:setPermissionMode',
   podReconnect: 'pod:reconnect',
   /**
    * The pull of one Pod's visible slash-command list. Its key is the same one
@@ -561,6 +565,62 @@ export interface OrcastrateApi {
     /** Enqueues a user message. Resolves on enqueue, not on turn completion. */
     send(podId: PodId, text: string): Promise<IpcResult<void>>;
     interrupt(podId: PodId): Promise<IpcResult<void>>;
+    /**
+     * Stops one running Calf: main calls `PodRunner.stopAgent(<the lane's
+     * agentId>)`. Resolves `{ ok: true, value: undefined }` when the SDK
+     * acknowledges. It writes no row, appends no event, pushes nothing, changes
+     * no lane or Pod status and settles no permission request: the lane closes
+     * later, through the existing routing, when the CLI reports the task's
+     * terminal status.
+     *
+     * Resolves, never rejects. ERRORS, as `{ ok: false, error }`, the first
+     * that holds:
+     *   INVALID_ARGUMENT  `podId` or `laneId` is not a non-empty string
+     *   NOT_RUNNING       no live session for `podId` (also when no Pod row has
+     *                     that id, as `send` answers), message
+     *                     `Pod <podId> is not open`
+     *   NOT_FOUND         no lane `laneId`, or the lane belongs to another Pod:
+     *                     `no lane <laneId> in Pod <podId>`
+     *   INVALID_ARGUMENT  the lane's `kind` is not `'calf'`:
+     *                     `lane <laneId> is not a Calf lane`
+     *   INVALID_ARGUMENT  the lane's `agentId` is null:
+     *                     `lane <laneId> has no agent id`
+     *   INVALID_ARGUMENT  the lane's `status` is not `'running'`:
+     *                     `lane <laneId> is not running`
+     *   NOT_RUNNING       the runner rejected `NOT_RUNNING`
+     *   (classified)      any other runner/SDK rejection, through `toIpcError`
+     *                     (a plain `Error` is INTERNAL carrying its message)
+     * The lane is read from the store (`EventStore.getLane`), so `agentId` and
+     * `status` are the persisted values the renderer's rail also shows.
+     */
+    stopCalf(podId: PodId, laneId: LaneId): Promise<IpcResult<void>>;
+    /**
+     * Asks the Matriarch to relay `text` to one running Calf. In order:
+     *   1. the checks `stopCalf` makes, with the same codes and messages, plus
+     *      `text` not a non-empty string -> INVALID_ARGUMENT (handler);
+     *   2. `text` whitespace-only -> INVALID_ARGUMENT `text must not be blank`
+     *      (checked after the lane checks);
+     *   3. `calfRelayPrompt(lane.agentId, text)` is appended as a `user_message`
+     *      on the Pod's Matriarch lane through the same path `send` uses, so it
+     *      is persisted, pushed to renderers and recorded as a pending echo
+     *      exactly as a typed prompt is, and renders as the user's own turn;
+     *   4. `runner.sendToAgent(lane.agentId, text)` is called once, with `text`
+     *      verbatim (the runner applies the same framing);
+     *   5. a resolved `{ supported: false }` -> UNSUPPORTED
+     *      `this Pod cannot relay a message to agent <agentId>`; a rejection is
+     *      classified as for `stopCalf`.
+     * The append precedes the runner call for the reason `send` gives: the
+     * prompt must take a lower `seq` than anything the turn it causes produces.
+     * A failure at step 4 or 5 leaves the appended row in place, as `send`
+     * does. `text` is never trimmed, normalised or rewritten.
+     *
+     * CONSENT (design spec 5.3, Security constraint). Nothing on this path
+     * reads, answers, settles or aborts a pending permission request: the
+     * session's pending map is untouched, no `push:permissionResolved` is
+     * emitted, and a Calf's open prompt stays open until `permission:respond`
+     * answers it, whatever `text` says.
+     */
+    sendToCalf(podId: PodId, laneId: LaneId, text: string): Promise<IpcResult<void>>;
     setPermissionMode(podId: PodId, mode: PermissionMode): Promise<IpcResult<void>>;
   };
 

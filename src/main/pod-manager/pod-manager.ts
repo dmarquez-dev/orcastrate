@@ -77,7 +77,8 @@ import type {
   PodRunnerHandlers,
 } from '../../shared/contracts/pod-runner';
 
-import { cwdMissing, IpcFailure, notFound } from '../ipc/failure';
+import { calfRelayPrompt } from '../../shared/calf-relay';
+import { cwdMissing, invalidArgument, IpcFailure, notFound } from '../ipc/failure';
 import { createLaneRouter } from '../lane';
 import { isAllowedPermissionMode, PodRunnerError, UNROUTED_LANE_ID } from '../pod';
 
@@ -149,6 +150,10 @@ export interface PodManagerApi {
   reconnectPod(podId: PodId): Promise<Pod>;
   send(podId: PodId, text: string): Promise<void>;
   interrupt(podId: PodId): Promise<void>;
+  /** Stops one running Calf. Codes and messages: `OrcastrateApi['pods']['stopCalf']`. */
+  stopCalf(podId: PodId, laneId: LaneId): Promise<void>;
+  /** Relays `text` to one running Calf. Codes and messages: `OrcastrateApi['pods']['sendToCalf']`. */
+  sendToCalf(podId: PodId, laneId: LaneId, text: string): Promise<void>;
   setPermissionMode(podId: PodId, mode: PermissionMode): Promise<void>;
   listLanes(podId: PodId): Lane[];
   /**
@@ -1169,6 +1174,67 @@ export class PodManager implements PodManagerApi, StartupReconciler {
 
   async interrupt(podId: PodId): Promise<void> {
     await this.#requireSession(podId).runner.interrupt();
+  }
+
+  /**
+   * Stops one running Calf by handing its `agentId` to `PodRunner.stopAgent`.
+   *
+   * IT ONLY ASKS. No row is written, no event appended, nothing pushed, no lane
+   * or Pod status changed and no permission prompt settled here: the lane
+   * closes later, through the ordinary routing, when the CLI reports the
+   * task's terminal status on the stream. A rejection from the runner reaches
+   * the handler unchanged and is classified there.
+   */
+  async stopCalf(podId: PodId, laneId: LaneId): Promise<void> {
+    const { session, agentId } = this.#requireRunningCalf(podId, laneId);
+    await session.runner.stopAgent(agentId);
+  }
+
+  /**
+   * Asks the Matriarch to relay `text` to one running Calf.
+   *
+   * THE SAME ORDER AS `send`, FOR THE SAME REASON: the framed prompt is
+   * appended to the Matriarch lane through `#appendUserPrompt` (persisted,
+   * pushed, armed as a pending echo) BEFORE the runner is handed the relay, so
+   * the prompt takes a lower `seq` than anything the turn it causes produces.
+   * A runner failure afterwards leaves the row in place, as `send` does.
+   *
+   * The persisted text is `calfRelayPrompt(agentId, text)`, the exact string
+   * the runner pushes, so the echo the CLI sends back is suppressed against
+   * it. It is computed before the append, so a `RangeError` from the framing
+   * leaves no row. The runner is handed `text` verbatim and frames it itself.
+   *
+   * CONSENT. Nothing here reads, answers, settles or aborts a pending
+   * permission prompt, whatever `text` says: `respondPermission` stays the only
+   * path that resolves one.
+   */
+  async sendToCalf(podId: PodId, laneId: LaneId, text: string): Promise<void> {
+    const { session, agentId } = this.#requireRunningCalf(podId, laneId);
+    if (text.trim() === '') throw invalidArgument('text must not be blank');
+
+    this.#appendUserPrompt(session, calfRelayPrompt(agentId, text));
+    const answer = await session.runner.sendToAgent(agentId, text);
+    if (!answer.supported) {
+      throw new IpcFailure('UNSUPPORTED', `this Pod cannot relay a message to agent ${agentId}`);
+    }
+  }
+
+  /**
+   * The checks `stopCalf` and `sendToCalf` share, in their frozen order: a
+   * live session, a lane row of THIS Pod, a Calf, an agent id, and the status
+   * `'running'`. The lane is read from the store, so `agentId` and `status`
+   * are the persisted values the renderer's rail also shows.
+   */
+  #requireRunningCalf(podId: PodId, laneId: LaneId): { session: PodSession; agentId: AgentId } {
+    const session = this.#requireSession(podId);
+    const lane = this.#store.getLane(laneId);
+    if (lane === null || lane.podId !== podId) {
+      throw notFound(`no lane ${laneId} in Pod ${podId}`);
+    }
+    if (lane.kind !== 'calf') throw invalidArgument(`lane ${laneId} is not a Calf lane`);
+    if (lane.agentId === null) throw invalidArgument(`lane ${laneId} has no agent id`);
+    if (lane.status !== 'running') throw invalidArgument(`lane ${laneId} is not running`);
+    return { session, agentId: lane.agentId };
   }
 
   /**

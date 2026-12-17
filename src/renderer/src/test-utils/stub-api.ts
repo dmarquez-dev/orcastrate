@@ -48,7 +48,7 @@ import type {
   Unsubscribe,
 } from '@shared/contracts/ipc';
 import { EVENT_CHANNELS, INVOKE_CHANNELS } from '@shared/contracts/ipc';
-import type { Lane, PermissionMode, Pod, PodId } from '@shared/contracts/events';
+import type { Lane, LaneId, PermissionMode, Pod, PodId } from '@shared/contracts/events';
 import type { RoutingMode } from '@shared/contracts/lane-router';
 import type {
   BeachcomberEntry,
@@ -88,6 +88,8 @@ export const INVOKE_CHANNEL_METHODS = {
   podClose: ['pods', 'close'],
   podSend: ['pods', 'send'],
   podInterrupt: ['pods', 'interrupt'],
+  podStopCalf: ['pods', 'stopCalf'],
+  podSendToCalf: ['pods', 'sendToCalf'],
   podSetPermissionMode: ['pods', 'setPermissionMode'],
   podReconnect: ['pods', 'reconnect'],
   podCommands: ['pods', 'commands'],
@@ -668,6 +670,16 @@ export function stubOrcastrateApi(overrides: StubApiOverrides = {}): StubOrcastr
       commands: channel('podCommands', (_podId: PodId): SlashCommandInfo[] => []),
       send: channel('podSend', (_podId: PodId, _text: string): void => undefined),
       interrupt: channel('podInterrupt', (_podId: PodId): void => undefined),
+      /**
+       * Stop and steer one Calf. Both resolve `{ ok: true, value: undefined }`
+       * by default and record their arguments in `calls.podStopCalf` /
+       * `calls.podSendToCalf`; a refusal is `failInvoke` or override territory.
+       */
+      stopCalf: channel('podStopCalf', (_podId: PodId, _laneId: LaneId): void => undefined),
+      sendToCalf: channel(
+        'podSendToCalf',
+        (_podId: PodId, _laneId: LaneId, _text: string): void => undefined,
+      ),
       setPermissionMode: channel(
         'podSetPermissionMode',
         (_podId: PodId, _mode: PermissionMode): void => undefined,

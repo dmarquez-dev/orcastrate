@@ -50,6 +50,7 @@ import {
   requirePermissionRespondRequest,
   requirePodId,
   requireReadEventsRequest,
+  requireString,
   requireText,
   requireUpdatePodRequest,
 } from './validate';
@@ -186,6 +187,23 @@ export function registerIpcHandlers(deps: IpcHandlerDeps): string[] {
   });
 
   register(INVOKE_CHANNELS.podInterrupt, (podId) => manager.interrupt(requirePodId(podId)));
+
+  // The handler proves shape only. Every lane check (session, lane of this Pod,
+  // Calf, agent id, running) and the blank-text refusal live in the manager,
+  // which reads the lane from the store.
+  register(INVOKE_CHANNELS.podStopCalf, async (podId, laneId) => {
+    const id = requirePodId(podId);
+    await manager.stopCalf(id, requireString(laneId, 'laneId'));
+  });
+
+  // `requireText` refuses a non-string or `''`; whitespace-only text passes
+  // here and is refused by the manager AFTER its lane checks. `text` is handed
+  // on verbatim, never trimmed.
+  register(INVOKE_CHANNELS.podSendToCalf, async (podId, laneId, text) => {
+    const id = requirePodId(podId);
+    const lane = requireString(laneId, 'laneId');
+    await manager.sendToCalf(id, lane, requireText(text, 'text'));
+  });
 
   register(INVOKE_CHANNELS.podSetPermissionMode, async (podId, mode) => {
     const id = requirePodId(podId);
