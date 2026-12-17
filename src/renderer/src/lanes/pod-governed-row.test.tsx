@@ -43,7 +43,13 @@ const POD_STATUSES = ['idle', 'running', 'waiting', 'beached', 'closed'] as cons
 
 function renderRail(rows: Parameters<typeof LaneRail>[0]['rows']) {
   return render(
-    <LaneRail rows={rows} onSelect={noop} onSteer={noop} routingMode="lanes" />,
+    <LaneRail
+      rows={rows}
+      onSelect={noop}
+      onStop={noop}
+      onSteerSend={() => Promise.resolve(false)}
+      routingMode="lanes"
+    />,
   );
 }
 

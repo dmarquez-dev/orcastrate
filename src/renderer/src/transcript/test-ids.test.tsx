@@ -2,7 +2,12 @@
 import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { PANE_TEST_IDS, TEST_IDS, TRANSCRIPT_FILTER_TEST_IDS } from '../contracts/renderer-view';
+import {
+  CALF_CONTROL_TEST_IDS,
+  PANE_TEST_IDS,
+  TEST_IDS,
+  TRANSCRIPT_FILTER_TEST_IDS,
+} from '../contracts/renderer-view';
 import { LaneRail } from '../lanes/LaneRail';
 import { makeCalf as makeRailCalf, makeLane as makeRailLane, makeRow } from '../lanes/test-fixtures';
 import { testId } from '../shell/contract-runtime';
@@ -33,7 +38,8 @@ describe('TEST_IDS coverage for T6 (AC12)', () => {
           }),
         ]}
         onSelect={noop}
-        onSteer={noop}
+        onStop={noop}
+        onSteerSend={() => Promise.resolve(false)}
         routingMode="lanes"
       />,
     );
@@ -73,6 +79,7 @@ describe('TEST_IDS coverage for T6 (AC12)', () => {
     for (const el of [
       within(calfRow).getByTestId(TEST_IDS.laneRowUnread),
       within(calfRow).getByTestId(TEST_IDS.laneRowSteer),
+      within(calfRow).getByTestId(CALF_CONTROL_TEST_IDS.stop),
     ]) {
       expect(el.getAttribute('data-testid')).not.toContain(':');
     }
@@ -199,6 +206,22 @@ describe('TEST_IDS coverage for T6 (AC12)', () => {
       screen.getByTestId(testId(TRANSCRIPT_FILTER_TEST_IDS.transcriptFilter, 'split')),
     ).toBeTruthy();
     expect(screen.getByTestId(PANE_TEST_IDS.transcriptUnpin)).toBeTruthy();
+  });
+});
+
+describe('CALF_CONTROL_TEST_IDS', () => {
+  it('spells the five Calf control ids exactly, bare, and outside TEST_IDS', () => {
+    expect(CALF_CONTROL_TEST_IDS).toEqual({
+      stop: 'lane-row-stop',
+      steerForm: 'lane-row-steer-form',
+      steerInput: 'lane-row-steer-input',
+      steerSend: 'lane-row-steer-send',
+      steerCancel: 'lane-row-steer-cancel',
+    });
+    const railIds = new Set<string>(Object.values(TEST_IDS));
+    for (const id of Object.values(CALF_CONTROL_TEST_IDS)) {
+      expect(railIds.has(id)).toBe(false);
+    }
   });
 });
 

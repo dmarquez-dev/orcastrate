@@ -4,9 +4,10 @@ import type { CSSProperties } from 'react';
 import type { LaneId } from '@shared/contracts/events';
 
 import type { LaneRowVm } from '../contracts/renderer-state';
-import { TEST_IDS } from '../contracts/renderer-view';
+import { TEST_IDS, type LaneRailProps } from '../contracts/renderer-view';
 import { POD_STATUS_LABEL } from '../pods/pod-status';
 import { statusToken, testId } from '../shell/contract-runtime';
+import { CalfControls } from './CalfControls';
 import { formatElapsed } from './format-elapsed';
 import { LANE_STATUS_LABEL } from './lane-status';
 import styles from './LaneRail.module.css';
@@ -22,7 +23,8 @@ export const LANE_ROW_SELECT_TEST_ID = 'lane-row-select';
 export interface LaneRowProps {
   row: LaneRowVm;
   onSelect(laneId: LaneId): void;
-  onSteer(laneId: LaneId): void;
+  onStop: LaneRailProps['onStop'];
+  onSteerSend: LaneRailProps['onSteerSend'];
 }
 
 /**
@@ -53,17 +55,24 @@ export interface LaneRowProps {
  * enclosing row disambiguates them, so a suite reaches them with
  * `within(getByTestId('lane-row:<id>'))`. That is the same pattern T7's
  * permission cards use. The inner select button therefore takes an internal id
- * that `TEST_IDS` does not list, which the contract explicitly permits.
+ * that `TEST_IDS` does not list, which the contract explicitly permits. The
+ * Calf controls' ids (`CALF_CONTROL_TEST_IDS`) are bare in the same way.
+ *
+ * THE CALF CONTROLS. A row draws Stop and Steer if and only if its lane is a
+ * Calf, is running, and has an agent id — the three clauses below. Anything
+ * else (the Matriarch, a Calf at done, orphaned or stopped, a Calf with no
+ * agent id) draws neither, and no form. The controls and the Steer form's
+ * draft live in `CalfControls.tsx`, which this row mounts only while its lane
+ * qualifies; this file stays a pure function of its props.
  */
-function LaneRowImpl({ row, onSelect, onSteer }: LaneRowProps) {
+function LaneRowImpl({ row, onSelect, onStop, onSteerSend }: LaneRowProps) {
   const { lane } = row;
   const laneId = lane.id;
 
-  // The contract: Steer is offered only when `steerPrefill(row.lane)` returns
-  // non-null — "i.e. the lane has an `agentId`". `steerPrefill` is T5's, and
-  // calling it from here would reach across a task boundary for a value the
-  // contract already spells out, so the condition is applied directly.
-  const canSteer = lane.agentId !== null;
+  const hasCalfControls =
+    lane.kind === 'calf' &&
+    lane.status === 'running' &&
+    lane.agentId !== null;
 
   return (
     <li
@@ -170,15 +179,13 @@ function LaneRowImpl({ row, onSelect, onSteer }: LaneRowProps) {
         </span>
       </button>
 
-      {canSteer ? (
-        <button
-          type="button"
-          className={styles.rowAction}
-          data-testid={TEST_IDS.laneRowSteer}
-          onClick={() => onSteer(laneId)}
-        >
-          Steer
-        </button>
+      {hasCalfControls ? (
+        <CalfControls
+          laneId={laneId}
+          agentType={row.agentType}
+          onStop={onStop}
+          onSteerSend={onSteerSend}
+        />
       ) : null}
     </li>
   );

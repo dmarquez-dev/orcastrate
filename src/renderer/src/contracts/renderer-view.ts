@@ -250,7 +250,11 @@ export const POD_TAB_MODE_WORD: Record<PermissionMode, string | null> = {
  * ALREADY shows the lane in the follower pane — two controls one gesture apart
  * doing the same thing. Closing is offered by the follower pane's own
  * `PANE_TEST_IDS.transcriptUnpin`, which is where a user looks to dismiss what
- * is in front of them. The rail therefore takes TWO callbacks, not four.
+ * is in front of them.
+ *
+ * The Steer callback that prefilled the Pod composer is gone too. A running
+ * Calf's row now offers Stop and an inline Steer input that sends, so the rail
+ * takes three callbacks: `onSelect`, `onStop` and `onSteerSend`.
  */
 export interface LaneRailProps {
   rows: LaneRowVm[];
@@ -261,11 +265,23 @@ export interface LaneRailProps {
    */
   onSelect(laneId: LaneId): void;
   /**
-   * Offered only when `steerPrefill(row.lane)` returns non-null — i.e. the
-   * lane has an `agentId`. Prefills the POD composer; it does not send
-   * (spec 5.3).
+   * Called once per activation of a row's Stop button, with that row's lane
+   * id. No confirmation step.
+   *
+   * A row draws Stop (and Steer) if and only if its lane is a Calf
+   * (`kind === 'calf'`), is `'running'`, and has a non-null `agentId`. The
+   * Matriarch, a Calf at 'done' / 'orphaned' / 'stopped', and a Calf with no
+   * agent id draw neither.
    */
-  onSteer(laneId: LaneId): void;
+  onStop(laneId: LaneId): void;
+  /**
+   * Called once per submitted steer from a row's inline Steer input, with the
+   * row's lane id and the input's draft VERBATIM (not trimmed). Resolves
+   * `true` when the steer was sent and `false` when it failed; it never
+   * rejects. The row closes the input on `true` and keeps it open, draft
+   * intact, on `false`. Steer never writes the Pod composer.
+   */
+  onSteerSend(laneId: LaneId, text: string): Promise<boolean>;
   /**
    * 'inline' (spec 4.3 fallback) means every event carries the Matriarch's
    * laneId. The rail still lists lanes for status, but selecting a Calf does
@@ -527,6 +543,22 @@ export const PANE_TEST_IDS = {
   laneRailFinishedToggle: 'lane-rail-finished-toggle',
   /** The container holding the collapsed rows. Absent while collapsed. */
   laneRailFinishedGroup: 'lane-rail-finished-group',
+} as const;
+
+/**
+ * The Calf controls a qualifying lane row draws: Stop, and the inline Steer
+ * form with its input, Send and Cancel. Kept out of `TEST_IDS`, whose key list
+ * is pinned; the Steer toggle itself keeps `TEST_IDS.laneRowSteer`.
+ *
+ * Rendered BARE (no `:<laneId>` suffix), like `laneRowSteer`: a suite scopes
+ * them with `within(<the lane-row:<laneId> element>)`.
+ */
+export const CALF_CONTROL_TEST_IDS = {
+  stop: 'lane-row-stop',
+  steerForm: 'lane-row-steer-form',
+  steerInput: 'lane-row-steer-input',
+  steerSend: 'lane-row-steer-send',
+  steerCancel: 'lane-row-steer-cancel',
 } as const;
 
 /**

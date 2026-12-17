@@ -446,6 +446,51 @@
 }
 
 /*
+ * THE CALF CONTROLS. A running Calf's row draws Stop and Steer side by side in
+ * the row's two `auto` columns, and the Steer form, while open, on a line of
+ * its own beneath them.
+ *
+ * Stop takes the stop-control hue the theme already names for exactly this
+ * purpose. Colour is the third carrier, not the first: the word `Stop` is the
+ * button's name. Its hover surface is the same hue at panel lightness, declared
+ * after `.rowAction:hover`, which has the same specificity.
+ */
+.stopAction {
+  color: var(--oc-action-stop);
+}
+
+.stopAction:hover {
+  background: var(--oc-action-stop-bg);
+}
+
+/* Send while the draft is blank or a steer is pending. The word stays; only
+   its emphasis drops. */
+.rowAction:disabled {
+  color: var(--oc-fg-muted);
+  cursor: not-allowed;
+}
+
+.steerForm {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: var(--oc-space-1);
+  padding: 0 0 var(--oc-space-2) var(--oc-space-2);
+}
+
+.steerInput {
+  flex: 1;
+  min-width: 0;
+  padding: var(--oc-space-1) var(--oc-space-2);
+  border: var(--oc-border-hairline) solid var(--oc-border-strong);
+  border-radius: var(--oc-radius-sm);
+  background: var(--oc-bg-app);
+  color: var(--oc-fg-primary);
+  font-family: var(--oc-font-ui);
+  font-size: var(--oc-text-xs);
+}
+
+/*
  * The finished-lane disclosure. Always present while it has anything to hide,
  * and it states the count in words.
  */

@@ -40,7 +40,9 @@ function finishedLabel(action: 'Show' | 'Hide', count: number): string {
  * AND RUNS NO TIMER. The one piece of state it does own is whether the
  * finished-lane disclosure is open, which is client interaction state and
  * belongs nowhere near the workspace store (`contracts/renderer-panes.ts`
- * section 6, and `panel-provider.tsx` from the other side).
+ * section 6, and `panel-provider.tsx` from the other side). A running Calf's
+ * Steer draft is the same kind of state one level down, owned by that row's
+ * `CalfControls`, not by the rail.
  *
  * THE COLLAPSE IS A VIEW, NOT A FILTER. Nothing is removed from `rows`, from
  * the snapshot, or from the lane registry — a collapsed lane is still
@@ -52,7 +54,8 @@ function finishedLabel(action: 'Show' | 'Hide', count: number): string {
 export function LaneRail({
   rows,
   onSelect,
-  onSteer,
+  onStop,
+  onSteerSend,
   routingMode,
 }: LaneRailProps) {
   const ordered = useMemo(() => orderRailRows(rows), [rows]);
@@ -99,7 +102,8 @@ export function LaneRail({
               key={row.lane.id}
               row={row}
               onSelect={onSelect}
-              onSteer={onSteer}
+              onStop={onStop}
+              onSteerSend={onSteerSend}
             />
           ))}
         </ul>
