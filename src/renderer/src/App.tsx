@@ -14,6 +14,7 @@ import {
 import { Composer, isExitCommand, withOrcastrateCommands } from './composer';
 import { usePodReconnect, usePodStart, usePodStop } from './pods/pod-lifecycle-actions';
 import { LaneRail } from './lanes';
+import { useCalfSteer, useCalfStop } from './lanes/calf-actions';
 import { PermissionCardList } from './permissions';
 import { TranscriptPane } from './transcript';
 import { PodsChrome } from './pods/PodsChrome';
@@ -107,6 +108,10 @@ function Workspace(): JSX.Element {
   const stopPod = usePodStop();
   const reconnectPod = usePodReconnect();
   const startPod = usePodStart();
+  // A running Calf's Stop and Steer, reported per lane through the same
+  // notification region.
+  const stopCalf = useCalfStop();
+  const steerCalf = useCalfSteer();
 
   // THE `/exit` STOP PATH'S TWO REFS (see `onSend` below). Neither is rendered,
   // so neither is state. `exitStopsInFlight` holds each Pod whose `/exit` stop
@@ -214,18 +219,23 @@ function Workspace(): JSX.Element {
       actions.jumpToLane(podId, laneId);
     };
 
-    // THE RAIL GETS TWO CALLBACKS, NOT FOUR (`contracts/lane-pin-removal.ts`
-    // section 1, item 4). `onShowInFollower` and `onHideFollower` are deleted:
-    // `onSelect` -> `showLane` IS the show-in-follower gesture, and closing is
-    // the follower pane's own `onHide` below. `App.smoke.test.tsx` reads the
-    // props rather than inferring them from what the rail happened to draw.
+    // THE RAIL'S CALLBACKS (`contracts/lane-pin-removal.ts` section 1, item 4).
+    // `onShowInFollower` and `onHideFollower` are deleted: `onSelect` ->
+    // `showLane` IS the show-in-follower gesture, and closing is the follower
+    // pane's own `onHide` below. A running Calf's row adds Stop and Steer,
+    // which go through `useCalfStop` and `useCalfSteer` for the active Pod, so
+    // each outcome is raised as a notification keyed to its lane. Steer sends
+    // the row's own draft and never writes the Pod composer.
+    // `App.smoke.test.tsx` reads the props rather than inferring them from
+    // what the rail happened to draw.
     laneRail = (
       <LaneRail
         onSelect={(laneId) => {
           actions.showLane(podId, laneId);
         }}
-        onSteer={(laneId) => {
-          actions.steerFromLane(podId, laneId);
+        onSteerSend={(laneId, text) => steerCalf(podId, laneId, text)}
+        onStop={(laneId) => {
+          void stopCalf(podId, laneId);
         }}
         routingMode={routingMode}
         rows={rail.value}

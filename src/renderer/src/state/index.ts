@@ -45,5 +45,3 @@ export {
   useHelm,
   useHelmActions,
 } from './panel-provider';
-
-export { steerPrefill } from './steer';

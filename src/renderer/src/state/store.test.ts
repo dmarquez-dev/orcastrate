@@ -40,7 +40,6 @@ import {
   WorkspaceStateStore,
   type PodRuntimeState,
 } from './store';
-import { steerPrefill } from './steer';
 
 const POD = 'pod-1';
 const SPARE_POD = 'pod-spare';
@@ -200,6 +199,20 @@ const ACTION_CASES: ChannelCase[] = [
     run: (store) => store.actions.interruptPod(POD),
     reject: (api) => {
       api.pods.interrupt = boom;
+    },
+  },
+  {
+    channel: 'podStopCalf',
+    run: (store) => store.actions.stopCalf(POD, 'lane-a'),
+    reject: (api) => {
+      api.pods.stopCalf = boom;
+    },
+  },
+  {
+    channel: 'podSendToCalf',
+    run: (store) => store.actions.sendToCalf(POD, 'lane-a', 'rerun it'),
+    reject: (api) => {
+      api.pods.sendToCalf = boom;
     },
   },
   {
@@ -1459,7 +1472,8 @@ describe('the pane model (criterion 10)', () => {
       setComposerText: [POD, 'hello'],
       sendComposer: [POD],
       interruptPod: [POD],
-      steerFromLane: [POD, 'lane-a'],
+      stopCalf: [POD, 'lane-a'],
+      sendToCalf: [POD, 'lane-a', 'rerun it'],
       showLane: [POD, 'lane-a'],
       hideLane: [POD, 'lane-a'],
       jumpToLane: [POD, 'lane-a'],
@@ -1610,42 +1624,87 @@ describe("showLane in 'inline' routing mode (step 0)", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Criterion 11 — Steer
+// Calf control — `stopCalf` and `sendToCalf`
 // ---------------------------------------------------------------------------
 
-describe('steer (criterion 11)', () => {
-  it('is null for a lane with no agentId', () => {
-    expect(steerPrefill(makeStubLane({ agentId: null }))).toBeNull();
-  });
-
-  it('names the agent id after the frozen prefix', () => {
-    expect(steerPrefill(makeStubLane({ agentId: 'agent-7' }))).toBe('send this to agent agent-7');
-  });
-
-  it('writes the prefill into the Pod composer and sends NOTHING', async () => {
+describe('Calf control actions', () => {
+  it('stopCalf makes exactly one pods.stopCalf call with the Pod and lane ids, and resolves ok on success', async () => {
     const api = stubOrcastrateApi();
     const store = makeStore(api);
     store.start();
     withLanes(store, api, [MATRIARCH, CALF_A]);
 
-    store.actions.steerFromLane(POD, 'lane-a');
-    await flush();
+    const result = await store.actions.stopCalf(POD, 'lane-a');
 
-    expect(runtimeOf(store).composerText).toBe('send this to agent agent-7');
-    expect(api.calls.podSend).toHaveLength(0);
+    expect(api.calls.podStopCalf).toEqual([[POD, 'lane-a']]);
+    expect(result).toEqual({ ok: true, value: undefined });
     store.stop();
   });
 
-  it('does nothing for a lane with no agentId', () => {
+  it("stopCalf returns the bridge's { ok: false, error } unchanged when the stub fails it", async () => {
+    const api = stubOrcastrateApi();
+    const error = ipcError('NOT_RUNNING', 'That Calf is not running.');
+    api.failInvoke('podStopCalf', error);
+    const store = makeStore(api);
+    store.start();
+    withLanes(store, api, [MATRIARCH, CALF_A]);
+
+    const result = await store.actions.stopCalf(POD, 'lane-a');
+
+    expect(api.calls.podStopCalf).toEqual([[POD, 'lane-a']]);
+    expect(result).toEqual({ ok: false, error });
+    if (result.ok) throw new Error('expected stopCalf to fail');
+    // The same object, not a copy: main's message is the message shown.
+    expect(result.error).toBe(error);
+    store.stop();
+  });
+
+  it('sendToCalf makes exactly one pods.sendToCalf call with the text verbatim, untrimmed', async () => {
     const api = stubOrcastrateApi();
     const store = makeStore(api);
     store.start();
-    withLanes(store, api, [MATRIARCH, CALF_B]);
+    withLanes(store, api, [MATRIARCH, CALF_A]);
 
-    store.actions.steerFromLane(POD, 'lane-b');
+    const result = await store.actions.sendToCalf(POD, 'lane-a', '  rerun it  ');
 
-    expect(runtimeOf(store).composerText).toBe('');
-    expect(api.calls.podSend).toHaveLength(0);
+    expect(api.calls.podSendToCalf).toEqual([[POD, 'lane-a', '  rerun it  ']]);
+    expect(result).toEqual({ ok: true, value: undefined });
+    store.stop();
+  });
+
+  it("sendToCalf returns the bridge's { ok: false, error } unchanged when the stub fails it", async () => {
+    const api = stubOrcastrateApi();
+    const error = ipcError('INVALID_ARGUMENT', 'Type a message before sending.');
+    api.failInvoke('podSendToCalf', error);
+    const store = makeStore(api);
+    store.start();
+    withLanes(store, api, [MATRIARCH, CALF_A]);
+
+    const result = await store.actions.sendToCalf(POD, 'lane-a', 'rerun it');
+
+    expect(api.calls.podSendToCalf).toEqual([[POD, 'lane-a', 'rerun it']]);
+    if (result.ok) throw new Error('expected sendToCalf to fail');
+    expect(result.error).toBe(error);
+    store.stop();
+  });
+
+  it("sendToCalf leaves the Pod's composer text, error and sending flag unchanged, and sends nothing through pods.send", async () => {
+    const api = stubOrcastrateApi();
+    const store = makeStore(api);
+    store.start();
+    withLanes(store, api, [MATRIARCH, CALF_A]);
+    store.actions.setComposerText(POD, 'a draft for the Matriarch');
+    // Not vacuous: the composer really holds text before the steer.
+    expect(runtimeOf(store).composerText).toBe('a draft for the Matriarch');
+
+    await store.actions.sendToCalf(POD, 'lane-a', 'rerun it');
+
+    const runtime = runtimeOf(store);
+    expect(api.calls.podSendToCalf).toHaveLength(1);
+    expect(runtime.composerText).toBe('a draft for the Matriarch');
+    expect(runtime.composerError).toBeNull();
+    expect(runtime.composerSending).toBe(false);
+    expect(api.calls.podSend).toEqual([]);
     store.stop();
   });
 });

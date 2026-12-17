@@ -566,23 +566,6 @@ export interface ComposerState {
 /** The verb a closed Pod's Start or Resume control shows. */
 export type PodStartVerb = 'start' | 'resume';
 
-/**
- * The exact prefill Steer produces (spec 5.3). It is COMPOSER PREFILL AND
- * NOTHING ELSE — no new protocol, no direct send, no `SendMessage`. It writes
- * this string into `ComposerState.text` and focuses the composer; the user
- * edits and sends it, or does not.
- *
- * Consumers MUST call this rather than formatting the string themselves, so
- * the lane rail's Steer button and any future caller stay word-identical.
- *
- * Returns `null` when the lane has no `agentId` — the CLI did not surface one,
- * so there is nothing to address and the Steer affordance must not be offered.
- */
-export declare function steerPrefill(lane: Lane): string | null;
-
-/** The literal template `steerPrefill` fills. Asserted by T8 verbatim. */
-export const STEER_PREFILL_PREFIX = 'send this to agent ';
-
 // ---------------------------------------------------------------------------
 // Actions
 // ---------------------------------------------------------------------------
@@ -711,8 +694,25 @@ export interface WorkspaceActions {
    */
   interruptPod(podId: PodId): Promise<ActionResult<void>>;
 
-  /** Writes the Steer prefill into the Pod composer. No send, no protocol. */
-  steerFromLane(podId: PodId, laneId: LaneId): void;
+  // --- Calf control -------------------------------------------------------
+
+  /**
+   * Stops one running Calf: issues `pods.stopCalf(podId, laneId)` once per
+   * call. Failure resolves `{ ok: false, error }` with the bridge's `IpcError`
+   * object itself; success resolves `{ ok: true, value: undefined }`. The
+   * lane's new status arrives by push; nothing is patched optimistically.
+   */
+  stopCalf(podId: PodId, laneId: LaneId): Promise<ActionResult<void>>;
+
+  /**
+   * Asks the Matriarch to relay `text` to one running Calf: issues
+   * `pods.sendToCalf(podId, laneId, text)` once per call, with `text`
+   * VERBATIM (not trimmed; main validates it). Failure resolves the bridge's
+   * `{ ok: false, error }` unchanged. It does not read or write the Pod's
+   * composer: `composerText`, `composerError` and `composerSending` are left
+   * as they were.
+   */
+  sendToCalf(podId: PodId, laneId: LaneId, text: string): Promise<ActionResult<void>>;
 
   // --- Lanes --------------------------------------------------------------
 

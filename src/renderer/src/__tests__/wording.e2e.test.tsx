@@ -5,13 +5,12 @@
  *
  * Copy is pinned here in two ways, depending on where its words are declared.
  *
- * `BYPASS_PERMISSIONS_WARNING` and whatever `steerPrefill` produces are
- * contract values, declared in `contracts/` rather than in this suite. What the
- * app renders for each is compared with `toBe` against the imported value
- * (for `steerPrefill`, what it returns for the lane under test) — never by
- * substring, and never against a literal retyped here. These tests show that
- * the app renders exactly what the contract declares; a rewording of the
- * contract itself is not a failure in this file.
+ * `BYPASS_PERMISSIONS_WARNING` is a contract value, declared in `contracts/`
+ * rather than in this suite. What the app renders for it is compared with
+ * `toBe` against the imported value — never by substring, and never against a
+ * literal retyped here. These tests show that the app renders exactly what the
+ * contract declares; a rewording of the contract itself is not a failure in
+ * this file.
  *
  * Every other user-visible string asserted here is a literal typed out in this
  * file: `BEACHED_SENTENCE`, `CLOSED_SENTENCE`, `DELETE_HISTORY_SENTENCE`, the
@@ -43,7 +42,6 @@ import { COMPOSER_RECONNECT_TEST_ID, COMPOSER_START_TEST_ID } from '../composer'
 import { DELETE_POD_COPY, DELETE_POD_TEST_IDS } from '../pods/DeletePodDialog';
 import { POD_TAB_DELETE_TEST_ID } from '../pods/PodTab';
 import { filterToggleLabel } from '../transcript';
-import { steerPrefill } from '../state';
 import { testId } from '../shell/contract-runtime';
 import { makeStubPod, stubOrcastrateApi, type StubOrcastrateApi } from '../test-utils';
 
@@ -206,11 +204,11 @@ describe('BYPASS_PERMISSIONS_WARNING', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Criterion 7: Steer prefills, and sends nothing
+// Steer on a Calf lane never writes the Pod composer, and sends nothing
 // ---------------------------------------------------------------------------
 
 describe('Steer on a Calf lane', () => {
-  it('writes steerPrefill output into the composer and sends nothing', async () => {
+  it("opens the row's own input, leaves the Pod composer empty, and sends nothing", async () => {
     const user = userEvent.setup();
     const api = stubOrcastrateApi({
       pods: { list: async () => ({ ok: true, value: [POD_ALPHA, POD_BRAVO] }) },
@@ -232,13 +230,21 @@ describe('Steer on a Calf lane', () => {
     const lateRow = screen.getByTestId(testId(TEST_IDS.laneRow, CALF_LATE_ID));
     expect(within(lateRow).queryByTestId(TEST_IDS.laneRowSteer)).toBeNull();
 
-    await user.click(within(earlyRow).getByTestId(TEST_IDS.laneRowSteer));
+    const composerInput = screen.getByTestId(TEST_IDS.composerInput) as HTMLTextAreaElement;
+    expect(composerInput.value).toBe('');
+
+    const steer = within(earlyRow).getByTestId(TEST_IDS.laneRowSteer);
+    await user.click(steer);
     await flushPendingWork();
 
-    const expected = steerPrefill(CALF_EARLY);
-    expect(expected).not.toBeNull();
-    expect((screen.getByTestId(TEST_IDS.composerInput) as HTMLTextAreaElement).value).toBe(expected);
-    // Prefill and nothing else: no send, no new protocol.
+    // Not vacuous: the activation really happened. The row's own form is open,
+    // addressed to the Calf by its agent type.
+    expect(CALF_EARLY.subagentType).toBe('explorer');
+    expect(steer.getAttribute('aria-expanded')).toBe('true');
+    expect(within(earlyRow).getByRole('textbox', { name: 'Message for explorer' })).toBeDefined();
+
+    // The Pod composer is untouched, and nothing was sent through it.
+    expect((screen.getByTestId(TEST_IDS.composerInput) as HTMLTextAreaElement).value).toBe('');
     expect(api.calls.podSend).toEqual([]);
   });
 });

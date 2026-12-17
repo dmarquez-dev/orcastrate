@@ -158,7 +158,7 @@ async function showInFollower(laneId: string): Promise<void> {
 }
 
 describe('App pane wiring', () => {
-  it('passes NEITHER follower callback to the rail, and still passes onSelect and onSteer', async () => {
+  it('passes NEITHER follower callback nor the retired composer-writing Steer callback to the rail, and passes onSelect, onStop and onSteerSend', async () => {
     renderWithWorkspace(<App />, { api: apiWithOnePod() });
 
     await waitFor(() => {
@@ -177,13 +177,47 @@ describe('App pane wiring', () => {
       expect('onShowInFollower' in rail).toBe(false);
       expect('onHideFollower' in rail).toBe(false);
 
+      // THE EXACT KEY SET, so the retired single Steer callback, which wrote
+      // the Pod composer, is absent as a key and not merely `undefined`, and
+      // no other stray prop rides along.
+      expect(Object.keys(rail).sort()).toEqual(
+        ['onSelect', 'onSteerSend', 'onStop', 'routingMode', 'rows'].sort(),
+      );
+
       // VACUITY GUARD, in the same test: a recorder that captured an empty
-      // props object would satisfy both negatives above.
+      // props object would satisfy the negatives above.
       expect(typeof rail.onSelect).toBe('function');
-      expect(typeof rail.onSteer).toBe('function');
+      expect(typeof rail.onStop).toBe('function');
+      expect(typeof rail.onSteerSend).toBe('function');
       expect(rail.routingMode).toBe('lanes');
       expect(Array.isArray(rail.rows)).toBe(true);
     }
+  });
+
+  it("wires the rail's onStop and onSteerSend to the active Pod's Calf actions and their notices", async () => {
+    const { api } = renderWithWorkspace(<App />, { api: apiWithOnePod() });
+
+    await waitFor(() => {
+      expect(screen.getByTestId(TEST_IDS.laneRail)).toBeDefined();
+    });
+
+    await act(async () => {
+      railPropsOf(lastProps()).onStop('lane-calf');
+    });
+    await waitFor(() => {
+      expect(screen.getByText('Stop requested')).toBeDefined();
+    });
+    expect(api.calls.podStopCalf).toEqual([['pod-1', 'lane-calf']]);
+
+    let sent: boolean | undefined;
+    await act(async () => {
+      sent = await railPropsOf(lastProps()).onSteerSend('lane-calf', '  rerun it  ');
+    });
+    expect(sent).toBe(true);
+    expect(api.calls.podSendToCalf).toEqual([['pod-1', 'lane-calf', '  rerun it  ']]);
+    expect(screen.getByText('Sent to the Matriarch to relay')).toBeDefined();
+    // A steer never goes through the Pod's own send.
+    expect(api.calls.podSend).toEqual([]);
   });
 
   it('feeds primary from primaryLaneId and split from followerLaneIds[0], with the pane onHide', async () => {
