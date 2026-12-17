@@ -280,8 +280,9 @@ Three regions:
 
 - **The composer is bound to the Pod, not the lane.** Not because sub-agents
   cannot receive input — they can (section 5.3) — but because *Orcastrate* cannot
-  address a Calf directly. Only the Matriarch can. A per-lane composer would
-  imply a direct channel that does not exist. Calf lanes are read-only.
+  send input to a Calf directly. Only the Matriarch can. A per-lane composer
+  would imply a direct channel that does not exist. Calf lanes take no typed
+  input; a running Calf's rail row offers only Stop and Steer (section 5.3).
 - **Pin to split.** A lane may be pinned, which opens it in a split pane beside
   the current transcript instead of replacing it. This covers watching two agents
   at once without introducing a second tab level.
@@ -299,11 +300,13 @@ message to that agent, which treats it as normal task direction *including
 mid-task course correction*. `TaskStop` cancels a running agent by ID. A stopped
 or completed agent auto-resumes on receiving a `SendMessage`.
 
-**Why Orcastrate does not use it directly in MVP.** These are model-facing
-tools. The Matriarch calls them; the host process has no API to inject a tool
-call into a Calf, and the Agent SDK exposes exactly one input stream per
-session. Driving them from Orcastrate means having the Matriarch issue them on
-the user's behalf, which is a design in its own right, not a wiring change.
+**What the host can reach.** These are model-facing tools. The Matriarch calls
+them; the host process has no API to inject a tool call or a message into a
+Calf, and the Agent SDK exposes exactly one input stream per session, the
+Matriarch's. The SDK does give the host one direct control over a sub-agent:
+`Query.stopTask(taskId)`, which stops a running task by its ID. So Orcastrate
+stops a Calf itself, and steers one only by asking the Matriarch to call
+`SendMessage` on the user's behalf.
 
 **The tools are present in the TypeScript SDK.** All three — `SendMessage`,
 `TaskStop`, `TaskOutput` — are advertised in the session's `system`/`init`
@@ -312,20 +315,63 @@ errors from tools that exist, never `No such tool available`. This contradicts
 the defect reported against `claude-agent-sdk-python` (issues #716 and #577),
 which does not reproduce on the TypeScript SDK at 0.3.235. `TaskStop` takes
 `task_id`, and the agent ID persisted in section 4.4 is exactly the value it
-wants. Direct steering is therefore **available and deferred by choice**, not
-blocked (see Backlog).
+wants, and the value `Query.stopTask` takes. Because the tools exist, a
+Matriarch asked to relay a message to a Calf can do so; Steer below rests on
+that.
 
-**MVP affordance — Steer.** A Calf lane offers a `Steer` action that prefills the
-Pod composer with a message addressed to the Matriarch: "send this to agent
-`<agent_id>`: …". This uses only the path MVP already has (the Matriarch decides
-whether and how to relay), requires no new protocol, and degrades to an ordinary
-user message if the Matriarch cannot comply. Upgrading Steer to a direct send
-needs no data-model change — which is why `agent_id` is persisted now
-(section 4.4).
+**Which lanes offer the controls.** A Calf lane whose status is running and
+whose agent ID is known shows two actions on its rail row, Stop and Steer, in
+both routing modes. No other lane shows them: not the Matriarch, not a Calf that
+is Done, Orphaned or Stopped, and not a Calf with no agent ID. A row whose lane
+stops running drops both, with any steer input it had open.
+
+**Stop.** Stop asks the SDK to stop that Calf's task by its agent ID
+(`Query.stopTask`), with no confirmation step. The SDK's acknowledgement is not
+the end of the task: the lane closes when the CLI reports the task's terminal
+status on the stream, and it then reads Done, as any finished Calf's lane does.
+The router closes a Calf on every terminal task status the same way
+(section 4.3), so a Calf the user stopped is not labelled Stopped; that status
+is written only when a Pod is closed with lanes still running. Stop itself
+writes nothing to the transcript and settles no permission request. Stopping a
+task that has already finished, or one the CLI does not know, is answered as a
+success.
+
+**Steer.** Steer opens a one-line input under the row. Sending it sends one
+user turn to the Matriarch: a request to relay the text to that agent with
+`SendMessage`, word for word, and not to act on it itself, followed by a blank
+line and the user's text, unaltered. The wording has one source,
+`calfRelayPrompt` in `src/shared/calf-relay.ts`. The turn is persisted and shown
+in the Matriarch transcript as the user's own turn, holding exactly the text the
+CLI received. Steer no longer prefills the Pod composer and never writes to it.
+A blank input cannot be sent, and a failed send keeps the input open with its
+text.
+
+**Outcomes.** A successful Stop shows `Stop requested`. A successful Steer shows
+`Sent to the Matriarch to relay`, which means the turn was queued, not that the
+Calf has it. A failure shows an error notification carrying the error's message.
+Each is keyed per lane, so a retry replaces the earlier notice.
+
+**When a steer reaches the Calf.** The relay goes through the Matriarch, so
+delivery depends on the Matriarch acting on the request. When it can act is
+fixed by dispatch: Orcastrate forces every dispatch into the foreground
+(section 4.3), so while a Calf runs, the Matriarch is inside the `Agent` call
+that dispatched it, and the steer waits in the input stream. The Matriarch reads
+a queued steer only when that call returns, that is, when the Calf finishes or
+is stopped. A steer alone therefore does not redirect a Calf mid-task. To
+redirect a running Calf, Steer it and then Stop it: the steer waits in the input
+stream, the Stop makes the `Agent` call return, and the Matriarch then relays
+the steer with `SendMessage`, since a stopped agent resumes on receiving
+`SendMessage`. Sending the turn with the SDK's `priority: 'now'` is no way round
+this: the bundled CLI aborts the current turn on it, the foreground Calf
+included.
 
 **Security constraint.** No agent message, `SendMessage` included, ever
 constitutes user consent for that agent. Relaying user text to a Calf cannot
 clear that Calf's permission gate; permission decisions must reach the human via section 5.4.
+
+Steer and Stop keep to it. Neither reads, answers or settles a pending
+permission request, so a Calf's open prompt stays open until the user answers it
+in that Calf's lane, whatever a steer's text says.
 
 ### 5.4 Permission prompts
 
@@ -436,7 +482,9 @@ No end-to-end harness in MVP.
    cards.
 3. Streaming transcript rendering and a Pod-bound composer.
 4. Interactive permission prompts via `canUseTool`, and turn interrupt.
-5. Steer action on Calf lanes (composer prefill addressed to the Matriarch).
+5. Stop and Steer on running Calf lanes: Stop through the SDK's `stopTask`,
+   Steer as one user turn asking the Matriarch to relay the text with
+   `SendMessage` (section 5.3).
 6. Beachcomber cleanup panel.
 7. Helm settings editor.
 
@@ -449,15 +497,14 @@ No end-to-end harness in MVP.
    configuration surface is deferred.
 4. Raw terminal pane per lane.
 5. macOS and Linux validation.
-6. Direct Calf steering and cancel (`SendMessage` / `TaskStop` issued by
-   Orcastrate rather than by the Matriarch). **Reachable now** — all three
-   steering tools exist and execute in the TypeScript SDK (section 5.3), and the
-   `agent_id` they address is observable at lane open and persisted from the
-   first migration, so this needs no migration and no protocol work. It is
-   deferred on product grounds — the composer-prefill Steer covers the MVP case,
-   and a host-issued send needs its own answer for how a user-authored message
-   reaches an agent without becoming that agent's permission consent (section
-   5.3, Security constraint).
+6. A send to a Calf that does not go through the Matriarch. Two parts of Calf
+   control have shipped (section 5.3): a host-issued stop, through the SDK's
+   `stopTask` and the `agent_id` persisted from the first migration, and
+   steering relayed by the Matriarch, which the user asks to call `SendMessage`.
+   What stays deferred is the direct send. The SDK gives the host no API that
+   puts text into a Calf, so a direct send would need one, and it would still
+   need its own answer for how a user-authored message reaches an agent without
+   becoming that agent's permission consent (section 5.3, Security constraint).
 7. Pod-to-Pod messaging. Claude Code routes cross-session messages through a
    local daemon (`~/.claude/daemon/`) holding a session roster and per-session
    named-pipe sockets with auth tokens. The protocol is undocumented and
@@ -491,8 +538,9 @@ arrive with the same doubts.
    that field alone (section 4.3).
 2. **Does the TypeScript Agent SDK expose `SendMessage` / `TaskStop`?** *Yes,
    along with `TaskOutput`* — the defect reported against the Python SDK does
-   not reproduce here (section 5.3). MVP behavior is unchanged; backlog item 6
-   is reachable whenever it is wanted.
+   not reproduce here (section 5.3). Steer relies on it: the Matriarch relays a
+   steer by calling `SendMessage`. Stop does not go through the Matriarch; the
+   host calls the SDK's `stopTask`.
 3. **Is an agent ID present in the stream at all?** *Yes* — on three
    independent surfaces, carrying the same value, for every Calf in the corpus
    (6 of 6), and it arrives with the lane rather than with the Calf's first
