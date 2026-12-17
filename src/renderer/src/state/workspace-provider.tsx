@@ -72,9 +72,10 @@ const WorkspaceContext = createContext<WorkspaceStore | null>(null);
 const SlashCommandsContext = createContext<readonly SlashCommandInfo[]>(NO_SLASH_COMMANDS);
 
 /**
- * Main's cached auto-mode flag, on a context of its own because
- * `WorkspaceStore` does not carry it. Its value is the store's raw
- * `autoModeSupport`, so it changes only when a push changes it.
+ * The renderer's pushed copy of main's cached auto-mode answer, on a context
+ * of its own because `WorkspaceStore` does not carry it. Its value is the
+ * store's raw `autoModeSupport`, so it changes only when a push changes it,
+ * and it is `null` until the first push.
  */
 const AutoModeSupportContext = createContext<AutoModeSupport>(null);
 

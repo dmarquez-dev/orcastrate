@@ -610,10 +610,12 @@ export class WorkspaceStateStore {
   }
 
   /**
-   * Main's cached auto-mode flag. App-level, so it is written straight onto
-   * the workspace state and never through `patchRuntime`: no Pod owns it, and
-   * deleting a Pod does not clear it. The latest push wins; a push equal to
-   * the held value commits nothing.
+   * Writes the renderer's copy of main's cached auto-mode answer, which only
+   * this push sets: main pushes only when its cached value changes, so until
+   * the first push the copy is `null` whatever main's cache holds. App-level,
+   * so it is written straight onto the workspace state and never through
+   * `patchRuntime`: no Pod owns it, and deleting a Pod does not clear it. The
+   * latest push wins; a push equal to the held value commits nothing.
    */
   private onAutoModeSupport(push: AutoModeSupportPush): void {
     this.update((state) =>
