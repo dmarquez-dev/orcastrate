@@ -13,7 +13,8 @@ import { statSync } from 'node:fs';
 
 import type { CanUseTool, Options as SdkOptions } from '@anthropic-ai/claude-agent-sdk';
 
-import type { NewEvent, PermissionMode, PodStatus } from '../../shared/contracts/events';
+import { calfRelayPrompt } from '../../shared/calf-relay';
+import type { AgentId, NewEvent, PermissionMode, PodStatus } from '../../shared/contracts/events';
 import type {
   CreatePodRunner,
   PermissionHandler,
@@ -473,17 +474,41 @@ class PodRunnerImpl implements PodRunner {
   }
 
   /**
-   * MVP: always `{ supported: false }`, and NOTHING is sent.
+   * Stops one sub-agent task through the SDK session's `stopTask`, handing it
+   * `agentId` unchanged: a lane's `agentId` is the `task_id` the CLI reported
+   * when the task started, which is the id `stopTask` takes.
    *
-   * ADVISORY, measured by T2 and recorded here so the decision reads as a
-   * choice and not a limitation: all three steering tools — `SendMessage`,
-   * `TaskStop`, `TaskOutput` — DO exist in CLI 2.1.235 and DO execute. They are
-   * advertised in `system/init.tools` and returned argument errors, not
-   * "No such tool available", when invoked. MVP still declines per design spec
-   * 5.3; Steer (backlog item 6) is a swap of this method body.
+   * Resolving is an acknowledgement of the control request, not the end of the
+   * task; the lane closes when the CLI reports the task's terminal status on
+   * the stream. NOT_RUNNING before `start()` and after `stop()` or a beach,
+   * like `send`; the method is `async`, so that throw arrives as a rejection
+   * and the SDK is never called. An SDK rejection propagates as the same
+   * object: nothing here catches it. No event, no handler call, no status
+   * change.
    */
-  async sendToAgent(): Promise<{ supported: boolean }> {
-    return { supported: false };
+  async stopAgent(agentId: AgentId): Promise<void> {
+    this.#assertRunning('stopAgent');
+    await this.#session?.stopTask(agentId);
+  }
+
+  /**
+   * Relays `text` to one sub-agent by asking the Matriarch to pass it on with
+   * `SendMessage`: the host has no API that puts text into a sub-agent.
+   *
+   * Pushes ONE user message, the same envelope `send` pushes, carrying
+   * `calfRelayPrompt(agentId, text)`, and moves the status to `'running'` as
+   * `send` does. Resolves `{ supported: true }` once the message is enqueued,
+   * not when the Matriarch relays it. NOT_RUNNING outside a run, and a
+   * `RangeError` from the framing for a malformed `agentId`; in both cases
+   * nothing is pushed. It never touches `canUseTool`.
+   */
+  async sendToAgent(agentId: AgentId, text: string): Promise<{ supported: boolean }> {
+    this.#assertRunning('sendToAgent');
+    const framed = calfRelayPrompt(agentId, text);
+    this.#queue?.push(userMessage(framed));
+    this.#setStatus('running');
+    await Promise.resolve();
+    return { supported: true };
   }
 
   /**

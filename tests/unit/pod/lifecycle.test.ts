@@ -1,5 +1,6 @@
 /**
- * One Pod is one long-lived session. Acceptance criteria 2, 6, 10.
+ * One Pod is one long-lived session. Acceptance criteria 2 and 6; the Calf
+ * relay's own rules are pinned in `calf-control.test.ts`.
  */
 
 import { describe, expect, it } from 'vitest';
@@ -152,18 +153,20 @@ describe('stop', () => {
   });
 });
 
-describe('sendToAgent (criterion 10)', () => {
-  it('returns { supported: false } and sends nothing', async () => {
+describe('sendToAgent', () => {
+  it('relays inside the same session: still one query(), one more queued user message', async () => {
     const { runner, sdk } = await started();
     await expect(runner.sendToAgent('a2dd230aec02c375a', 'hello')).resolves.toEqual({
-      supported: false,
+      supported: true,
     });
     await tick();
-    expect(sdk.sent).toHaveLength(0);
+    expect(sdk.calls).toHaveLength(1);
+    expect(sdk.sent).toHaveLength(1);
   });
 
-  it('is a product decision, not a platform limit — all three tools exist', () => {
-    // ADVISORY, measured by T2. MVP still declines per design spec 5.3.
+  it('rests on a tool the CLI has: SendMessage, TaskStop and TaskOutput all exist', () => {
+    // Measured by the protocol probe: the relay asks the Matriarch to call
+    // `SendMessage`, which the CLI advertises and executes.
     expect(findings.steering.sendMessageAvailable).toBe(true);
     expect(findings.steering.taskStopAvailable).toBe(true);
     expect(findings.steering.taskOutputAvailable).toBe(true);

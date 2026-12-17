@@ -84,6 +84,12 @@ export interface FakeSdk {
   readonly supportedCommandsCalls: number;
   /** How many times the runner called the session's `supportedModels`. */
   readonly supportedModelsCalls: number;
+  /**
+   * Every task id the runner handed the session's `stopTask`, in call order,
+   * recorded BEFORE the scripted answer runs, so a rejected call is still
+   * recorded.
+   */
+  readonly stoppedTasks: string[];
   bridge:(params: { prompt: AsyncIterable<unknown>; options: SdkOptions }) => SdkSession;
 }
 
@@ -112,11 +118,15 @@ export interface FakeSdkOptions {
    * `supportedModels` member at all — a bridge with no model list.
    */
   supportedModels?: () => Promise<unknown>;
+  /** The session's `stopTask` answer. Omitted: resolves `undefined`. */
+  stopTask?: (taskId: string) => Promise<void>;
 }
 
 export function makeFakeSdk(opts: FakeSdkOptions = {}): FakeSdk {
   const calls: { prompt: AsyncIterable<unknown>; options: SdkOptions }[] = [];
   const sent: unknown[] = [];
+  const stoppedTasks: string[] = [];
+  const answerStopTask = opts.stopTask;
   const out = new InputQueue<PodStreamItem>();
   let streamError: unknown = null;
 
@@ -136,6 +146,7 @@ export function makeFakeSdk(opts: FakeSdkOptions = {}): FakeSdk {
   const fake: FakeSdk = {
     calls,
     sent,
+    stoppedTasks,
     get aborted() {
       return calls[0]?.options.abortController?.signal.aborted ?? false;
     },
@@ -221,6 +232,11 @@ export function makeFakeSdk(opts: FakeSdkOptions = {}): FakeSdk {
         },
         async setPermissionMode(mode: string) {
           permissionModes.push(mode);
+        },
+        async stopTask(taskId: string) {
+          // Recorded first, so a scripted rejection still leaves the call on record.
+          stoppedTasks.push(taskId);
+          if (answerStopTask !== undefined) await answerStopTask(taskId);
         },
         async initialized() {
           await initPromise;

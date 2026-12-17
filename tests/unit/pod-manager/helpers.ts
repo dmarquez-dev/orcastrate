@@ -17,6 +17,7 @@
 
 import type { EventStore } from '../../../src/shared/contracts/event-store';
 import type {
+  AgentId,
   Lane,
   LaneId,
   NewEvent,
@@ -89,6 +90,18 @@ export interface FakeRunnerScript {
    * list would; present, every call is counted in `supportedModelsCalls`.
    */
   supportedModels?: () => Promise<unknown>;
+  /** `stopAgent` rejects with this, after recording the call. */
+  failStopAgentWith?: unknown;
+  /** `sendToAgent` rejects with this, after recording the call. */
+  failSendToAgentWith?: unknown;
+  /** What `sendToAgent` resolves when it does not reject. Default `{ supported: true }`. */
+  sendToAgentAnswer?: { supported: boolean };
+  /**
+   * Runs inside `sendToAgent`, after the call is recorded and before it
+   * settles: the statement-order seam, as `onSend` is for `send`. A hook here
+   * can read the store at the moment the runner is handed the relay.
+   */
+  onSendToAgent?: (agentId: AgentId, text: string) => void;
 }
 
 export interface FakeRunner extends PodRunner {
@@ -105,6 +118,10 @@ export interface FakeRunner extends PodRunner {
   handlers: PodRunnerHandlers | null;
   /** How many times the manager called `supportedModels` (0 when the member is absent). */
   supportedModelsCalls: number;
+  /** Every `agentId` `stopAgent` was handed, in order, recorded before any scripted failure. */
+  stoppedAgents: AgentId[];
+  /** Every `sendToAgent` call's arguments, in order, recorded before any scripted failure. */
+  agentSends: { agentId: AgentId; text: string }[];
 }
 
 /**
@@ -123,6 +140,8 @@ function makeFakeRunner(options: PodRunnerOptions, script: FakeRunnerScript): Fa
     sent: [],
     handlers: null,
     supportedModelsCalls: 0,
+    stoppedAgents: [],
+    agentSends: [],
     async start(handlers: PodRunnerHandlers, _onPermission: PermissionHandler): Promise<void> {
       runner.startCalls += 1;
       runner.handlers = handlers;
@@ -147,8 +166,15 @@ function makeFakeRunner(options: PodRunnerOptions, script: FakeRunnerScript): Fa
       for (const status of script.emitOnStop ?? []) runner.handlers?.onStatus(status);
       if (script.failStopWith !== undefined) throw script.failStopWith;
     },
-    async sendToAgent(): Promise<{ supported: boolean }> {
-      return { supported: false };
+    async stopAgent(agentId: AgentId): Promise<void> {
+      runner.stoppedAgents.push(agentId);
+      if (script.failStopAgentWith !== undefined) throw script.failStopAgentWith;
+    },
+    async sendToAgent(agentId: AgentId, text: string): Promise<{ supported: boolean }> {
+      runner.agentSends.push({ agentId, text });
+      script.onSendToAgent?.(agentId, text);
+      if (script.failSendToAgentWith !== undefined) throw script.failSendToAgentWith;
+      return script.sendToAgentAnswer ?? { supported: true };
     },
   };
   const answerModels = script.supportedModels;
