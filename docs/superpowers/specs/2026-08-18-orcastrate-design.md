@@ -361,9 +361,9 @@ is stopped. A steer alone therefore does not redirect a Calf mid-task. To
 redirect a running Calf, Steer it and then Stop it: the steer waits in the input
 stream, the Stop makes the `Agent` call return, and the Matriarch then relays
 the steer with `SendMessage`, since a stopped agent resumes on receiving
-`SendMessage`. Sending the turn with the SDK's `priority: 'now'` is no way round
-this: the bundled CLI aborts the current turn on it, the foreground Calf
-included.
+`SendMessage`. Sending the steer's turn with the SDK's `priority: 'now'` is no
+way round the wait for the `Agent` call to return: the bundled CLI aborts the
+current turn on it, the foreground Calf included.
 
 **Security constraint.** No agent message, `SendMessage` included, ever
 constitutes user consent for that agent. Relaying user text to a Calf cannot
