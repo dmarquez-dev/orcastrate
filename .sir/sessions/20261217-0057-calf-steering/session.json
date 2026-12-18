@@ -1,0 +1,49 @@
+{
+  "id": "20261217-0057-calf-steering",
+  "name": "calf-steering",
+  "scope": "standard",
+  "branchType": "feat",
+  "integration": "pr",
+  "status": "WRAPPED",
+  "started": "2026-12-17T00:57:19Z",
+  "ended": "2026-12-18T22:59:18Z",
+  "brief": "Let the user stop and steer a running Calf from its lane, closing the deferred Calf-steering backlog row. Stop calls the SDK's Query.stopTask with the lane's agent id through a new PodRunner member and SdkSession member, with no model involved; a stopTask on a finished or unknown task resolves silently in the bundled CLI, so only a real rejection is an error. Steer stops being composer prefill: the lane gets its own input, and Orcastrate sends the Matriarch one framed user turn asking it to relay the text verbatim to that agent id with SendMessage, persisted and rendered as a You turn. PodRunner.sendToAgent keeps its signature and resolves { supported: true }. Both controls show only on a running Calf lane with an agent id; failures reach the user through the notification path the Pod interrupt uses. The relay never touches the permission path, and a test pins that relayed text answers no open permission request. Design spec 5.3 and backlog item 6 are rewritten to describe what was built; a Gate 3 human check runs Stop, a steer and a Calf permission prompt in the real app.",
+  "parent": null,
+  "children": [],
+  "runs": [
+    {
+      "cc": "76db01b0-e115-4b1f-9b82-bc1334693de0",
+      "phase": "discuss",
+      "sir": "1.0.62",
+      "started": "2026-12-17T00:57:19Z",
+      "ended": "2026-12-17T01:02:56Z",
+      "outcome": "complete"
+    },
+    {
+      "cc": "6eb23a40-13ea-4de3-8373-10f2851abc18",
+      "phase": "spec",
+      "sir": "1.0.62",
+      "started": "2026-12-17T17:33:33Z",
+      "ended": "2026-12-17T18:21:12Z",
+      "outcome": "complete"
+    },
+    {
+      "cc": "9d0c3a6a-4e27-4ae9-a0f5-d243eb2069db",
+      "phase": "implement",
+      "sir": "1.0.62",
+      "started": "2026-12-17T18:28:05Z",
+      "ended": "2026-12-17T19:47:09Z",
+      "outcome": "complete"
+    },
+    {
+      "cc": "226cf2aa-c18e-4404-8c8f-9601514deaff",
+      "phase": "review",
+      "sir": "1.0.62",
+      "started": "2026-12-17T19:48:16Z",
+      "ended": "2026-12-18T22:59:18Z",
+      "outcome": "complete"
+    }
+  ],
+  "pushed": true,
+  "metrics": { "userInteractions": 5, "escalationsRaised": 5, "reviewRounds": 2 }
+}
