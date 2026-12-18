@@ -5,7 +5,8 @@
  *   E2 — the SDK's `canUseTool` signature and the foreground-dispatch
  *        requirement are recorded as measured against CLI 2.1.235.
  *   E5 — `PermissionPrompt` carries optional attribution ids.
- * Nothing else in this file changed, and it is frozen again.
+ * Nothing else in this file changed in that amendment. `stopAgent` and the
+ * relaying `sendToAgent` were added later, when Calf steering shipped.
  *
  * Boundary between: T4 (implementer) and T7 IPC handlers / sub-session 2's
  * Pod lifecycle UI.
@@ -248,7 +249,10 @@ export type PodRunnerErrorCode =
   | 'CWD_MISSING'
   /** The `claude` binary could not be spawned. */
   | 'SPAWN_FAILED'
-  /** `send`/`interrupt` called before `start()` or after `stop()`. */
+  /**
+   * `send`/`interrupt`/`stopAgent`/`sendToAgent` called before `start()` or
+   * after `stop()`.
+   */
   | 'NOT_RUNNING'
   /** `start()` called on an already-started runner. */
   | 'ALREADY_STARTED'
@@ -318,9 +322,45 @@ export interface PodRunner {
   stop(): Promise<void>;
 
   /**
-   * MVP: always returns `{ supported: false }` — the SDK gap in spec 5.3.
-   * Present so Steer (backlog item 6) is a swap of this implementation and not
-   * an interface change. `agentId` is persisted from day one for the same reason.
+   * Stops one sub-agent task. Backed by the SDK session's `stopTask`, which in
+   * the real bridge is `Query.stopTask(agentId)`; `agentId` is passed through
+   * unchanged and the runner validates nothing about it.
+   *
+   * - Resolves `undefined` when the SDK's control request resolves. That is an
+   *   acknowledgement, not the end of the task: the lane closes later, when
+   *   the CLI reports the task's terminal status on the stream.
+   * - A finished or unknown task id resolves: the CLI answers the stop request
+   *   with success when its task registry reports the task not found or not
+   *   running, and with an error only for any other failure.
+   * - Rejects with `PodRunnerError` code `NOT_RUNNING` before `start()` and
+   *   after `stop()` or a beach, exactly as `send` does; the member is
+   *   `async`, so the throw arrives as a rejection and the SDK is not called.
+   * - Any rejection from the SDK propagates UNCHANGED: same object, not
+   *   wrapped, not swallowed, not retried.
+   * - Emits no event, calls no handler, and does not change `status`.
+   */
+  stopAgent(agentId: AgentId): Promise<void>;
+
+  /**
+   * Relays `text` to one sub-agent THROUGH THE MATRIARCH: there is no host API
+   * that puts text into a sub-agent, so the runner asks the Matriarch to pass
+   * it on with `SendMessage`.
+   *
+   * Pushes exactly ONE user message into the streaming-input generator: the
+   * envelope `send` pushes (`userMessage(...)`, `origin: { kind: 'human' }`),
+   * carrying `calfRelayPrompt(agentId, text)` from `src/shared/calf-relay.ts`
+   * as its content, and sets `status` to `'running'` as `send` does. Resolves
+   * `{ supported: true }` once the message is enqueued, not when the Matriarch
+   * relays it.
+   *
+   * - Rejects `NOT_RUNNING` before `start()` and after `stop()` or a beach,
+   *   exactly as `send` does; nothing is pushed.
+   * - A `RangeError` from `calfRelayPrompt` propagates; nothing is pushed.
+   * - The production runner never resolves `{ supported: false }`. The field
+   *   stays so a runner that cannot relay can say so; the manager maps that
+   *   answer to `UNSUPPORTED`.
+   * - It never touches the `canUseTool` path: no prompt is created, answered
+   *   or settled by it. No agent message ever satisfies a permission request.
    */
   sendToAgent(agentId: AgentId, text: string): Promise<{ supported: boolean }>;
 

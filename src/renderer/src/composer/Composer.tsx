@@ -199,8 +199,8 @@ export function Composer({
    * events. The list is shown only while it does: blurring closes it, and
    * focusing again reopens it if the draft still matches. A press on a row
    * does not blur, because the row accepts on mousedown and prevents the
-   * default focus change. The prefill effect below focuses the textarea, and
-   * that counts like any other focus.
+   * default focus change. The external-text focus effect below focuses the
+   * textarea, and that counts like any other focus.
    */
   const [focused, setFocused] = useState(false);
 
@@ -240,11 +240,14 @@ export function Composer({
   const blocked = state.sending || state.disabled;
 
   /**
-   * Focus on prefill (spec 5.3). Steer writes into `ComposerState.text` and the
-   * composer takes focus so the user can edit and send. Any externally
-   * supplied text does this — the composer does not sniff for
-   * `STEER_PREFILL_PREFIX`, because the prefill is "text like any other value"
-   * and this task neither formats nor recognises that string.
+   * Focus on external text. When `ComposerState.text` arrives non-empty and is
+   * not the value this textarea last wrote through `handleChange` — a draft
+   * handed in from outside, or the Pod's own draft coming back when the Pod is
+   * switched to — the composer takes focus with the caret at the end, so the
+   * user can edit and send. A `/` draft handed in this way focuses the
+   * textarea, and that focus is what lets the slash-command list open. The
+   * composer does not inspect what the text says: any external value is
+   * treated the same.
    */
   useEffect(() => {
     if (state.text.length === 0) return;

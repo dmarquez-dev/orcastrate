@@ -53,6 +53,8 @@ const VALID_ARGS: Record<string, unknown[]> = {
   [INVOKE_CHANNELS.podClose]: ['p1'],
   [INVOKE_CHANNELS.podSend]: ['p1', 'hello'],
   [INVOKE_CHANNELS.podInterrupt]: ['p1'],
+  [INVOKE_CHANNELS.podStopCalf]: ['p1', 'l1'],
+  [INVOKE_CHANNELS.podSendToCalf]: ['p1', 'l1', 'hello'],
   [INVOKE_CHANNELS.podSetPermissionMode]: ['p1', 'plan'],
   [INVOKE_CHANNELS.podReconnect]: ['p1'],
   [INVOKE_CHANNELS.podCommands]: ['p1'],
@@ -82,6 +84,8 @@ const BAD_ARGS: Record<string, unknown[]> = {
   [INVOKE_CHANNELS.podClose]: [123],
   [INVOKE_CHANNELS.podSend]: ['p1', ''],
   [INVOKE_CHANNELS.podInterrupt]: [undefined],
+  [INVOKE_CHANNELS.podStopCalf]: ['p1', ''],
+  [INVOKE_CHANNELS.podSendToCalf]: ['p1', 'l1', ''],
   // The known-invalid mode is `manual`: the CLI accepts it, but the SDK's
   // `PermissionMode` union does not declare it, so every layer rejects it.
   [INVOKE_CHANNELS.podSetPermissionMode]: ['p1', 'manual'],
@@ -152,6 +156,8 @@ function rigThatThrows(err: () => unknown, mode: 'throw' | 'reject' = 'throw'): 
     reconnectPod: boom,
     send: boom,
     interrupt: boom,
+    stopCalf: boom,
+    sendToCalf: boom,
     setPermissionMode: boom,
     listLanes: boom,
     listSlashCommands: boom,
@@ -318,6 +324,27 @@ describe('renderer input is never trusted (criterion 4)', () => {
         });
         expect(await expectFailure(result, 'deny without a reason')).toBe('INVALID_ARGUMENT');
       }
+    } finally {
+      await h.dispose();
+    }
+  });
+
+  it('refuses a podId or laneId that is not a non-empty string on both Calf channels', async () => {
+    const h = makeHarness();
+    try {
+      for (const [podId, laneId] of [
+        ['', 'l1'],
+        ['p1', ''],
+        [42, 'l1'],
+        ['p1', null],
+      ] as const) {
+        const stop = await h.invoke(INVOKE_CHANNELS.podStopCalf, podId, laneId);
+        expect(await expectFailure(stop, 'pod:stopCalf')).toBe('INVALID_ARGUMENT');
+        const send = await h.invoke(INVOKE_CHANNELS.podSendToCalf, podId, laneId, 'hi');
+        expect(await expectFailure(send, 'pod:sendToCalf')).toBe('INVALID_ARGUMENT');
+      }
+      const notText = await h.invoke(INVOKE_CHANNELS.podSendToCalf, 'p1', 'l1', 42);
+      expect(await expectFailure(notText, 'pod:sendToCalf')).toBe('INVALID_ARGUMENT');
     } finally {
       await h.dispose();
     }

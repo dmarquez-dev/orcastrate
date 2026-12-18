@@ -16,7 +16,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { IpcError, SlashCommandInfo } from '@shared/contracts/ipc';
 import type { ComposerState, PodStartVerb } from '../contracts/renderer-state';
-import { STEER_PREFILL_PREFIX } from '../contracts/renderer-state';
 import { TEST_IDS } from '../contracts/renderer-view';
 
 import { Composer, COMPOSER_RECONNECT_TEST_ID, COMPOSER_START_TEST_ID, disabledMessage } from './Composer';
@@ -363,18 +362,18 @@ describe('Composer — send failure (criterion 4)', () => {
   });
 });
 
-describe('Composer — Steer prefill arrives as ordinary text (criterion 5)', () => {
+describe('Composer — external text arrives as ordinary text and takes focus', () => {
   it('renders the string it was handed and focuses the input', () => {
-    const prefill = `${STEER_PREFILL_PREFIX}agent_7: rerun the failing test`;
+    const external = 'rerun the failing test';
     render(
-      <Composer state={composerState({ text: prefill })} onChange={vi.fn()} onSend={vi.fn()} onInterrupt={vi.fn()} onReconnect={vi.fn()} onStart={vi.fn()} commands={[]} />,
+      <Composer state={composerState({ text: external })} onChange={vi.fn()} onSend={vi.fn()} onInterrupt={vi.fn()} onReconnect={vi.fn()} onStart={vi.fn()} commands={[]} />,
     );
 
-    expect(input().value).toBe(prefill);
+    expect(input().value).toBe(external);
     expect(document.activeElement).toBe(input());
   });
 
-  it('takes focus when a prefill arrives while mounted, but not on the user\'s own keystrokes', async () => {
+  it('takes focus when external text arrives while mounted, but not on the user\'s own keystrokes', async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
     const { rerender } = render(
@@ -388,7 +387,7 @@ describe('Composer — Steer prefill arrives as ordinary text (criterion 5)', ()
 
     rerender(
       <Composer
-        state={composerState({ text: `${STEER_PREFILL_PREFIX}agent_7: ` })}
+        state={composerState({ text: 'rerun the failing test ' })}
         onChange={onChange}
         onSend={vi.fn()}
         onInterrupt={vi.fn()}
@@ -400,7 +399,7 @@ describe('Composer — Steer prefill arrives as ordinary text (criterion 5)', ()
     expect(document.activeElement).toBe(input());
 
     // A local edit must not re-focus (it is already focused) nor be treated as
-    // an external prefill; the harness proves the loop is stable.
+    // external text; the harness proves the loop is stable.
     await user.type(input(), 'go');
     expect(onChange).toHaveBeenCalled();
     outside.remove();

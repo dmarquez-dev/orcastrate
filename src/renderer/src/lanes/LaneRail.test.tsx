@@ -16,12 +16,14 @@ import { makeCalf, makeLane, makeRow } from './test-fixtures';
 afterEach(cleanup);
 
 const noop = () => undefined;
+const sendNothing = () => Promise.resolve(false);
 
 function renderRail(overrides: Partial<Parameters<typeof LaneRail>[0]> = {}) {
   const props = {
     rows: [],
     onSelect: noop,
-    onSteer: noop,
+    onStop: noop,
+    onSteerSend: sendNothing,
     routingMode: 'lanes' as const,
     ...overrides,
   };
@@ -95,7 +97,8 @@ describe('LaneRail — elapsed time is display-only (AC2)', () => {
             // the frozen-elapsed claim is made about a row that is rendered.
             rows={[makeRow(done, { status: 'done', elapsedMs: 300_000, inFollowerPane: true })]}
             onSelect={noop}
-            onSteer={noop}
+            onStop={noop}
+            onSteerSend={sendNothing}
             routingMode="lanes"
           />
         </Profiler>,
@@ -212,7 +215,7 @@ describe('LaneRail — row controls after the pin removal (AC1)', () => {
     expect(notShown.getAttribute('aria-current')).toBeNull();
   });
 
-  it('does NOT offer Steer for a lane with agentId: null', () => {
+  it('offers neither Stop nor Steer on a running Calf with agentId: null, beside one that has an agent id', () => {
     renderRail({
       rows: [
         makeRow(makeCalf({ id: 'lane-no-agent', agentId: null })),
@@ -223,16 +226,20 @@ describe('LaneRail — row controls after the pin removal (AC1)', () => {
     const noAgentRow = screen.getByTestId('lane-row:lane-no-agent');
     const withAgentRow = screen.getByTestId('lane-row:lane-with-agent');
     expect(within(noAgentRow).queryByTestId('lane-row-steer')).toBeNull();
+    expect(within(noAgentRow).queryByTestId('lane-row-stop')).toBeNull();
     expect(within(withAgentRow).getByTestId('lane-row-steer')).toBeTruthy();
+    expect(within(withAgentRow).getByTestId('lane-row-stop')).toBeTruthy();
   });
 
-  it('calls onSteer with the lane id', () => {
-    const onSteer = vi.fn();
-    renderRail({ rows: [makeRow(makeCalf({ agentId: 'agent_1' }))], onSteer });
-    fireEvent.click(
-      within(screen.getByTestId('lane-row:lane-calf-1')).getByTestId('lane-row-steer'),
-    );
-    expect(onSteer).toHaveBeenCalledWith('lane-calf-1');
+  it('opens the inline Steer form on activation and calls neither rail callback', () => {
+    const onStop = vi.fn();
+    const onSteerSend = vi.fn(sendNothing);
+    renderRail({ rows: [makeRow(makeCalf({ agentId: 'agent_1' }))], onStop, onSteerSend });
+    const row = screen.getByTestId('lane-row:lane-calf-1');
+    fireEvent.click(within(row).getByTestId('lane-row-steer'));
+    expect(within(row).getByTestId('lane-row-steer-form')).toBeTruthy();
+    expect(onStop).not.toHaveBeenCalled();
+    expect(onSteerSend).not.toHaveBeenCalled();
   });
 
   it('calls onSelect when the row is activated', () => {
@@ -432,7 +439,8 @@ describe('LaneRail — accessibility floor', () => {
         <LaneRail
           rows={[makeRow(makeLane())]}
           onSelect={noop}
-          onSteer={noop}
+          onStop={noop}
+          onSteerSend={sendNothing}
           routingMode="lanes"
         />
       </StrictMode>,

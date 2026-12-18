@@ -1,0 +1,241 @@
+{
+  "session": "20261217-0057-calf-steering",
+  "updatedAt": "2026-12-18T22:54:39Z",
+  "worktree": "C:/Users/dmarq/Development/Repos/orcastrate/.claude-worktrees/20261217-0057-calf-steering",
+  "branch": "feat/calf-steering",
+  "verification": [
+    {
+      "command": "npm --prefix <worktree> run typecheck",
+      "runnable": true,
+      "probe": "re-probed at implement entry: typecheck:node and typecheck:web printed no diagnostics, exit=0, run from the worktree's package.json"
+    },
+    {
+      "command": "npm --prefix <worktree> test",
+      "runnable": true,
+      "probe": "re-probed at implement entry: RUN line names the worktree; Test Files 207 passed (207); Tests 3462 passed (3462); exit=0"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "status": "done",
+      "startRef": "56f0720fd872132c82f84d788e78c414064fe60f",
+      "model": "opus",
+      "revisionRounds": 0,
+      "commit": "b54a50859362d8281be0f944177597135ea80d9a"
+    },
+    {
+      "id": "T2",
+      "status": "done",
+      "startRef": "b54a50859362d8281be0f944177597135ea80d9a",
+      "model": "opus",
+      "revisionRounds": 0,
+      "commit": "bdddd63380e8b001a30c3555277a57195ef9ca66"
+    },
+    {
+      "id": "T3",
+      "status": "done",
+      "startRef": "bdddd63380e8b001a30c3555277a57195ef9ca66",
+      "model": "opus",
+      "revisionRounds": 0,
+      "commit": "fc06da41076301cf3dd529ba4e17119b1576ae8f"
+    },
+    {
+      "id": "T4",
+      "status": "done",
+      "startRef": "fc06da41076301cf3dd529ba4e17119b1576ae8f",
+      "model": "opus",
+      "revisionRounds": 0,
+      "commit": "733aa02b40dd85931ab14f4ff3fe58e0759eebb7"
+    },
+    {
+      "id": "T5",
+      "status": "done",
+      "startRef": "733aa02b40dd85931ab14f4ff3fe58e0759eebb7",
+      "model": "opus",
+      "revisionRounds": 0,
+      "commit": "49dfb287b08874467bcfaf9c0cbdbfba5ff1ae1a"
+    },
+    {
+      "id": "T6",
+      "status": "done",
+      "startRef": "56f0720fd872132c82f84d788e78c414064fe60f",
+      "model": "opus",
+      "revisionRounds": 2,
+      "commit": "95b5088b6dd71850ff9111983487dc766468b9f7"
+    }
+  ],
+  "escalations": [
+    {
+      "id": "E1",
+      "question": "What does Calf steering build: Stop alone, or Stop plus a send that reaches the Calf? The SDK has no host API that puts text into a Calf; only Query.stopTask exists, and a send can go only through the Matriarch relaying it with SendMessage.",
+      "reason": "ambiguous",
+      "resolved": true,
+      "answer": "Stop, plus Steer becomes a send through the Matriarch: Stop calls Query.stopTask(<lane agentId>); Steer gets its own input on the Calf lane and Orcastrate sends the Matriarch one framed user turn asking it to relay the text to that agent id with SendMessage, so sendToAgent stops returning { supported: false }. Answered at Gate 1.",
+      "options": [
+        {
+          "summary": "Stop plus send through the Matriarch",
+          "rationale": "Stop is a direct host API with no model involved; the send closes the backlog row's steering half the only way the SDK allows, with delivery depending on the Matriarch as the prefill did.",
+          "evidence": {
+            "kind": "repo",
+            "sources": [
+              "node_modules/@anthropic-ai/claude-agent-sdk/sdk.d.ts",
+              "src/main/pod/pod-runner.ts",
+              "docs/superpowers/specs/2026-08-18-orcastrate-design.md"
+            ]
+          }
+        },
+        {
+          "summary": "Stop only; Steer stays composer prefill and the backlog row is narrowed to the send",
+          "rationale": "Ships only what the SDK supports directly and leaves the relay for later.",
+          "evidence": {
+            "kind": "judgment"
+          }
+        }
+      ]
+    },
+    {
+      "id": "E2",
+      "question": "Where does the Steer input live: inline under the Calf's rail row, or at the bottom of the Calf's own transcript pane? Gate 1 said only 'its own input on the Calf lane'.",
+      "reason": "ambiguous",
+      "resolved": true,
+      "options": [
+        {
+          "summary": "Inline under the rail row",
+          "rationale": "The rail row is drawn in both routing modes; Steer toggles a one-line input with Send and Cancel under the row.",
+          "evidence": {
+            "kind": "repo",
+            "sources": [
+              "src/renderer/src/state/store.ts",
+              "src/renderer/src/lanes/LaneRow.tsx"
+            ]
+          }
+        },
+        {
+          "summary": "At the bottom of the Calf's transcript pane",
+          "rationale": "Reads like a composer for that lane, but the pane exists only in 'lanes' routing mode, so in 'inline' mode Steer has no surface.",
+          "evidence": {
+            "kind": "repo",
+            "sources": [
+              "src/renderer/src/state/store.ts"
+            ]
+          }
+        }
+      ],
+      "answer": "Inline under the rail row (D1, Gate 2): Steer toggles a one-line input with Send and Cancel under the Calf row, in both routing modes, as contract C3 freezes."
+    },
+    {
+      "id": "E3",
+      "question": "A Calf stopped from its row closes as 'Done', because the router closes a lane on any terminal task status with 'done' and 'stopped' has one writer, the Pod-close sweep. Keep that, or label it 'Stopped'?",
+      "reason": "ambiguous",
+      "resolved": true,
+      "options": [
+        {
+          "summary": "Keep 'Done' now, and carry a backlog row to label a stopped task's lane 'Stopped'",
+          "rationale": "No change to the router or to the single-writer rule; the Matriarch's own TaskStop already closes a lane as 'Done' today.",
+          "evidence": {
+            "kind": "repo",
+            "sources": [
+              "src/main/lane/lane-router.ts",
+              "src/main/pod-manager/pod-manager.ts"
+            ]
+          }
+        },
+        {
+          "summary": "Label it 'Stopped' in this session",
+          "rationale": "The label tells the truth, but it needs a new task that changes the router's close status and ends the single-writer rule for 'stopped', with its docblocks and router tests; T2, T5 and T6 criteria change with it.",
+          "evidence": {
+            "kind": "repo",
+            "sources": [
+              "src/main/lane/lane-router.ts",
+              "src/main/pod-manager/pod-manager.ts"
+            ]
+          }
+        }
+      ],
+      "answer": "Keep Done now (D2, Gate 2): no router change; T6 C1 states that a stopped Calf lane reads Done. Deferred: Gate 3 carries the backlog row quoted in spec.md Not in scope, opening \"Label a Calf lane whose task the user stopped as Stopped, not Done\"."
+    },
+    {
+      "id": "E4",
+      "question": "Dispatch is forced into the foreground, so while a Calf runs the Matriarch is inside that Agent call and reaches a queued steer only when the call returns, that is, when the Calf finishes or is stopped. The SDK's priority 'now' aborts the current turn instead. Proceed with the send on that basis, or narrow the session to Stop only?",
+      "reason": "ambiguous",
+      "resolved": true,
+      "options": [
+        {
+          "summary": "Proceed, and say so in the docs and at H1",
+          "rationale": "The prefill had the same timing; the new Steer adds the framing and a lane-local input, and Stop then Steer redirects a running Calf, since SendMessage resumes a stopped agent (design spec 5.3).",
+          "evidence": {
+            "kind": "repo",
+            "sources": [
+              "src/main/pod/options.ts",
+              "node_modules/@anthropic-ai/claude-agent-sdk-win32-x64/claude.exe",
+              "docs/superpowers/specs/2026-08-18-orcastrate-design.md"
+            ]
+          }
+        },
+        {
+          "summary": "Stop only: drop the send, keep Steer as composer prefill, narrow the backlog row to the send",
+          "rationale": "Ships only what acts at once, at the cost of reworking T1 to T6 and leaving steering where it is.",
+          "evidence": {
+            "kind": "judgment"
+          }
+        }
+      ],
+      "answer": "Proceed, and document it (D3, Gate 2): T6 C3 states that the Matriarch reads a queued steer only when its foreground Agent call returns, so Stop then Steer redirects a running Calf; H1(c) records when the relay fires."
+    },
+    {
+      "id": "E5",
+      "taskId": "T6",
+      "question": "T6 C3 requires the design spec to say 'to redirect a running Calf, Stop it and then Steer it'. Contract C3 drops a row's Stop and Steer once its lane leaves 'running', and spec.md's Not in scope excludes Steer on a lane that is not running, so Steer cannot follow Stop from the row; H1 presses Steer at (c) and Stop at (a). How should C3 read?",
+      "reason": "ambiguous",
+      "resolved": true,
+      "answer": "Steer, then Stop: amend T6 C3 so the doc says to redirect a running Calf, Steer it and then Stop it (amendment A1); T6 is dispatched again to add that sentence.",
+      "options": [
+        {
+          "summary": "Amend T6 C3 to 'Steer it, then Stop it'",
+          "rationale": "The steer queues while the Calf runs; Stop makes the Matriarch's Agent call return, the Matriarch reads the queued steer and relays it with SendMessage, which resumes the stopped agent. This is the order the UI allows and the one H1 runs.",
+          "evidence": {
+            "kind": "repo",
+            "sources": [
+              ".sir/sessions/20261217-0057-calf-steering/contracts/C3-calf-controls-ui.ts",
+              ".sir/sessions/20261217-0057-calf-steering/spec.md"
+            ]
+          }
+        },
+        {
+          "summary": "Keep 'Stop, then Steer' and state the limit",
+          "rationale": "Keeps D3's wording, adding that after Stop the row's Steer lasts only until the lane closes, so a later steer must be typed in the composer as a request to the Matriarch: a workaround the product does not offer as a feature.",
+          "evidence": {
+            "kind": "repo",
+            "sources": [
+              ".sir/sessions/20261217-0057-calf-steering/contracts/C3-calf-controls-ui.ts",
+              ".sir/sessions/20261217-0057-calf-steering/spec.md"
+            ]
+          }
+        },
+        {
+          "summary": "Keep C3 as written, read as the order the Calf experiences",
+          "rationale": "Smallest change, but the doc would read as a button order the UI does not support.",
+          "evidence": {
+            "kind": "judgment"
+          }
+        }
+      ]
+    }
+  ],
+  "amendments": [
+    {
+      "id": "A1",
+      "escalation": "E5",
+      "artifact": "manifest.json",
+      "before": "T6 C3 ended: to redirect a running Calf, Stop it and then Steer it, since a stopped agent resumes on receiving `SendMessage`.",
+      "after": "T6 C3 ends: to redirect a running Calf, Steer it and then Stop it: the steer waits in the input stream, the Stop makes the Agent call return, and the Matriarch then relays the steer with `SendMessage`, since a stopped agent resumes on receiving `SendMessage`.",
+      "inFlight": ["T1"]
+    }
+  ],
+  "metrics": {
+    "userInteractions": 5,
+    "escalationsRaised": 5,
+    "reviewRounds": 2
+  }
+}

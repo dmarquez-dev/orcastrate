@@ -138,6 +138,13 @@ export interface HarnessOptions {
    * pushed.
    */
   supportedModels?: (podId: PodId) => (() => Promise<unknown>) | undefined;
+  /**
+   * The `stopTask` answer for the fake SDK session behind each runner, chosen
+   * per Pod. Default: none, so `stopTask` resolves `undefined`. The fake
+   * records every task id before this runs, so a rejected stop is still on
+   * `sdk(podId).stoppedTasks`.
+   */
+  stopTask?: (podId: PodId) => ((taskId: string) => Promise<void>) | undefined;
 }
 
 export function makeHarness(options: HarnessOptions = {}): Harness {
@@ -152,10 +159,12 @@ export function makeHarness(options: HarnessOptions = {}): Harness {
   const createRunner: CreatePodRunner = (runnerOptions) => {
     const answer = options.supportedCommands?.(runnerOptions.podId);
     const models = options.supportedModels?.(runnerOptions.podId);
+    const stopTask = options.stopTask?.(runnerOptions.podId);
     const fake = makeFakeSdk({
       autoInitialize: true,
       ...(answer !== undefined ? { supportedCommands: answer } : {}),
       ...(models !== undefined ? { supportedModels: models } : {}),
+      ...(stopTask !== undefined ? { stopTask } : {}),
     });
     sdks.set(runnerOptions.podId, fake);
     runnerCounts.set(runnerOptions.podId, (runnerCounts.get(runnerOptions.podId) ?? 0) + 1);
@@ -304,5 +313,21 @@ export async function driveFixture(
 ): Promise<void> {
   const sdk = harness.sdk(podId);
   for (const item of fixtureItems(fixture)) sdk.emit(item);
+  await tick(3);
+}
+
+/**
+ * Feeds only the first `lines` stream lines of a captured fixture, so a test
+ * can stop a recorded run mid-flight: after a dispatch but before its
+ * `task_started`, or after `task_started` but before the task ends.
+ */
+export async function driveFixturePrefix(
+  harness: Harness,
+  podId: PodId,
+  fixture: string,
+  lines: number,
+): Promise<void> {
+  const sdk = harness.sdk(podId);
+  for (const item of fixtureItems(fixture).slice(0, lines)) sdk.emit(item);
   await tick(3);
 }

@@ -166,6 +166,7 @@ function makeInertRunner(options: PodRunnerOptions): PodRunner {
     async interrupt(): Promise<void> {},
     async setPermissionMode(): Promise<void> {},
     async stop(): Promise<void> {},
+    async stopAgent(): Promise<void> {},
     async sendToAgent(): Promise<{ supported: boolean }> {
       return { supported: false };
     },

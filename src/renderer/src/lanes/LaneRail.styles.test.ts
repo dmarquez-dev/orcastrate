@@ -686,6 +686,52 @@ describe('row hover rules set background and nothing else (C67-background-only)'
   });
 });
 
+/**
+ * THE CALF CONTROLS' RULES: Stop's hue, the disabled Send, the inline Steer
+ * form and its input. Each is located by exact selector first, so an absent
+ * rule fails here rather than passing a token check over nothing; the
+ * sheet-wide colour and token checks at the top of this file then cover them
+ * with every other rule.
+ */
+describe('the Calf controls are styled from tokens only', () => {
+  const CALF_CONTROL_SELECTORS = [
+    '.stopAction',
+    '.stopAction:hover',
+    '.rowAction:disabled',
+    '.steerForm',
+    '.steerInput',
+  ] as const;
+
+  it.each(CALF_CONTROL_SELECTORS)('`%s` exists and sets every theme value from a token', (selector) => {
+    const body = block(selector);
+    const declarations = [...body.matchAll(/([-\w]+)\s*:\s*([^;]+);/g)].map((m) => ({
+      prop: m[1] as string,
+      value: (m[2] as string).trim(),
+    }));
+    expect(declarations.length).toBeGreaterThan(0);
+    // The properties a THEME owns here: colour, surface, border, spacing and
+    // type. Each value is a space-separated run of tokens, zeros and `solid`.
+    const themed = /^(color|background|border|padding|margin|gap|font-size|font-family|font-weight|letter-spacing)$/;
+    const term = String.raw`(?:0|solid|var\(--oc-[\w-]+\))`;
+    const tokenOnly = new RegExp(`^${term}(?:\\s+${term})*$`);
+    // The predicate, checked on a case that must pass and a near-miss that must not.
+    expect(tokenOnly.test('0 0 var(--oc-space-2) var(--oc-space-2)')).toBe(true);
+    expect(tokenOnly.test('0 0 var(--oc-space-2) 4px')).toBe(false);
+    const raw = declarations.filter((d) => themed.test(d.prop) && !tokenOnly.test(d.value));
+    expect(raw).toEqual([]);
+    expect(body).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+  });
+
+  it('gives Stop the stop-control hue and its own hover surface', () => {
+    expect(block('.stopAction')).toMatch(/color:\s*var\(--oc-action-stop\)/);
+    expect(block('.stopAction:hover')).toMatch(/background:\s*var\(--oc-action-stop-bg\)/);
+  });
+
+  it('puts the Steer form on a line of its own across the whole row', () => {
+    expect(block('.steerForm')).toMatch(/grid-column:\s*1 \/ -1/);
+  });
+});
+
 describe('the lane status dot never shrinks in its flex row (C8)', () => {
   it('declares `flex: none` on `.dot`, as `.statusDot` does in PodBar.module.css', () => {
     expect(block('.dot')).toMatch(/flex:\s*none/);

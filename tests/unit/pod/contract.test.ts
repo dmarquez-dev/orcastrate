@@ -22,6 +22,7 @@ const EXPECTED_MEMBERS = [
   'interrupt',
   'setPermissionMode',
   'stop',
+  'stopAgent',
   'sendToAgent',
   'supportedCommands',
   'supportedModels',
@@ -51,7 +52,15 @@ describe('PodRunner conforms to the frozen contract (criterion 1)', () => {
   });
 
   it('has every method as a function', () => {
-    for (const name of ['start', 'send', 'interrupt', 'setPermissionMode', 'stop', 'sendToAgent']) {
+    for (const name of [
+      'start',
+      'send',
+      'interrupt',
+      'setPermissionMode',
+      'stop',
+      'stopAgent',
+      'sendToAgent',
+    ]) {
       expect(typeof (runner as unknown as Record<string, unknown>)[name]).toBe('function');
     }
   });

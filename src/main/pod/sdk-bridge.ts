@@ -19,9 +19,9 @@ import type { PodStreamItem } from './stream';
 /**
  * What the runner needs back from one `query()` call.
  *
- * `interrupt` and `setPermissionMode` are the SDK `Query` control requests,
- * available only in streaming-input mode — which is the mode this runner always
- * uses.
+ * `interrupt`, `setPermissionMode` and `stopTask` are the SDK `Query` control
+ * requests, available only in streaming-input mode — which is the mode this
+ * runner always uses.
  */
 export interface SdkSession {
   /** The output stream, one item per CLI stdout message. */
@@ -30,6 +30,12 @@ export interface SdkSession {
   interrupt(): Promise<void>;
   /** Backs `PodRunner.setPermissionMode()`. */
   setPermissionMode(mode: string): Promise<void>;
+  /**
+   * Backs `PodRunner.stopAgent()`: the SDK's `Query.stopTask(taskId)`, called
+   * with the id unchanged. Resolves when the CLI acknowledges the control
+   * request; any rejection propagates as the same object.
+   */
+  stopTask(taskId: string): Promise<void>;
   /**
    * Resolves once the CLI has initialized — i.e. once the process is up, which
    * is precisely what the contract says `start()` waits for ("Resolves once the
@@ -88,6 +94,9 @@ export const defaultSdkBridge: SdkBridge = ({ prompt, options }) => {
     },
     async setPermissionMode(mode) {
       await q.setPermissionMode(mode as Parameters<typeof q.setPermissionMode>[0]);
+    },
+    async stopTask(taskId) {
+      await q.stopTask(taskId);
     },
     async initialized() {
       await q.initializationResult();

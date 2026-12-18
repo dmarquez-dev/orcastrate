@@ -117,10 +117,13 @@ Evidence, from an actual attempt, not from documentation:
    background `Agent` dispatch reads:
    *"Use SendMessage with to: '<agentId>' … to continue this agent."*
 
-**This does not change MVP behavior.** Per design spec 5.3 and the session
-spec's Not-in-scope, `sendToAgent()` still returns `{ supported: false }`. The
-finding is recorded so the decision to leave it unimplemented is a choice rather
-than a limitation, and so sub-session 2 knows the door is open.
+**What Orcastrate builds on it.** Steer rests on this finding: `sendToAgent()`
+sends the Matriarch one user turn asking it to relay the user's text to the
+Calf with `SendMessage`, and resolves `{ supported: true }` once that turn is
+queued. Stop does not go through the Matriarch; the host calls the SDK's
+`stopTask` with the lane's agent ID. Design spec 5.3 describes both, including when a relayed steer
+reaches the Calf. A send that reaches a Calf without going through the
+Matriarch is still not built, because the host has no API for it.
 
 ---
 

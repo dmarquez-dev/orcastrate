@@ -65,7 +65,6 @@ import { MAX_FOLLOWER_PANES } from '../contracts/renderer-state';
 
 import { mergeEvents } from './merge';
 import { matriarchOf, orderPods } from './ordering';
-import { steerPrefill } from './steer';
 
 // ---------------------------------------------------------------------------
 // Shape
@@ -935,13 +934,30 @@ export class WorkspaceStateStore {
         return result.ok ? { ok: true, value: undefined } : result;
       },
 
-      /** Prefill only. Writes the string and sends NOTHING. */
-      steerFromLane(podId: PodId, laneId: LaneId): void {
-        const lane = store.state.runtimes[podId]?.lanes.find((candidate) => candidate.id === laneId);
-        if (lane === undefined) return;
-        const prefill = steerPrefill(lane);
-        if (prefill === null) return;
-        store.actions.setComposerText(podId, prefill);
+      /**
+       * Stops one Calf: one `pods.stopCalf(podId, laneId)` per call. Main
+       * decides whether the lane can be stopped; a refusal resolves as the
+       * bridge's `{ ok: false, error }` unchanged. The lane's status changes
+       * through the push main emits, so nothing is patched here.
+       */
+      async stopCalf(podId: PodId, laneId: LaneId): Promise<ActionResult<void>> {
+        const api = store.api;
+        if (api === null) return store.failClosed<void>();
+        const result = await safeInvoke(() => api.pods.stopCalf(podId, laneId));
+        return result.ok ? { ok: true, value: undefined } : result;
+      },
+
+      /**
+       * Asks the Matriarch to relay `text` to one Calf: one
+       * `pods.sendToCalf(podId, laneId, text)` per call, `text` verbatim (not
+       * trimmed; main validates it). It never reads or writes the Pod's
+       * composer fields.
+       */
+      async sendToCalf(podId: PodId, laneId: LaneId, text: string): Promise<ActionResult<void>> {
+        const api = store.api;
+        if (api === null) return store.failClosed<void>();
+        const result = await safeInvoke(() => api.pods.sendToCalf(podId, laneId, text));
+        return result.ok ? { ok: true, value: undefined } : result;
       },
 
       // --- Lanes ----------------------------------------------------------

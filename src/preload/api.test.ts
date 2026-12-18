@@ -84,6 +84,12 @@ describe('invoke channels', () => {
     ['pods.commands', (a) => a.pods.commands('p'), INVOKE_CHANNELS.podCommands],
     ['pods.send', (a) => a.pods.send('p', 'hi'), INVOKE_CHANNELS.podSend],
     ['pods.interrupt', (a) => a.pods.interrupt('p'), INVOKE_CHANNELS.podInterrupt],
+    ['pods.stopCalf', (a) => a.pods.stopCalf('p', 'l'), INVOKE_CHANNELS.podStopCalf],
+    [
+      'pods.sendToCalf',
+      (a) => a.pods.sendToCalf('p', 'l', 'hi'),
+      INVOKE_CHANNELS.podSendToCalf,
+    ],
     [
       'pods.setPermissionMode',
       (a) => a.pods.setPermissionMode('p', 'plan'),
@@ -193,6 +199,19 @@ describe('invoke channels', () => {
     const api = createOrcastrateApi(ipc);
     await api.pods.send('pod-1', 'hello');
     expect(ipc.calls[0]?.args).toEqual(['pod-1', 'hello']);
+  });
+
+  it("pods.stopCalf and pods.sendToCalf forward podId, laneId (and text) positionally and verbatim", async () => {
+    const ipc = fakeIpc();
+    const api = createOrcastrateApi(ipc);
+
+    await api.pods.stopCalf('pod-1', 'lane-2');
+    await api.pods.sendToCalf('pod-1', 'lane-2', '  rerun it  ');
+
+    expect(ipc.calls).toEqual([
+      { channel: 'pod:stopCalf', args: ['pod-1', 'lane-2'] },
+      { channel: 'pod:sendToCalf', args: ['pod-1', 'lane-2', '  rerun it  '] },
+    ]);
   });
 
   it('forwards the beachcomber and helm payloads through untouched', async () => {

@@ -50,7 +50,6 @@ import {
   useHelm,
   useHelmActions,
 } from './panel-provider';
-import { steerPrefill } from './steer';
 
 const POD = 'pod-1';
 
@@ -78,7 +77,6 @@ const surface: {
   useSlashCommands: typeof Contract.useSlashCommands;
   useAutoModeSupport: typeof Contract.useAutoModeSupport;
   useWorkspaceActions: typeof Contract.useWorkspaceActions;
-  steerPrefill: typeof Contract.steerPrefill;
   // The panel seams, declared by the second frozen contract file. Same rule:
   // the barrel carries exactly what the contracts declare and nothing else.
   useBeachcomber: typeof PanelContract.useBeachcomber;
@@ -97,7 +95,6 @@ const surface: {
   useSlashCommands,
   useAutoModeSupport,
   useWorkspaceActions,
-  steerPrefill,
   useBeachcomber,
   useBeachcomberActions,
   useHelm,
@@ -117,7 +114,8 @@ const ACTION_NAMES = [
   'setComposerText',
   'sendComposer',
   'interruptPod',
-  'steerFromLane',
+  'stopCalf',
+  'sendToCalf',
   // The pane model: `selectLane`, `pinLane` and `unpinLane` are DELETED and
   // these two replace them (`contracts/renderer-panes.ts` section 2).
   'showLane',
