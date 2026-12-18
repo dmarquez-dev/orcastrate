@@ -217,7 +217,8 @@ and `TaskStop` address (see section 5.3). It is read from
 `system`/`task_started`'s `task_id`, which is the earliest surface carrying it
 and the only one present for both a nested Calf and a background Calf that never
 returns. Capturing it later would require a schema migration and a re-parse of
-stored events, so it is recorded even though MVP does not yet act on it.
+stored events, so it is recorded from the first migration. Stop and Steer
+address a Calf by it (section 5.3).
 
 Enumerated states, so the two tables agree with the lexicon:
 
