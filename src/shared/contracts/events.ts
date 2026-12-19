@@ -102,11 +102,14 @@ export type PodStatus = 'closed' | 'idle' | 'running' | 'waiting' | 'beached';
  * The lifecycle of one lane.
  *
  *   'running'   the lane is open and carries no `endedAt`.
- *   'done'      the lane finished ITS OWN work and returned a `tool_result`.
+ *   'done'      the lane finished ITS OWN work: a Calf closes `'done'` when its
+ *               task reaches a terminal status other than a stop.
  *   'orphaned'  the lane was FOUND open with no runner — at a turn boundary
  *               (`lane-router.ts`) or at process start (the boot sweep). It is
  *               a recovery state and owes the user an explanation.
- *   'stopped'   The Pod that owns this lane was stopped deliberately. Terminal,
+ *   'stopped'   The lane was stopped deliberately, from either of two
+ *               sources: the Pod that owns it was closed with the lane still
+ *               running, or it is a Calf whose task was stopped. Terminal,
  *               carries an `endedAt`, and — unlike `'orphaned'` — is not a
  *               recovery state and needs no explanation to the user.
  *
@@ -293,8 +296,10 @@ export interface LaneClosedPayload {
   type: 'lane_closed';
   laneId: LaneId;
   /**
-   * 'done' on tool_result; 'orphaned' at a turn boundary with no result;
-   * 'stopped' when closePod stops the Pod.
+   * 'done' when a Calf's task reaches a terminal status other than a stop;
+   * 'orphaned' at a turn boundary with no result; 'stopped' when closePod
+   * stops the Pod with the lane still running, or when a Calf's task was
+   * stopped.
    */
   status: Extract<LaneStatus, 'done' | 'orphaned' | 'stopped'>;
 }

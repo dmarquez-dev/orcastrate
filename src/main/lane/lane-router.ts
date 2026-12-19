@@ -62,9 +62,12 @@
  * ---------------------------------------------------------------------------
  * Close logic, and why a launch acknowledgement cannot close a lane
  * ---------------------------------------------------------------------------
- * A Calf closes as 'done' on the TERMINAL TASK SIGNAL — `system/task_updated`
- * whose `patch.status` is terminal (or a `system/task_notification` carrying a
- * terminal status), correlated to the lane by `task_id`.
+ * A Calf closes on the TERMINAL TASK SIGNAL — `system/task_updated` whose
+ * `patch.status` is terminal (or a `system/task_notification` carrying a
+ * terminal status), correlated to the lane by `task_id`. It closes as
+ * 'stopped' when that status is `'killed'` on `task_updated` or `'stopped'` on
+ * `task_notification` (the task was stopped), and as 'done' otherwise
+ * (`terminalTaskLaneStatus`).
  *
  * It explicitly does NOT close on the dispatching `Agent` tool_use's
  * `tool_result`. `findings.json` fixtures[3] (04-orphaned-calf,
@@ -769,22 +772,29 @@ class LaneRouterImpl implements LaneRouter {
 
   private onTaskUpdated(message: Record<string, unknown>, out: NewEvent[]): void {
     const patch = obj(message, 'patch');
-    if (!patch || !isTerminalTaskStatus(patch['status'])) return;
-    this.closeByAgentId(str(message, 'task_id'), out);
+    if (!patch) return;
+    const status = patch['status'];
+    if (typeof status !== 'string' || !isTerminalTaskStatus(status)) return;
+    this.closeByAgentId(str(message, 'task_id'), terminalTaskLaneStatus('task_updated', status), out);
   }
 
   private onTaskNotification(message: Record<string, unknown>, out: NewEvent[]): void {
     // Secondary, idempotent close trigger: `task_updated` normally arrives
     // first (01 lines 23/24), but a stream that drops it still closes cleanly.
-    if (!isTerminalTaskStatus(message['status'])) return;
-    this.closeByAgentId(str(message, 'task_id'), out);
+    const status = message['status'];
+    if (typeof status !== 'string' || !isTerminalTaskStatus(status)) return;
+    this.closeByAgentId(
+      str(message, 'task_id'),
+      terminalTaskLaneStatus('task_notification', status),
+      out,
+    );
   }
 
-  private closeByAgentId(agentId: string | null, out: NewEvent[]): void {
+  private closeByAgentId(agentId: string | null, status: 'done' | 'stopped', out: NewEvent[]): void {
     if (agentId === null) return;
     const laneId = this.byAgentId.get(agentId);
     if (laneId === undefined) return;
-    this.closeLane(laneId, 'done', out);
+    this.closeLane(laneId, status, out);
   }
 
   // -------------------------------------------------------------------------
@@ -985,7 +995,7 @@ class LaneRouterImpl implements LaneRouter {
     );
   }
 
-  private closeLane(laneId: LaneId, status: 'done' | 'orphaned', out: NewEvent[]): void {
+  private closeLane(laneId: LaneId, status: 'done' | 'orphaned' | 'stopped', out: NewEvent[]): void {
     const state = this.states.get(laneId);
     if (!state || state.lane.status !== 'running' || state.lane.kind !== 'calf') return;
 
@@ -1102,6 +1112,29 @@ class LaneRouterImpl implements LaneRouter {
 function isAgentTask(message: Record<string, unknown>): boolean {
   const taskType = str(message, 'task_type');
   return taskType === null || taskType === 'local_agent';
+}
+
+/**
+ * The status a Calf's lane closes with when its task reaches a terminal
+ * status (`isTerminalTaskStatus`): `'stopped'` when the task was stopped,
+ * `'done'` for every other terminal status.
+ *
+ * A stop is read per message, from the word the SDK declares for that
+ * message: `task_updated`'s `patch.status` is declared `'pending' | 'running'
+ * | 'completed' | 'failed' | 'killed' | 'paused'`, so its stop is `'killed'`;
+ * `task_notification`'s `status` is declared `'completed' | 'failed' |
+ * 'stopped'`, so its stop is `'stopped'`. The other message's stop word
+ * (`'stopped'` on `task_updated`, `'killed'` on `task_notification`) is a
+ * status the SDK does not send there, and closes as `'done'` like any other
+ * terminal status.
+ */
+function terminalTaskLaneStatus(
+  subtype: 'task_updated' | 'task_notification',
+  status: string,
+): 'done' | 'stopped' {
+  if (subtype === 'task_updated' && status === 'killed') return 'stopped';
+  if (subtype === 'task_notification' && status === 'stopped') return 'stopped';
+  return 'done';
 }
 
 /**

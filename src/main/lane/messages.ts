@@ -32,8 +32,10 @@ export function isDispatchTool(name: unknown): boolean {
 }
 
 /**
- * `system/task_updated.patch.status` values that end a Calf. Anything outside
- * this set (e.g. `in_progress`) leaves the lane running.
+ * `system/task_updated.patch.status` (and `system/task_notification.status`)
+ * values that end a Calf. Anything outside this set (e.g. `in_progress`)
+ * leaves the lane running. Which of them close the lane as `'stopped'` rather
+ * than `'done'` is decided per message by the router, not by this set.
  */
 export const TERMINAL_TASK_STATUSES: readonly string[] = [
   'completed',

@@ -1,5 +1,9 @@
 /**
- * `closePod`'s lane sweep — the only writer of `'stopped'`.
+ * `closePod`'s lane sweep — it stops every lane still running in the Pod. It is
+ * one source of `'stopped'`; the other is a Calf whose task was stopped, closed
+ * by the router and written through `#persist`. The last block below holds the
+ * two apart: a stop signal delivered after the close writes the swept lane
+ * nothing more.
  *
  * The defect: `closePod` wrote `status: 'closed'` to the POD and never ended
  * the Matriarch LANE, so `lane.endedAt` stayed null, `elapsedMsOf` fell back to
@@ -409,5 +413,57 @@ describe('criterion 7: a failing sweep propagates to closePod’s caller', () =>
     // The IPC caller sees the failure; the Pod is NOT reported closed on a
     // sweep that did not finish.
     expect(h.raw.getPod(podId)?.status).not.toBe('closed');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The sweep writes each lane once, even when the Calf's own stop signal
+// arrives after the close
+// ---------------------------------------------------------------------------
+
+describe("a Calf's stop signal delivered after closePod", () => {
+  const AGENT_ID = 'agent-swept-calf';
+
+  it("a task_notification 'stopped' through the closed session's handlers leaves the swept Calf's endedAt, its one lane_closed and the rail untouched", async () => {
+    const h = harness();
+    const podId = seedPod(h, {
+      status: 'idle',
+      lanes: [
+        { kind: 'matriarch', status: 'running' },
+        { kind: 'calf', status: 'running' },
+      ],
+    });
+    const [, calfId] = laneIds(h, podId) as string[];
+    if (calfId === undefined) throw new Error('seed made no Calf lane');
+    h.raw.setLaneAgentId(calfId, AGENT_ID);
+    await h.manager.openPod(podId);
+    expect(h.raw.getLane(calfId)?.status).toBe('running');
+    // Retained from the open: the runner keeps the handlers it was started
+    // with, so this is the closed session's own delivery path.
+    const handlers = h.runner(podId).handlers;
+    if (handlers === null) throw new Error('the runner was never started');
+
+    await h.manager.closePod(podId);
+
+    const endedAtAfterClose = h.raw.getLane(calfId)?.endedAt;
+    expect(h.raw.getLane(calfId)?.status).toBe('stopped');
+    expect(endedAtAfterClose).toEqual(expect.any(String));
+    const calfClosed = (): { laneId: string; status: string }[] =>
+      laneClosedEvents(h, podId).filter((event) => event.laneId === calfId);
+    expect(calfClosed()).toHaveLength(1);
+    const laneChangedAfterClose = h.attemptedCounts()[EVENT_CHANNELS.laneChanged];
+
+    // The clock advances on every read, so a second write would show as a
+    // different `endedAt` rather than as a coincidence.
+    handlers.onMessage({
+      type: 'system',
+      subtype: 'task_notification',
+      task_id: AGENT_ID,
+      status: 'stopped',
+    });
+
+    expect(h.raw.getLane(calfId)?.endedAt).toBe(endedAtAfterClose);
+    expect(calfClosed()).toHaveLength(1);
+    expect(h.attemptedCounts()[EVENT_CHANNELS.laneChanged]).toBe(laneChangedAfterClose);
   });
 });

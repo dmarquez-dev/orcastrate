@@ -141,18 +141,23 @@ describe('Calf close on the terminal signal (spec 9)', () => {
   });
 
   it.each(discoveredFixtureFiles())(
-    '%s closes a Calf as done exactly when the capture carries its terminal signal',
+    "%s closes a Calf as stopped when its first terminal task_updated carries 'killed', as done when it carries another terminal status, and as orphaned when the capture has none",
     (file) => {
-      const messages = fixtureMessages(file);
-      const terminalAgentIds = new Set(
-        messages
-          .filter(isTerminalTaskUpdate)
-          .map((message) => String((message as Record<string, unknown>)['task_id'])),
-      );
+      // The FIRST terminal `task_updated` per task: the lane closes on it, and
+      // a later one finds the lane already closed.
+      const firstTerminalStatus = new Map<string, string>();
+      for (const message of fixtureMessages(file).filter(isTerminalTaskUpdate)) {
+        const record = message as Record<string, unknown>;
+        const taskId = String(record['task_id']);
+        if (firstTerminalStatus.has(taskId)) continue;
+        firstTerminalStatus.set(taskId, String((record['patch'] as Record<string, unknown>)['status']));
+      }
 
       const replayed = replay(file);
       for (const lane of calves(replayed.lanes)) {
-        const expected = terminalAgentIds.has(String(lane.agentId)) ? 'done' : 'orphaned';
+        const terminal = firstTerminalStatus.get(String(lane.agentId));
+        const expected =
+          terminal === undefined ? 'orphaned' : terminal === 'killed' ? 'stopped' : 'done';
         expect(lane.status, `${file}: lane for agent ${lane.agentId}`).toBe(expected);
       }
     },

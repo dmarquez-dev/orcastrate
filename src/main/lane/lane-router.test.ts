@@ -538,6 +538,134 @@ describe('only an agent task_started opens a lane', () => {
   });
 });
 
+describe("a terminal task closes its Calf as 'stopped' on a stop and as 'done' otherwise", () => {
+  const TOOL_USE = 'toolu_calf_stop_1';
+  const TASK = 'task_calf_stop_1';
+
+  /**
+   * A router holding ONE running Calf lane whose `agentId` is `TASK`, opened
+   * the way a live dispatch opens it: the `Agent` tool_use, then its agent
+   * `task_started`. All of that is asserted before the caller acts.
+   */
+  function routerWithRunningCalf(): { router: LaneRouter; laneId: LaneId } {
+    const router = makeRouter();
+    const events = [
+      ...router.ingest({
+        type: 'assistant',
+        parent_tool_use_id: null,
+        message: {
+          role: 'assistant',
+          content: [
+            {
+              type: 'tool_use',
+              id: TOOL_USE,
+              name: 'Agent',
+              input: { subagent_type: 'general-purpose', description: 'a calf' },
+            },
+          ],
+        },
+      }),
+      ...router.ingest({
+        type: 'system',
+        subtype: 'task_started',
+        task_id: TASK,
+        tool_use_id: TOOL_USE,
+        task_type: 'local_agent',
+        description: 'a calf',
+      }),
+    ];
+    const opened = openedLanes(events);
+    expect(opened).toHaveLength(1);
+    const laneId = opened[0]?.id;
+    if (laneId === undefined) throw new Error('the dispatch opened no lane');
+    expect(closes(events)).toEqual([]);
+    expect(laneOf(router, laneId)?.status).toBe('running');
+    expect(router.agentIds().get(laneId)).toBe(TASK);
+    return { router, laneId };
+  }
+
+  function laneOf(router: LaneRouter, laneId: LaneId): Lane | undefined {
+    return router.lanes().find((lane) => lane.id === laneId);
+  }
+
+  function terminal(subtype: 'task_updated' | 'task_notification', status: string): Record<string, unknown> {
+    return subtype === 'task_updated'
+      ? { type: 'system', subtype, task_id: TASK, patch: { status } }
+      : { type: 'system', subtype, task_id: TASK, status };
+  }
+
+  it("task_updated with patch.status 'killed' closes the running Calf lane as stopped", () => {
+    const { router, laneId } = routerWithRunningCalf();
+
+    const produced = router.ingest(terminal('task_updated', 'killed'));
+
+    expect(closes(produced)).toEqual([{ type: 'lane_closed', laneId, status: 'stopped' }]);
+    const lane = laneOf(router, laneId);
+    expect(lane?.status).toBe('stopped');
+    expect(lane?.endedAt).toEqual(expect.any(String));
+  });
+
+  it("task_notification with status 'stopped' closes the running Calf lane as stopped", () => {
+    const { router, laneId } = routerWithRunningCalf();
+
+    const produced = router.ingest(terminal('task_notification', 'stopped'));
+
+    expect(closes(produced)).toEqual([{ type: 'lane_closed', laneId, status: 'stopped' }]);
+    const lane = laneOf(router, laneId);
+    expect(lane?.status).toBe('stopped');
+    expect(lane?.endedAt).toEqual(expect.any(String));
+  });
+
+  // Every other member of `TERMINAL_TASK_STATUSES` on `task_updated`, and the
+  // two non-stop statuses the SDK declares for `task_notification`.
+  it.each([
+    ['task_updated', 'completed'],
+    ['task_updated', 'failed'],
+    ['task_updated', 'error'],
+    ['task_updated', 'cancelled'],
+    ['task_updated', 'canceled'],
+    ['task_updated', 'aborted'],
+    ['task_notification', 'completed'],
+    ['task_notification', 'failed'],
+  ] as const)("%s with status '%s' closes the running Calf lane as done", (subtype, status) => {
+    const { router, laneId } = routerWithRunningCalf();
+
+    const produced = router.ingest(terminal(subtype, status));
+
+    expect(closes(produced)).toEqual([{ type: 'lane_closed', laneId, status: 'done' }]);
+    const lane = laneOf(router, laneId);
+    expect(lane?.status).toBe('done');
+    expect(lane?.endedAt).toEqual(expect.any(String));
+  });
+
+  // The SDK declares `task_updated`'s `patch.status` as 'pending' | 'running'
+  // | 'completed' | 'failed' | 'killed' | 'paused' and `task_notification`'s
+  // `status` as 'completed' | 'failed' | 'stopped'. A stop word arriving on
+  // the message that does not declare it is read as any other terminal
+  // status, not as a stop.
+  it.each([
+    ['task_updated', 'stopped'],
+    ['task_notification', 'killed'],
+  ] as const)("%s with status '%s' closes the running Calf lane as done", (subtype, status) => {
+    const { router, laneId } = routerWithRunningCalf();
+
+    const produced = router.ingest(terminal(subtype, status));
+
+    expect(closes(produced)).toEqual([{ type: 'lane_closed', laneId, status: 'done' }]);
+    expect(laneOf(router, laneId)?.status).toBe('done');
+  });
+
+  it("task_updated 'killed' then task_notification 'stopped' for the same task closes the Calf lane once, as stopped", () => {
+    const { router, laneId } = routerWithRunningCalf();
+
+    const first = router.ingest(terminal('task_updated', 'killed'));
+    const second = router.ingest(terminal('task_notification', 'stopped'));
+
+    expect(closes([...first, ...second])).toEqual([{ type: 'lane_closed', laneId, status: 'stopped' }]);
+    expect(closes(second)).toEqual([]);
+  });
+});
+
 describe('tool_progress heartbeats', () => {
   // Verbatim from a live CLI stream (the SDK's `SDKToolProgressMessage`).
   const HEARTBEAT =
