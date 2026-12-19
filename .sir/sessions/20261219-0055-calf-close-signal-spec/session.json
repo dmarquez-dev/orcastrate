@@ -1,0 +1,36 @@
+{
+  "id": "20261219-0055-calf-close-signal-spec",
+  "name": "calf-close-signal-spec",
+  "scope": "small",
+  "branchType": "docs",
+  "status": "WRAPPED",
+  "integration": "pr",
+  "criteria": [
+    "C1: In `docs/superpowers/specs/2026-08-18-orcastrate-design.md` section 8, the row 'Calf still open when the turn's `result` arrives' states its condition as a lane opened by `system`/`task_started` with no terminal `system`/`task_updated` or `system`/`task_notification`. Every other sentence of that row is unchanged.",
+    "C2: In section 9, the 'Router tests (primary)' bullet names Calf close on the terminal `system`/`task_updated` or `system`/`task_notification`, and says that the `task_notification` close is asserted by the synthetic tests in `src/main/lane/lane-router.test.ts`, not by fixture replay, because in every capture under `tests/fixtures/protocol/` a `task_notification` follows its own task's terminal `task_updated` (7 of 7 at base ff0ec22). The bullet's other claims (lane assignment, event ordering, two concurrent Calves, nesting to depth 2, Orphaned detection, malformed and unrecognized lines, the background-dispatch Orphaned fixture and the vacuous `tool_use` phrasing) are kept.",
+    "C3: Every line of the section 9 'Router tests (primary)' bullet is at most 79 characters wide excluding its line ending, the width of its widest line at base (line 466); lines are rewrapped only as far as the insertion forces.",
+    "C4: `git grep -n -e \"system./.task_updated\" -- docs/superpowers/specs/2026-08-18-orcastrate-design.md` (3 hits at base: 171, 456, 470): every hit, read with the table row or paragraph it sits in, that states a Calf close signal also names `system`/`task_notification` as one. Run by the orchestrator or the reviewer.",
+    "C5: No line of `docs/superpowers/specs/2026-08-18-orcastrate-design.md` outside the section 8 Orphaned row and the section 9 'Router tests (primary)' bullet changes, and no other file changes. The git half (`git diff --stat ff0ec22`) is run by the orchestrator or the reviewer.",
+    "C6: The backlog row at `.sir/backlog.md:34` (20261218-2305-calf-stopped-status, the section 8 and section 9 close-signal row) is deleted at Gate 3 by the orchestrator, and the `.sir/log.md` line names it as closed."
+  ],
+  "started": "2026-12-19T00:55:34Z",
+  "ended": "2026-12-19T04:18:17Z",
+  "pushed": true,
+  "parent": null,
+  "children": [],
+  "runs": [
+    {
+      "cc": "1c8ba21d-c41c-4025-afa7-186301b0a999",
+      "phase": "small",
+      "sir": "1.0.62",
+      "started": "2026-12-19T00:55:34Z",
+      "ended": "2026-12-19T04:18:17Z",
+      "outcome": "complete"
+    }
+  ],
+  "metrics": {
+    "userInteractions": 2,
+    "escalationsRaised": 0,
+    "reviewRounds": 0
+  }
+}
