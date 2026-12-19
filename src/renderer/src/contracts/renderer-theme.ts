@@ -87,7 +87,9 @@ export const TOKENS = {
   // side effect.
 
   /**
-   * The fourth `LaneStatus`: the Pod that owns this lane was stopped. It joins
+   * The fourth `LaneStatus`: the lane was stopped deliberately, either because
+   * the Pod that owns it was closed with the lane still running, or because it
+   * is a Calf whose task was stopped. It joins
    * the seven `--oc-status-*` tokens above and is covered by the same
    * exhaustiveness and distinctness rules — its value separates from both
    * `statusIdle` and `statusClosed` by hue AND by lightness, so a stopped lane

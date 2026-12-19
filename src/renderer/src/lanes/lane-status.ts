@@ -13,9 +13,11 @@ export const LANE_STATUS_LABEL: Readonly<Record<LaneStatus, string>> = {
   done: 'Done',
   orphaned: 'Orphaned',
   /**
-   * The fourth `LaneStatus` (`contracts/lane-stopped-status.ts`). The Pod that
-   * owns this lane was stopped deliberately — terminal, carrying an `endedAt`,
-   * and unlike `Orphaned` not a recovery state that needs explaining.
+   * The fourth `LaneStatus` (`contracts/lane-stopped-status.ts`). The lane was
+   * stopped deliberately, either because the Pod that owns it was closed with
+   * the lane still running, or because it is a Calf whose task was stopped —
+   * terminal, carrying an `endedAt`, and unlike `Orphaned` not a recovery state
+   * that needs explaining.
    *
    * One word, and it is the whole accessibility story: the `--oc-status-stopped`
    * swatch beside it is the third carrier, never the first.

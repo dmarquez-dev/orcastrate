@@ -37,8 +37,9 @@ const COLLAPSIBLE = row({ lane: makeCalf({ id: 'lane-plain-done' }) });
 describe('FINISHED_LANE_STATUSES', () => {
   /**
    * WIDENED, not relaxed (`contracts/lane-stopped-status.ts` section 6). A
-   * lane whose Pod the user stopped is finished for the purpose of the rail's
-   * disclosure, exactly as a `done` or `orphaned` one is. The list stays
+   * `'stopped'` lane is finished for the purpose of the rail's disclosure,
+   * whether its Pod was closed with it running or its Calf's task was stopped,
+   * exactly as a `done` or `orphaned` one is. The list stays
    * EXHAUSTIVE and in union order so a fifth `LaneStatus` still has to come
    * through here rather than defaulting into the collapse.
    */

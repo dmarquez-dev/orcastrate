@@ -83,7 +83,9 @@
   --oc-status-closed: #4a5060;
 
   /* AMENDMENT — the fourth
-     LaneStatus: the Pod that owns this lane was stopped. Warm neutral, so it
+     LaneStatus: the lane was stopped deliberately, either because the Pod
+     that owns it was closed with the lane still running, or because it is a
+     Calf whose task was stopped. Warm neutral, so it
      separates from the two quiet neutrals it sits nearest — `idle` (#7c8598,
      cool) and `closed` (#4a5060, dark cool) — by HUE and by LIGHTNESS both:
      WCAG contrast 1.796 against `idle` and 3.903 against `closed`. Against

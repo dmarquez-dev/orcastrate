@@ -572,9 +572,14 @@ export class PodManager implements PodManagerApi, StartupReconciler {
   }
 
   /**
-   * `'stopped'`'s ONE writer. Nothing else in `src/main` writes it: not
-   * `LaneRouter.closeLane`, not `#closeLaneRow`, not `reconcileStartup` — one
-   * writer is what makes the status mean one thing.
+   * Closing a Pod stops every lane still running in it: each is written
+   * `'stopped'`, a status that means the lane was stopped deliberately. A Pod
+   * closed with the lane still running is one source of `'stopped'`; the other
+   * is a Calf whose task was stopped, which `LaneRouter.closeLane` closes as
+   * `'stopped'` and `#persist` writes through `#closeLaneRow`. The two never
+   * write the same lane twice: a lane this sweep stops is no longer
+   * `'running'`, and nothing the closed Pod's router produces afterwards is
+   * persisted.
    *
    * ONLY A LANE STILL `'running'` IS SWEPT. A second `closePod` never gets
    * here — `closePod`'s `'closed'` guard skips the sweep for an already-closed
@@ -1666,17 +1671,16 @@ export class PodManager implements PodManagerApi, StartupReconciler {
           // payload, and keying off the event would misfile every Calf.
           if (this.#ensureLaneRow(session, event.payload.lane)) lanesChanged = true;
         } else if (event.payload.type === 'lane_closed') {
-          // NARROWED AT THE CALL SITE, NOT WIDENED AT THE CALLEE.
-          // `LaneClosedPayload.status` gained `'stopped'`, but `'stopped'` has
-          // exactly one writer — `#stopRunningLanes`, which writes the lane row
-          // itself with the sweep's single stamp and appends its events through
-          // `appendMany` directly, never through this path. Letting a
-          // `'stopped'` event reach `#closeLaneRow` here could only RESTAMP an
-          // `ended_at` that is already correct, so `#closeLaneRow` keeps its
-          // `'done' | 'orphaned'` signature and this branch skips the fourth
-          // member.
-          const { status } = event.payload;
-          if (status !== 'stopped' && this.#closeLaneRow(session, event.payload.laneId, status)) {
+          // EVERY `lane_closed` STATUS REACHES `#closeLaneRow`, `'stopped'`
+          // included: the router closes a Calf whose task was stopped as
+          // `'stopped'`, and its row must say so. That cannot restamp a lane
+          // the Pod-close sweep (`#stopRunningLanes`) already stopped: the
+          // sweep writes its rows and appends its events through `appendMany`
+          // directly, never through this path, and a disposed session's events
+          // are dropped: `#dispose` marks the session disposed before the
+          // runner stops, and both the runner's handlers and the top of this
+          // method return on it.
+          if (this.#closeLaneRow(session, event.payload.laneId, event.payload.status)) {
             lanesChanged = true;
           }
         }
@@ -1766,7 +1770,7 @@ export class PodManager implements PodManagerApi, StartupReconciler {
     return true;
   }
 
-  #closeLaneRow(session: PodSession, laneId: LaneId, status: 'done' | 'orphaned'): boolean {
+  #closeLaneRow(session: PodSession, laneId: LaneId, status: 'done' | 'orphaned' | 'stopped'): boolean {
     if (!session.knownLanes.has(laneId) && this.#store.getLane(laneId) === null) return false;
     this.#store.setLaneStatus(laneId, status, this.#now());
     return true;

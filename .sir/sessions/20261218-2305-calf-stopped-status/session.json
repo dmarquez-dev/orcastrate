@@ -1,0 +1,49 @@
+{
+  "id": "20261218-2305-calf-stopped-status",
+  "name": "calf-stopped-status",
+  "scope": "standard",
+  "branchType": "fix",
+  "integration": "pr",
+  "status": "WRAPPED",
+  "brief": "A Calf lane whose task was stopped, by the user's Stop on its rail row or by the Matriarch's TaskStop, now closes as 'stopped' and reads Stopped instead of Done. LaneRouter maps the SDK-declared stop statuses ('killed' on task_updated, 'stopped' on task_notification) to 'stopped' and leaves every other terminal status at 'done'. PodManager lets the router's 'stopped' lane_closed reach #closeLaneRow so the lane row, its end stamp and the laneChanged push follow, while the Pod-close sweep keeps its own path unchanged. No new status and no migration. Comments in the main process, the shared contracts, the renderer and design spec sections 4.3, 4.4 and 5.3 that gave 'stopped' a single writer or a Pod-close-only meaning are reworded. Router and PodManager tests pin the mapping and the persistence, and human check H1 stops a live Calf in the real app.",
+  "started": "2026-12-18T23:05:11Z",
+  "parent": null,
+  "children": [],
+  "runs": [
+    {
+      "cc": "3f776e2c-5020-4416-90d4-800934a62f21",
+      "phase": "discuss",
+      "sir": "1.0.62",
+      "started": "2026-12-18T23:05:11Z",
+      "ended": "2026-12-18T23:08:29Z",
+      "outcome": "complete"
+    },
+    {
+      "cc": "bdeb2753-d978-40fa-9197-21322a75071b",
+      "phase": "spec",
+      "sir": "1.0.62",
+      "started": "2026-12-18T23:18:23Z",
+      "ended": "2026-12-18T23:43:50Z",
+      "outcome": "complete"
+    },
+    {
+      "cc": "d9445382-6e75-4b93-a08f-bc368fa509c1",
+      "phase": "implement",
+      "sir": "1.0.62",
+      "started": "2026-12-18T23:45:25Z",
+      "ended": "2026-12-19T00:18:42Z",
+      "outcome": "complete"
+    },
+    {
+      "cc": "ca233a2d-1e1f-49b6-a63d-36c94b0f9828",
+      "phase": "review",
+      "sir": "1.0.62",
+      "started": "2026-12-19T00:21:54Z",
+      "ended": "2026-12-19T00:49:34Z",
+      "outcome": "complete"
+    }
+  ],
+  "metrics": { "userInteractions": 4, "escalationsRaised": 3, "reviewRounds": 0 },
+  "pushed": true,
+  "ended": "2026-12-19T00:49:34Z"
+}

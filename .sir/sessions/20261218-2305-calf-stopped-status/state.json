@@ -1,0 +1,96 @@
+{
+  "session": "20261218-2305-calf-stopped-status",
+  "updatedAt": "2026-12-19T00:24:56Z",
+  "worktree": "C:/Users/dmarq/Development/Repos/orcastrate/.claude-worktrees/20261218-2305-calf-stopped-status",
+  "branch": "fix/calf-stopped-status",
+  "verification": [
+    {
+      "command": "npm --prefix <worktree> run typecheck",
+      "runnable": true,
+      "probe": "tsc --noEmit -p tsconfig.node.json and -p tsconfig.web.json printed no diagnostics, exit=0 (tsc resolves through the main checkout's node_modules; the worktree has none of its own)"
+    },
+    {
+      "command": "npm --prefix <worktree> test",
+      "runnable": true,
+      "probe": "RUN v4.1.11 C:/Users/dmarq/Development/Repos/orcastrate/.claude-worktrees/20261218-2305-calf-stopped-status; Test Files 215 passed (215); Tests 3579 passed (3579); exit=0"
+    }
+  ],
+  "tasks": [
+    { "id": "T1", "status": "done", "startRef": "f186b5e935e13e55d04f0e9d3fb65b0d96e5a0c3", "model": "opus", "revisionRounds": 0, "commit": "565ffd0" },
+    { "id": "T2", "status": "done", "startRef": "565ffd0d619dd908fb71a3e8606b944375a0c2fa", "model": "opus", "revisionRounds": 0, "commit": "50ee2d2" },
+    { "id": "T3", "status": "done", "startRef": "f186b5e935e13e55d04f0e9d3fb65b0d96e5a0c3", "model": "opus", "revisionRounds": 0, "commit": "c08a846" }
+  ],
+  "escalations": [
+    {
+      "id": "E1",
+      "taskId": "T3",
+      "question": "Should T3 also correct design spec 4.4's data-model line `- Lane status: running | done | orphaned.` (`:234` at base), which already omitted `stopped` before this session?",
+      "reason": "ambiguous",
+      "resolved": true,
+      "answer": "Keep T3 C3 (Gate 2): T3 lists `stopped` and its two sources on the 4.4 data-model line; the criterion's 'Gate 2 may drop' note was removed at the freeze.",
+      "options": [
+        {
+          "summary": "Keep T3 C3: the line lists `stopped` and its two sources",
+          "rationale": "It is the one place in the spec that defines the lane statuses, and this session changes what `stopped` means; T3 already edits the file.",
+          "evidence": { "kind": "repo", "sources": ["docs/superpowers/specs/2026-08-18-orcastrate-design.md", "src/shared/contracts/events.ts"] }
+        },
+        {
+          "summary": "Drop T3 C3 and carry the line to the backlog",
+          "rationale": "discussion.md's Decisions listed only single-writer and Pod-close-only claims; the omission predates this session.",
+          "evidence": { "kind": "repo", "sources": [".sir/sessions/20261218-2305-calf-stopped-status/discussion.md"] }
+        }
+      ]
+    },
+    {
+      "id": "E2",
+      "taskId": "T1",
+      "question": "T1 C14 and C15 rewrite the `'stopped'` entries of the `LaneStatus` and `LaneClosedPayload.status` docblocks in `src/shared/contracts/events.ts`. The `'done'` entries in the same two docblocks say a lane is `'done'` when it 'returned a `tool_result`' (`:105`) and \"'done' on tool_result\" (`:296`), which is false at base: the only writer of `'done'` is `closeByAgentId` on the terminal task signal (`lane-router.ts:787`). Should T1 correct them too?",
+      "reason": "ambiguous",
+      "resolved": true,
+      "answer": "Fix in T1 (Gate 2): C14 and C15 now also require the `'done'` entries of the two events.ts docblocks to say a Calf closes 'done' on a terminal task status other than a stop, each with a grep -cF that prints 1 at f186b5e and must print 0.",
+      "options": [
+        {
+          "summary": "Fix in T1: C14 and C15 also say a Calf closes `'done'` on a terminal task status other than a stop",
+          "rationale": "The lines sit inside the two docblocks T1 already rewrites, so leaving them leaves each docblock half-false right beside the corrected line; the cost is two more lines in a task that owns the file.",
+          "evidence": { "kind": "repo", "sources": ["src/shared/contracts/events.ts", "src/main/lane/lane-router.ts"] }
+        },
+        {
+          "summary": "Leave them and carry a backlog row",
+          "rationale": "The inaccuracy predates this session and discussion.md scoped the rewording to claims about `'stopped'`.",
+          "evidence": { "kind": "repo", "sources": [".sir/sessions/20261218-2305-calf-stopped-status/discussion.md"] }
+        }
+      ]
+    },
+    {
+      "id": "E3",
+      "taskId": "T1",
+      "question": "T1 C10's named injection, deleting `if (session.disposed) return;` at the top of `#persist` (`pod-manager.ts:1649` at base), cannot fail the C10 test: `#handlersFor`'s `guard` returns on `session.disposed` (`:1536` at base) before `onMessage` reaches `#persist`. Measured: that deletion alone, 12 of 12 pass; the guard's alone, 12 of 12; both together, the C10 test fails at its `endedAt` assertion (restamped 12:00:06 vs 12:00:02). How should C10's demonstration read?",
+      "reason": "expensive-to-reverse",
+      "resolved": true,
+      "answer": "Inject at both checks: amend T1 C10 so its injection deletes both disposed checks, the handler guard's and #persist's (amendment A1).",
+      "options": [
+        {
+          "summary": "Amend C10 so its injection deletes both disposed checks, the handler guard's and #persist's",
+          "rationale": "The test as written already fails under that injection, at the endedAt assertion, and no code changes; it shows the test can detect a restamp.",
+          "evidence": { "kind": "repo", "sources": ["src/main/pod-manager/pod-manager.ts", "tests/unit/pod-manager/close-pod-lane-sweep.test.ts"] }
+        },
+        {
+          "summary": "Amend C10 to a preserved-behaviour test with no single-site injection, recording that the two checks back each other up",
+          "rationale": "States the real property (two redundant guards) without claiming a single-site demonstration; weaker, since nothing then shows the test can fail.",
+          "evidence": { "kind": "repo", "sources": ["src/main/pod-manager/pod-manager.ts"] }
+        }
+      ]
+    }
+  ],
+  "amendments": [
+    {
+      "id": "A1",
+      "escalation": "E3",
+      "artifact": "manifest.json",
+      "before": "T1 C10: shown able to fail by deleting `if (session.disposed) return;` at the top of `#persist` (`pod-manager.ts:1649` at base).",
+      "after": "T1 C10: shown able to fail by deleting, in one injection, both disposed checks the delivery passes, `#handlersFor`'s `guard` (`:1536` at base) and `#persist`'s (`:1649`); the test fails at its `endedAt` assertion, and either deletion alone does not fail it.",
+      "inFlight": ["T1"]
+    }
+  ],
+  "metrics": { "userInteractions": 4, "escalationsRaised": 3, "reviewRounds": 0 }
+}

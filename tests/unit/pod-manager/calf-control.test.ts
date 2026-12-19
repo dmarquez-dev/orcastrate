@@ -11,13 +11,24 @@
  * The real IPC handlers are registered over this harness's manager, so every
  * answer below is the envelope the renderer would receive. The behavioural
  * criteria over the real pipeline live in `tests/unit/ipc/calf-control.test.ts`.
+ *
+ * It also covers what a stopped Calf leaves in the store: a
+ * `task_notification` with `status: 'stopped'` for the Calf's `agentId`,
+ * delivered through the runner's `onMessage`, closes the Calf's lane row as
+ * `'stopped'` with an `endedAt`, appends one `lane_closed` carrying
+ * `'stopped'`, and pushes the rail once with the Calf at `'stopped'`.
  */
 
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { calfRelayPrompt } from '../../../src/shared/calf-relay';
 import type { LaneId, PodId } from '../../../src/shared/contracts/events';
-import { INVOKE_CHANNELS, type IpcResult } from '../../../src/shared/contracts/ipc';
+import {
+  EVENT_CHANNELS,
+  INVOKE_CHANNELS,
+  type IpcResult,
+  type LaneChangedPush,
+} from '../../../src/shared/contracts/ipc';
 import type { IpcMainLike } from '../../../src/main/ipc';
 import { registerIpcHandlers } from '../../../src/main/ipc';
 import { fakeBeachcomberService, fakeHelmService } from '../ipc/panel-fakes';
@@ -195,5 +206,65 @@ describe('stopCalf maps the runner`s answers', () => {
 
     expectRefusal(result, 'INTERNAL', 'boom');
     expect(h.runner(podId).stoppedAgents).toEqual([AGENT_ID]);
+  });
+});
+
+describe("a stopped Calf's task closes its lane as 'stopped' in the store", () => {
+  /**
+   * `openPodWithCalf`'s Pod, with a `task_notification` carrying
+   * `status: 'stopped'` for the Calf's `agentId` delivered through the
+   * runner's `onMessage`. Returns what the delivery pushed on `laneChanged`.
+   */
+  async function deliverCalfStopped(): Promise<{
+    h: ManagerHarness;
+    podId: PodId;
+    calfLaneId: LaneId;
+    laneChangedPushes: LaneChangedPush[];
+  }> {
+    const { h, podId, calfLaneId } = await openPodWithCalf();
+    const handlers = h.runner(podId).handlers;
+    if (handlers === null) throw new Error('the runner was never started');
+    const before = h.attempted.length;
+
+    handlers.onMessage({
+      type: 'system',
+      subtype: 'task_notification',
+      task_id: AGENT_ID,
+      status: 'stopped',
+    });
+
+    const laneChangedPushes = h.attempted
+      .slice(before)
+      .filter((entry) => entry.channel === EVENT_CHANNELS.laneChanged)
+      .map((entry) => entry.payload as LaneChangedPush);
+    return { h, podId, calfLaneId, laneChangedPushes };
+  }
+
+  it("task_notification 'stopped' leaves the Calf's lane row at 'stopped' with an endedAt", async () => {
+    const { h, calfLaneId } = await deliverCalfStopped();
+
+    const calf = h.raw.getLane(calfLaneId);
+    expect(calf?.status).toBe('stopped');
+    expect(calf?.endedAt).toEqual(expect.any(String));
+  });
+
+  it("task_notification 'stopped' pushes laneChanged once, listing the Calf at 'stopped'", async () => {
+    const { h, calfLaneId, laneChangedPushes } = await deliverCalfStopped();
+
+    // The row first, so a failure below is about the push and not the write.
+    expect(h.raw.getLane(calfLaneId)?.status).toBe('stopped');
+    expect(laneChangedPushes).toHaveLength(1);
+    const listed = laneChangedPushes[0]?.lanes.find((lane) => lane.id === calfLaneId);
+    expect(listed?.status).toBe('stopped');
+  });
+
+  it("task_notification 'stopped' appends exactly one lane_closed for the Calf, carrying 'stopped'", async () => {
+    const { h, podId, calfLaneId } = await deliverCalfStopped();
+
+    const closed = h.raw
+      .readEvents({ podId, laneId: calfLaneId })
+      .filter((event) => event.payload.type === 'lane_closed')
+      .map((event) => event.payload as { type: 'lane_closed'; laneId: LaneId; status: string });
+    expect(closed).toEqual([{ type: 'lane_closed', laneId: calfLaneId, status: 'stopped' }]);
   });
 });

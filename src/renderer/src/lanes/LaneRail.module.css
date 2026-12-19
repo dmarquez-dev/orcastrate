@@ -279,9 +279,11 @@
 }
 
 /*
- * The Pod that owns this lane was stopped deliberately. Quiet on purpose — a
- * routine resting state must not compete with `waiting`, which needs a human.
- * The `Stopped` word beside it is what actually carries the state.
+ * The lane was stopped deliberately: the Pod that owns it was closed with the
+ * lane still running, or it is a Calf whose task was stopped. Quiet on
+ * purpose — a routine resting state must not compete with `waiting`, which
+ * needs a human. The `Stopped` word beside it is what actually carries the
+ * state.
  */
 .status[data-status='stopped'] .dot {
   background: var(--oc-status-stopped);

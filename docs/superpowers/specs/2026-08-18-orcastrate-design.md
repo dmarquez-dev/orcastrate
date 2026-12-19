@@ -168,8 +168,15 @@ A Pod is a single event stream; the UI presents it as multiple lanes.
   `parent_agent_id` exists on the `SessionMessage` shape returned when reading a
   transcript back off disk, and **never appears on a streamed message**. MVP
   renders to `maxLaneDepth` 2.
-- **A terminal `system`/`task_updated` closes the Calf and marks it `Done`** —
-  *not* the dispatching tool_use's `tool_result`. Closing on the `tool_result`
+- **A terminal `system`/`task_updated` or `system`/`task_notification` closes
+  the Calf** — *not* the dispatching tool_use's `tool_result`. A stopped task
+  marks it `Stopped`: `'killed'` as a `task_updated`'s `patch.status`, or
+  `'stopped'` as a `task_notification`'s `status`, the stop status the SDK
+  declares for each. Every other terminal status marks it `Done`, and so does a
+  stop status on the message the SDK does not declare it for (`'stopped'` on
+  `task_updated`, `'killed'` on `task_notification`). The stream does not say
+  who stopped a task, so the user's Stop (section 5.3) and the Matriarch's own
+  `TaskStop` both mark the Calf `Stopped`. Closing on the `tool_result`
   is not merely imprecise, it is wrong: for a background dispatch that
   `tool_result` arrives immediately and says only "Async agent launched
   successfully", so a router keyed on it retires the lane before the Calf has
@@ -231,9 +238,10 @@ Enumerated states, so the two tables agree with the lexicon:
   runner: a Pod is open exactly when its status is `idle`, `running` or
   `waiting`. `beached` is also not-open, but unlike `closed` it carries a cause
   and its affordance is Reconnect rather than Open.
-- Lane status: `running` | `done` | `orphaned`. `orphaned` covers two
-  boundaries: a turn boundary (section 8) and a process boundary (section 8's
-  startup-reconciliation row).
+- Lane status: `running` | `done` | `orphaned` | `stopped`. `orphaned` covers
+  two boundaries: a turn boundary (section 8) and a process boundary (section
+  8's startup-reconciliation row). `stopped` has two sources: a Pod closed with
+  the lane still running, and a Calf whose task was stopped (section 4.3).
 
 Orcastrate maintains its **own** normalized transcript and deliberately does not
 parse `~/.claude/projects/*.jsonl` for history. That file is Claude Code's
@@ -328,11 +336,12 @@ stops running drops both, with any steer input it had open.
 
 **Stop.** Stop asks the SDK to stop that Calf's task by its agent ID
 (`Query.stopTask`), with no confirmation step. The SDK's acknowledgement is not
-the end of the task: the lane closes when the CLI reports the task's terminal
-status on the stream, and it then reads Done, as any finished Calf's lane does.
-The router closes a Calf on every terminal task status the same way
-(section 4.3), so a Calf the user stopped is not labelled Stopped; that status
-is written only when a Pod is closed with lanes still running. Stop itself
+the end of the task: the lane closes when the CLI reports the stop on the
+stream, and it then reads Stopped (section 4.3). A Calf whose task the
+Matriarch stopped with `TaskStop` reads Stopped as well: the stream does not say
+who stopped a task, so the user's Stop and the Matriarch's cannot be told apart.
+Stopped is also written when a Pod is closed with lanes still running
+(section 4.4). Stop itself
 writes nothing to the transcript and settles no permission request. Stopping a
 task that has already finished, or one the CLI does not know, is answered as a
 success.
