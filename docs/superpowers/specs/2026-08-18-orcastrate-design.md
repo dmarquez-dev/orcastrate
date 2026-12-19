@@ -453,7 +453,7 @@ Write safety:
 | --- | --- |
 | CC process exits unexpectedly | Pod marked **Beached** with exit code; a Reconnect action re-resumes from the last known `cc_session_id`. The transcript is Orcastrate's own, so nothing is lost. |
 | Malformed NDJSON line | Skipped; the stream is not torn down. The SDK parses stdout itself and drops unparseable lines to its own logger, so Orcastrate never sees the raw line and cannot log it — the tolerance is real, the raw-line diagnostic is not available to us. Orcastrate's own tolerance applies one level up, to well-formed messages of unrecognized `type`. |
-| Calf still open when the turn's `result` arrives | Marked **Orphaned** at that turn boundary rather than spinning indefinitely. Note this is *not* "a `tool_use` with no `tool_result`": CLI 2.1.235 answers every `tool_use` before `result`, including on interrupt, where it synthesizes an `is_error` result. The condition is a lane opened by `system`/`task_started` with no terminal `system`/`task_updated`. |
+| Calf still open when the turn's `result` arrives | Marked **Orphaned** at that turn boundary rather than spinning indefinitely. Note this is *not* "a `tool_use` with no `tool_result`": CLI 2.1.235 answers every `tool_use` before `result`, including on interrupt, where it synthesizes an `is_error` result. The condition is a lane opened by `system`/`task_started` with no terminal `system`/`task_updated` or `system`/`task_notification`. |
 | Lane still open at process start | Marked **Orphaned** by the startup reconciliation sweep, which runs once at application start before any window exists. No Claude Code process survives an application restart, so a lane the store still records as `running` cannot ever reach `done` — the process that owned it is gone. Both Matriarch and Calf lanes are swept, every reconciled Pod keeps a durable `system` event naming what changed and why, and the Pod itself becomes `closed` (section 4.4) unless it was already **Beached**, which is left alone with its cause intact. The recovery is **Open**: opening the Pod puts its Matriarch lane back to `running`, so the sweep is reversible. Distinct from the turn-boundary row above, which orphans a Calf inside a live process; this row is about a process that no longer exists. |
 | Claude Code refuses the stored `cc_session_id` at resume | The Pod opens as a **fresh** Claude Code session rather than failing or beaching: the runner is reaped, one retry runs with no `resume` option, and a durable `system` event (subtype `resume_fallback`) is appended to the Matriarch lane saying the previous conversation could not be resumed and this is a new one. Refusing to open would be worse than the loss of context, and a silent restart would be worse still — this is the one case where CC remembers *less* than the UI shows, so it is stated in the transcript. Narrow by construction: only a `RESUME_FAILED` raised when a `resume` id was actually supplied takes this path, so `CWD_MISSING` and `SPAWN_FAILED` still beach the Pod with their cause and never retry. A retry that itself fails beaches the Pod with the retry's cause and writes no notice. |
 | Settings file unwritable | OS error surfaced; no partial write (atomic rename guarantees this). |
@@ -467,11 +467,15 @@ The bridge is the layer that carries risk and it is testable without an API key.
   is stored as fixtures and replayed through the parser and `LaneRouter`.
   Assertions cover lane assignment, event ordering, interleaving of two
   concurrent Calves, nesting to depth 2, Calf close on the terminal
-  `system`/`task_updated`, Orphaned detection (a lane open at `result`), and
-  tolerance of malformed and unrecognized lines. The Orphaned fixture is a
-  *background* dispatch, because that is the only way the real CLI produces an
-  unclosed lane; an assertion phrased as "a `tool_use` with no `tool_result`"
-  would pass against it vacuously while proving nothing.
+  `system`/`task_updated` or `system`/`task_notification`, Orphaned detection
+  (a lane open at `result`), and tolerance of malformed and unrecognized lines.
+  The `task_notification` close is asserted by the synthetic tests in
+  `src/main/lane/lane-router.test.ts`, not by fixture replay, because in every
+  capture under `tests/fixtures/protocol/` a `task_notification` follows its
+  own task's terminal `task_updated`, so replay never sees it close a lane. The
+  Orphaned fixture is a *background* dispatch, because that is the only way the
+  real CLI produces an unclosed lane; an assertion phrased as "a `tool_use`
+  with no `tool_result`" would pass against it vacuously while proving nothing.
 - **Beachcomber unit tests.** Directory-name decoding and orphan detection
   against a synthetic `~/.claude` tree, including paths with spaces and drive
   letters. Deletion is tested against an injected trash function; no test deletes
