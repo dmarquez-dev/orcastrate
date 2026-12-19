@@ -108,8 +108,8 @@ export const DIAGNOSTIC_EVENT_TYPES: readonly EventType[] = DIAGNOSTIC;
  * whether the stop landed a second ago or was already true when the window
  * opened, so it cannot answer that question, and the transcript is the only
  * place that can. So `lane_closed` STAYS in this set, wholly and in place, and
- * the one payload that answers a user's own action is exempted by the
- * predicate instead. See `isDeliberateStopNotice`.
+ * the one payload that reports a deliberate stop, whichever of its sources
+ * wrote it, is exempted by the predicate instead. See `isDeliberateStopNotice`.
  *
  * `permission_request` / `permission_decision` JOINED THIS SET on 2026-08-21.
  * THEY MOVE, THEY ARE NOT DROPPED: every member of the frozen `EventType`
@@ -309,14 +309,19 @@ export function isStartupReconciliationNotice(payload: NormalizedEvent['payload'
  * `LaneStatus`, a `CHECK`-constrained column in this repository's own schema,
  * so it cannot change without a migration in this repository — a STRONGER
  * guarantee than the startup-reconciliation marker enjoys, not a weaker one.
- * And `'stopped'` has exactly one writer, `PodManager.#stopRunningLanes`,
- * which runs only because a user pressed Stop.
+ * A `'stopped'` `lane_closed` comes from one of two sources: a Pod closed with
+ * the lane still running (`PodManager.#stopRunningLanes`), or a Calf whose
+ * task was stopped, by the user's Stop on its rail row or by the Matriarch's
+ * own TaskStop. The stream does not tell those two Calf stops apart, so a stop
+ * row shows in conversation mode for each.
  *
  * WHY IT IS WORTH AN EXEMPTION. `lane_closed` is plumbing because lane
  * bookkeeping is routine — but a deliberate stop is not routine and is not
- * bookkeeping. It is the direct consequence of something the user just did,
- * and before this exemption the default transcript answered "I pressed Stop;
- * what happened?" with nothing at all. That was the defect.
+ * bookkeeping. Before this exemption the default transcript answered "I
+ * pressed Stop; what happened?" with nothing at all. That was the defect. A
+ * stop the Matriarch made on its own shows the same row, because nothing in
+ * the payload separates it from the user's, and the row still marks WHEN the
+ * lane stopped, which the rail's status cannot.
  *
  * WHY IT IS NARROW ON PURPOSE. Un-hiding `lane_closed` wholesale would put a
  * row in the transcript every time a Calf finished — dozens a session — which

@@ -384,9 +384,12 @@ describe('a deliberate stop is visible; the rest of lane_closed is not', () => {
    *
    * `'done'` and `'orphaned'` staying hidden is the DELIBERATE half of this.
    * A `done` lane closing is a Calf finishing its own work — dozens a session,
-   * and the routine bookkeeping the filter exists to remove. `'stopped'` has
-   * exactly one writer, `PodManager.#stopRunningLanes`, and it runs only
-   * because a user pressed Stop.
+   * and the routine bookkeeping the filter exists to remove. `'stopped'` comes
+   * from a Pod closed with the lane still running
+   * (`PodManager.#stopRunningLanes`), or from a Calf whose task was stopped, by
+   * the user's Stop on its rail row or by the Matriarch's own TaskStop, which
+   * the stream does not tell apart; each is a deliberate stop and stays
+   * visible.
    */
   const stream = () => [
     makeEvent(1, { type: 'lane_closed', laneId: 'lane-calf-1', status: 'done' }),

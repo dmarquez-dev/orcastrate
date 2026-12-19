@@ -14,8 +14,9 @@ import type { Lane, LaneStatus } from '@shared/contracts/events';
  */
 /**
  * WIDENED for the fourth `LaneStatus` (`contracts/lane-stopped-status.ts`
- * section 6). A lane whose Pod the user stopped is finished for the purpose of
- * this disclosure, exactly as a `done` or `orphaned` one is — and rule 1 of
+ * section 6). A `'stopped'` lane is finished for the purpose of this
+ * disclosure, whether its Pod was closed with it running or its Calf's task
+ * was stopped, exactly as a `done` or `orphaned` one is — and rule 1 of
  * `isCollapsibleFinishedLane` below is what keeps a STOPPED MATRIARCH on the
  * rail, which is the case that matters: it is index 0 forever and it is the
  * lane the composer talks to.
