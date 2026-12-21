@@ -14,7 +14,9 @@ import type {
   CreatePodInput,
   EventStore,
   OpenEventStore,
+  PodSecretCiphertext,
   ReadEventsQuery,
+  UpdatePodPatch,
 } from '../../shared/contracts/event-store';
 import type {
   AgentId,
@@ -31,7 +33,7 @@ import type {
 import { CONVERSATION_CLEARED_SUBTYPE, CONVERSATION_COMPACTED_SUBTYPE } from '../../shared/conversation-boundary';
 import { EventStoreError, guard } from './errors';
 import { parseJson, toEvent, toLane, toPod } from './rows';
-import type { EventRow, LaneRow, PodRow, TerminalSlashCommandsRow } from './rows';
+import type { EventRow, LaneRow, PodRow, PodSecretRow, TerminalSlashCommandsRow } from './rows';
 import { CURRENT_SCHEMA_VERSION, MIGRATIONS, SCHEMA_VERSION_DDL } from './schema';
 
 const DEFAULT_READ_LIMIT = 500;
@@ -40,6 +42,18 @@ const MAX_READ_LIMIT = 5000;
 const POD_COLUMNS = `
   id, title, cwd, cc_session_id, permission_mode, env_overrides,
   tab_order, status, created_at, last_active_at
+`;
+/*
+ * Every Pod read selects from `pods` with these two correlated subqueries,
+ * which read the Pod's model and secret names from migration 11's child
+ * tables; each is served by its table's primary-key index, which leads with
+ * `pod_id`. No ciphertext is selected: a Pod carries names only.
+ */
+const POD_SELECT = `
+  SELECT ${POD_COLUMNS},
+         (SELECT model FROM pod_models WHERE pod_models.pod_id = pods.id) AS model,
+         (SELECT json_group_array(name) FROM pod_secrets WHERE pod_secrets.pod_id = pods.id) AS secret_names
+    FROM pods
 `;
 const LANE_COLUMNS = `
   id, pod_id, kind, tool_use_id, agent_id, parent_lane_id, depth,
@@ -168,73 +182,139 @@ class SqliteEventStore implements EventStore {
 
   // -- pods ----------------------------------------------------------------
 
+  /**
+   * One transaction for the `pods` row, the model and every secret: any
+   * throw, a duplicate id or a refused secret write included, rolls back the
+   * rows already written, so no part of the Pod is left behind.
+   */
   createPod(input: CreatePodInput): Pod {
     return guard('createPod', () => {
-      const timestamp = now();
-      const row = this.stmt<PodRow>(
-        `INSERT INTO pods (id, title, cwd, cc_session_id, permission_mode, env_overrides,
-                           tab_order, status, created_at, last_active_at)
-         -- Born 'closed': a Pod that has never been opened has no PodRunner,
-         -- so its tab must offer Open. Under the old four-status union this
-         -- row was 'idle', which claimed open-and-quiet about a Pod with no
-         -- process. Requires migration 3's widened CHECK.
-         VALUES (?, ?, ?, NULL, ?, ?, ?, 'closed', ?, ?)
-         RETURNING ${POD_COLUMNS}`,
-      ).get(
-        input.id,
-        input.title,
-        input.cwd,
-        input.permissionMode,
-        JSON.stringify(input.envOverrides ?? {}),
-        input.tabOrder,
-        timestamp,
-        timestamp,
-      );
-      if (row === undefined) throw new EventStoreError('IO', 'createPod: insert returned no row');
-      return toPod(row);
+      const write = (): Pod => {
+        const timestamp = now();
+        this.stmt(
+          `INSERT INTO pods (id, title, cwd, cc_session_id, permission_mode, env_overrides,
+                             tab_order, status, created_at, last_active_at)
+           -- Born 'closed': a Pod that has never been opened has no PodRunner,
+           -- so its tab must offer Open. Under the old four-status union this
+           -- row was 'idle', which claimed open-and-quiet about a Pod with no
+           -- process. Requires migration 3's widened CHECK.
+           VALUES (?, ?, ?, NULL, ?, ?, ?, 'closed', ?, ?)`,
+        ).run(
+          input.id,
+          input.title,
+          input.cwd,
+          input.permissionMode,
+          JSON.stringify(input.envOverrides ?? {}),
+          input.tabOrder,
+          timestamp,
+          timestamp,
+        );
+        if (input.model !== undefined && input.model !== null) this.writeModel(input.id, input.model);
+        for (const [name, ciphertext] of Object.entries(input.secrets ?? {})) {
+          this.writeSecret(input.id, name, ciphertext);
+        }
+        return this.readPod(input.id, 'createPod');
+      };
+      return this.db.transaction(write).immediate();
     });
   }
 
   getPod(id: PodId): Pod | null {
     return guard('getPod', () => {
-      const row = this.stmt<PodRow>(`SELECT ${POD_COLUMNS} FROM pods WHERE id = ?`).get(id);
+      const row = this.stmt<PodRow>(`${POD_SELECT} WHERE id = ?`).get(id);
       return row === undefined ? null : toPod(row);
     });
   }
 
   listPods(): Pod[] {
     return guard('listPods', () =>
-      this.stmt<PodRow>(`SELECT ${POD_COLUMNS} FROM pods ORDER BY tab_order ASC, created_at ASC, id ASC`)
+      this.stmt<PodRow>(`${POD_SELECT} ORDER BY tab_order ASC, created_at ASC, id ASC`)
         .all()
         .map(toPod),
     );
   }
 
-  updatePod(id: PodId, patch: Parameters<EventStore['updatePod']>[1]): Pod {
+  /**
+   * One transaction for every change the patch asks for: the `pods` columns,
+   * the model and the secrets. The `pods` UPDATE runs first and always (it
+   * stamps `last_active_at` at the least), so it doubles as the existence
+   * check: no row updated is NOT_FOUND before any model or secret is written.
+   */
+  updatePod(id: PodId, patch: UpdatePodPatch): Pod {
     return guard('updatePod', () => {
-      const assignments: string[] = [];
-      const values: unknown[] = [];
+      const write = (): Pod => {
+        const assignments: string[] = [];
+        const values: unknown[] = [];
 
-      for (const key of Object.keys(POD_PATCH_COLUMNS) as PodPatchKey[]) {
-        if (!Object.prototype.hasOwnProperty.call(patch, key)) continue;
-        const value = patch[key];
-        if (value === undefined) continue;
-        assignments.push(`${POD_PATCH_COLUMNS[key]} = ?`);
-        values.push(key === 'envOverrides' ? JSON.stringify(value) : value);
-      }
+        for (const key of Object.keys(POD_PATCH_COLUMNS) as PodPatchKey[]) {
+          if (!Object.prototype.hasOwnProperty.call(patch, key)) continue;
+          const value = patch[key];
+          if (value === undefined) continue;
+          assignments.push(`${POD_PATCH_COLUMNS[key]} = ?`);
+          values.push(key === 'envOverrides' ? JSON.stringify(value) : value);
+        }
 
-      // "Also refreshes lastActiveAt to now unless lastActiveAt is supplied."
-      if (!assignments.some((a) => a.startsWith('last_active_at'))) {
-        assignments.push('last_active_at = ?');
-        values.push(now());
-      }
+        // "Also refreshes lastActiveAt to now unless lastActiveAt is supplied."
+        if (!assignments.some((a) => a.startsWith('last_active_at'))) {
+          assignments.push('last_active_at = ?');
+          values.push(now());
+        }
 
-      const row = this.stmt<PodRow>(
-        `UPDATE pods SET ${assignments.join(', ')} WHERE id = ? RETURNING ${POD_COLUMNS}`,
-      ).get(...values, id);
-      if (row === undefined) throw new EventStoreError('NOT_FOUND', `updatePod: no pod with id ${id}`);
-      return toPod(row);
+        const result = this.stmt(`UPDATE pods SET ${assignments.join(', ')} WHERE id = ?`).run(...values, id);
+        if (result.changes === 0) throw new EventStoreError('NOT_FOUND', `updatePod: no pod with id ${id}`);
+
+        if (patch.model === null) {
+          this.stmt('DELETE FROM pod_models WHERE pod_id = ?').run(id);
+        } else if (patch.model !== undefined) {
+          this.writeModel(id, patch.model);
+        }
+
+        for (const [name, ciphertext] of Object.entries(patch.secrets ?? {})) {
+          if (ciphertext === null) {
+            this.stmt('DELETE FROM pod_secrets WHERE pod_id = ? AND name = ?').run(id, name);
+          } else {
+            this.writeSecret(id, name, ciphertext);
+          }
+        }
+
+        return this.readPod(id, 'updatePod');
+      };
+      return this.db.transaction(write).immediate();
     });
+  }
+
+  getPodSecrets(podId: PodId): PodSecretCiphertext[] {
+    return guard('getPodSecrets', () =>
+      this.stmt<PodSecretRow>('SELECT name, ciphertext FROM pod_secrets WHERE pod_id = ?')
+        .all(podId)
+        .map((row) => ({ name: row.name, ciphertext: row.ciphertext }))
+        // `secretNames` order: by UTF-16 code unit, as `Array.prototype.sort()`
+        // orders strings, which SQLite's BINARY collation does not match.
+        .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)),
+    );
+  }
+
+  /** Stores (or replaces) the Pod's model. Called inside a Pod write's transaction. */
+  private writeModel(podId: PodId, model: string): void {
+    this.stmt(
+      `INSERT INTO pod_models (pod_id, model) VALUES (?, ?)
+       ON CONFLICT (pod_id) DO UPDATE SET model = excluded.model`,
+    ).run(podId, model);
+  }
+
+  /** Stores (or replaces) one secret's ciphertext. Called inside a Pod write's transaction. */
+  private writeSecret(podId: PodId, name: string, ciphertext: Uint8Array): void {
+    this.stmt(
+      `INSERT INTO pod_secrets (pod_id, name, ciphertext) VALUES (?, ?, ?)
+       ON CONFLICT (pod_id, name) DO UPDATE SET ciphertext = excluded.ciphertext`,
+    ).run(podId, name, ciphertext);
+  }
+
+  /** The Pod as stored, read back inside the write that just made it. */
+  private readPod(id: PodId, context: string): Pod {
+    const row = this.stmt<PodRow>(`${POD_SELECT} WHERE id = ?`).get(id);
+    if (row === undefined) throw new EventStoreError('IO', `${context}: the written pod reads back as no row`);
+    return toPod(row);
   }
 
   deletePod(id: PodId): void {

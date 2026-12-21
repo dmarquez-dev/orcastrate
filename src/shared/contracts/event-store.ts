@@ -79,6 +79,45 @@ export interface CreatePodInput {
   permissionMode: PermissionMode;
   envOverrides: Record<string, string>;
   tabOrder: number;
+  /** Absent or null: the Pod has no model. */
+  model?: string | null;
+  /** Ciphertext by variable name, as the caller's cipher produced it. Absent or `{}`: none. */
+  secrets?: Readonly<Record<string, Uint8Array>>;
+}
+
+/**
+ * The second parameter of `EventStore.updatePod`. Every key optional; only the
+ * supplied keys change.
+ *
+ *   - `model`: a string stores it; null removes it.
+ *   - `secrets`: per name, a `Uint8Array` stores (or replaces) that name's
+ *     ciphertext and null removes it (no error when nothing was stored). A
+ *     name the patch does not mention is left as it is.
+ *   - `lastActiveAt` keeps its rule: every `updatePod` call refreshes it to
+ *     now unless the patch supplies it, a patch that supplies only `model` or
+ *     only `secrets` included.
+ */
+export type UpdatePodPatch = Partial<
+  Pick<
+    Pod,
+    | 'title'
+    | 'ccSessionId'
+    | 'permissionMode'
+    | 'envOverrides'
+    | 'tabOrder'
+    | 'status'
+    | 'lastActiveAt'
+    | 'model'
+  >
+> & {
+  secrets?: Readonly<Record<string, Uint8Array | null>>;
+};
+
+/** One stored secret, as `getPodSecrets` returns it. */
+export interface PodSecretCiphertext {
+  name: string;
+  /** The stored bytes, exactly as written. */
+  ciphertext: Uint8Array;
 }
 
 export interface CreateLaneInput {
@@ -116,10 +155,24 @@ export interface EventStore {
 
   // -- pods ----------------------------------------------------------------
 
-  /** Throws CONFLICT if the id already exists. */
+  /**
+   * Throws CONFLICT if the id already exists. Also stores `input.model` and
+   * `input.secrets`.
+   *
+   * ALL OR NOTHING. The `pods` row, the model and every secret are written in
+   * one transaction: any failure, a duplicate id (CONFLICT) or a refused
+   * secret write included, leaves no `pods` row, no model and no secret for
+   * `input.id`.
+   *
+   * Returns the Pod as stored, with `model` and `secretNames`.
+   */
   createPod(input: CreatePodInput): Pod;
 
-  /** Returns null rather than throwing when the Pod does not exist. */
+  /**
+   * Returns null rather than throwing when the Pod does not exist. Every Pod
+   * the store returns carries `model` (null when the Pod has none) and
+   * `secretNames` (`[]` when it has none).
+   */
   getPod(id: PodId): Pod | null;
 
   /** Ordered by `tabOrder` ascending, then `createdAt` ascending. */
@@ -128,28 +181,34 @@ export interface EventStore {
   /**
    * Partial update. Only the supplied keys change. Also refreshes
    * `lastActiveAt` to now unless `lastActiveAt` is supplied explicitly.
-   * Throws NOT_FOUND.
+   *
+   * ALL OR NOTHING. Every change the patch asks for, to the `pods` row, the
+   * model and the secrets, is made in one transaction: any failure leaves the
+   * Pod's row, model and secrets exactly as they were.
+   *
+   * Errors:
+   *   - no Pod has `id`: throws NOT_FOUND and writes nothing.
+   *   - a database failure throws `EventStoreError` as every write does, and
+   *     writes nothing.
+   *
+   * Returns the Pod as stored after the update, with `model` and `secretNames`.
    */
-  updatePod(
-    id: PodId,
-    patch: Partial<
-      Pick<
-        Pod,
-        | 'title'
-        | 'ccSessionId'
-        | 'permissionMode'
-        | 'envOverrides'
-        | 'tabOrder'
-        | 'status'
-        | 'lastActiveAt'
-      >
-    >,
-  ): Pod;
+  updatePod(id: PodId, patch: UpdatePodPatch): Pod;
 
   /**
-   * Deletes the Pod and CASCADEs to its lanes and events. Throws NOT_FOUND.
+   * Deletes the Pod and CASCADEs to its lanes, its events, its model and its
+   * secrets. Throws NOT_FOUND.
    */
   deletePod(id: PodId): void;
+
+  /**
+   * The Pod's stored secrets, ascending by `name` (as `secretNames` orders
+   * them). `[]` for a Pod with none and for an id no Pod has (not an error).
+   * Read-only. Main's only route to a ciphertext; the renderer never calls it.
+   *
+   * Errors: a database failure throws `EventStoreError` (IO).
+   */
+  getPodSecrets(podId: PodId): PodSecretCiphertext[];
 
   // -- lanes ---------------------------------------------------------------
 
@@ -311,4 +370,6 @@ export const SCHEMA_TABLES = [
   'events',
   'schema_version',
   'pod_terminal_slash_commands',
+  'pod_models',
+  'pod_secrets',
 ] as const;

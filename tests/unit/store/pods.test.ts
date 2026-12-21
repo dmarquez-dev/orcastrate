@@ -45,7 +45,7 @@ describe('createPod / getPod', () => {
     expect(catchStoreError(() => store.createPod(podInput({ id: 'dupe' }))).code).toBe('CONFLICT');
   });
 
-  it('returns a Pod whose own keys are exactly the ten Pod members, from createPod and from getPod', () => {
+  it('returns a Pod whose own keys are exactly the twelve Pod members, from createPod and from getPod', () => {
     const store = memoryStore();
     const podMembers = [
       'id',
@@ -58,6 +58,8 @@ describe('createPod / getPod', () => {
       'status',
       'createdAt',
       'lastActiveAt',
+      'model',
+      'secretNames',
     ].sort();
 
     const created = store.createPod(podInput({ id: 'keys' }));

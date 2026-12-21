@@ -142,6 +142,8 @@ export function makeStubPod(overrides: Partial<Pod> = {}): Pod {
     status: 'closed',
     createdAt: '2026-01-01T00:00:00.000Z',
     lastActiveAt: '2026-01-01T00:00:00.000Z',
+    model: null,
+    secretNames: [],
     ...overrides,
   };
 }
@@ -627,6 +629,9 @@ export function stubOrcastrateApi(overrides: StubApiOverrides = {}): StubOrcastr
           cwd: req.cwd,
           permissionMode: req.permissionMode,
           envOverrides: req.envOverrides ?? {},
+          // `secrets` is never copied onto the Pod: a Pod carries no secret
+          // value, and this stub keeps no store to derive `secretNames` from.
+          model: req.model ?? null,
         }),
       ),
       update: channel('podUpdate', (req: UpdatePodRequest): Pod =>
@@ -636,6 +641,7 @@ export function stubOrcastrateApi(overrides: StubApiOverrides = {}): StubOrcastr
           ...(req.tabOrder === undefined ? {} : { tabOrder: req.tabOrder }),
           ...(req.permissionMode === undefined ? {} : { permissionMode: req.permissionMode }),
           ...(req.envOverrides === undefined ? {} : { envOverrides: req.envOverrides }),
+          ...(req.model === undefined ? {} : { model: req.model }),
         }),
       ),
       /**

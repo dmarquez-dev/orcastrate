@@ -171,7 +171,7 @@ describe('migration 9 changes nothing else', () => {
     expect(counts(path)).toEqual(countsBefore);
   });
 
-  it("leaves the sqlite_master DDL of every version 8 object and the events table_info, raw a nullable TEXT column, as they were, adding only migration 10's table and its index", () => {
+  it("leaves the sqlite_master DDL of every version 8 object and the events table_info, raw a nullable TEXT column, as they were, adding only migration 10's table pod_terminal_slash_commands, migration 11's tables pod_models and pod_secrets, and their three automatic indexes", () => {
     const path = makeV8Database();
     const ddlBefore = allDdl(path);
     const namesBefore = new Set(ddlBefore.map((o) => o['name']));
@@ -180,13 +180,17 @@ describe('migration 9 changes nothing else', () => {
 
     migrate(path);
 
-    // The store migrates to the head, so migration 10's table and the
-    // automatic index behind its primary key are the only objects added; every
-    // object the v8 fixture held keeps its DDL.
+    // The store migrates to the head, so migration 10's table, migration 11's
+    // two tables and the automatic index behind each one's primary key are the
+    // only objects added; every object the v8 fixture held keeps its DDL.
     const ddlAfter = allDdl(path);
     expect(ddlAfter.filter((o) => namesBefore.has(o['name']))).toEqual(ddlBefore);
     expect(ddlAfter.filter((o) => !namesBefore.has(o['name'])).map((o) => o['name'])).toEqual([
+      'pod_models',
+      'pod_secrets',
       'pod_terminal_slash_commands',
+      'sqlite_autoindex_pod_models_1',
+      'sqlite_autoindex_pod_secrets_1',
       'sqlite_autoindex_pod_terminal_slash_commands_1',
     ]);
     expect(eventsTableInfo(path)).toEqual(infoBefore);
@@ -194,11 +198,11 @@ describe('migration 9 changes nothing else', () => {
 });
 
 describe('migration 9 is appended, not edited in', () => {
-  it('adds schema_version rows 9 and 10, keeps the applied_at of 1-8, and a second migrate() changes no schema_version or events row', () => {
+  it('adds schema_version rows 9, 10 and 11, keeps the applied_at of 1-8, and a second migrate() changes no schema_version or events row', () => {
     const path = makeV8Database();
     migrate(path);
     const after = versions(path);
-    expect(after.map((r) => r.version)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    expect(after.map((r) => r.version)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
     for (const v of [1, 2, 3, 4, 5, 6, 7, 8]) {
       expect(after.find((r) => r.version === v)?.applied_at, `version ${v}`).toBe(V8_APPLIED_AT[v]);
     }
@@ -210,9 +214,9 @@ describe('migration 9 is appended, not edited in', () => {
     expect(rows(path, 'SELECT * FROM events ORDER BY id')).toEqual(eventsAfterFirst);
   });
 
-  it('is followed only by migration 10: versions read 1 to 10 and CURRENT_SCHEMA_VERSION is 10', () => {
-    expect(MIGRATIONS.map((m) => m.version)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
-    expect(CURRENT_SCHEMA_VERSION).toBe(10);
+  it('is followed only by migrations 10 and 11: versions read 1 to 11 and CURRENT_SCHEMA_VERSION is 11', () => {
+    expect(MIGRATIONS.map((m) => m.version)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+    expect(CURRENT_SCHEMA_VERSION).toBe(11);
   });
 });
 

@@ -194,7 +194,7 @@ describe('migration 10 changes no data', () => {
 });
 
 describe('migration 10 leaves the version 9 schema as it was', () => {
-  it('keeps the sql of every object version 9 held, and adds only the table pod_terminal_slash_commands and its index sqlite_autoindex_pod_terminal_slash_commands_1', () => {
+  it('keeps the sql of every object version 9 held, and adds only the table pod_terminal_slash_commands and its index sqlite_autoindex_pod_terminal_slash_commands_1, then migration 11\'s tables pod_models and pod_secrets and their indexes sqlite_autoindex_pod_models_1 and sqlite_autoindex_pod_secrets_1', () => {
     const path = makeV9Database();
     const before = allDdl(path);
     const namesBefore = new Set(before.map((o) => o['name']));
@@ -202,6 +202,7 @@ describe('migration 10 leaves the version 9 schema as it was', () => {
 
     migrate(path);
 
+    // The store migrates to the head, so migration 11's objects are added too.
     const after = allDdl(path);
     expect(after.filter((o) => namesBefore.has(o['name']))).toEqual(before);
     expect(
@@ -209,18 +210,22 @@ describe('migration 10 leaves the version 9 schema as it was', () => {
         .filter((o) => !namesBefore.has(o['name']))
         .map((o) => ({ type: o['type'], name: o['name'], tbl_name: o['tbl_name'] })),
     ).toEqual([
+      { type: 'table', name: 'pod_models', tbl_name: 'pod_models' },
+      { type: 'table', name: 'pod_secrets', tbl_name: 'pod_secrets' },
       { type: 'table', name: NEW_TABLE, tbl_name: NEW_TABLE },
+      { type: 'index', name: 'sqlite_autoindex_pod_models_1', tbl_name: 'pod_models' },
+      { type: 'index', name: 'sqlite_autoindex_pod_secrets_1', tbl_name: 'pod_secrets' },
       { type: 'index', name: NEW_INDEX, tbl_name: NEW_TABLE },
     ]);
   });
 });
 
 describe('migration 10 is appended, not edited in', () => {
-  it('adds exactly one schema_version row, version 10, keeps the applied_at of 1-9, and a second migrate() adds no row and changes no DDL', () => {
+  it('adds schema_version rows 10 and 11, keeps the applied_at of 1-9, and a second migrate() adds no row and changes no DDL', () => {
     const path = makeV9Database();
     migrate(path);
     const after = versions(path);
-    expect(after.map((r) => r.version)).toEqual([...V9_VERSIONS, 10]);
+    expect(after.map((r) => r.version)).toEqual([...V9_VERSIONS, 10, 11]);
     for (const v of V9_VERSIONS) {
       expect(after.find((r) => r.version === v)?.applied_at, `version ${v}`).toBe(V9_APPLIED_AT[v]);
     }
@@ -232,9 +237,9 @@ describe('migration 10 is appended, not edited in', () => {
     expect(allDdl(path)).toEqual(ddlAfterFirst);
   });
 
-  it('is the last entry: MIGRATIONS versions read 1 to 10 and CURRENT_SCHEMA_VERSION is 10', () => {
-    expect(MIGRATIONS.map((m) => m.version)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
-    expect(CURRENT_SCHEMA_VERSION).toBe(10);
+  it('is followed only by migration 11: MIGRATIONS versions read 1 to 11 and CURRENT_SCHEMA_VERSION is 11', () => {
+    expect(MIGRATIONS.map((m) => m.version)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+    expect(CURRENT_SCHEMA_VERSION).toBe(11);
   });
 });
 
