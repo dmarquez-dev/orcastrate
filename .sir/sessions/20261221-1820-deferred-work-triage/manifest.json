@@ -1,0 +1,44 @@
+{
+  "session": "20261221-1820-deferred-work-triage",
+  "createdAt": "2026-12-21T18:41:32Z",
+  "track": "standard",
+  "baseBranch": "main",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Design spec: record the deferred-work rulings (env overrides at creation, Backlog items 3, 4 and 6)",
+      "agent": "sir-backend-engineer",
+      "domain": "backend",
+      "owns": ["docs/superpowers/specs/2026-08-18-orcastrate-design.md"],
+      "dependsOn": [],
+      "acceptance": [
+        "C1: The task changes `<spec>` = `<worktree>/docs/superpowers/specs/2026-08-18-orcastrate-design.md` and no other file. Every line number in these criteria is a base location at `6ed9e53`, never a post-edit one. Git half, reviewer only: `git -C <worktree> status --porcelain` and `git -C <worktree> diff --name-only 6ed9e53` each print only `docs/superpowers/specs/2026-08-18-orcastrate-design.md`.",
+        "C2: Section 4.2's `env` bullet (`:134-140` at base; printed whole by `tr -d '\\r' < <spec> | awk '/^- .env. /{p=1} /^- .forwardSubagentText/{p=0} p'`, which prints 7 lines at base) says that the New Pod dialog lets the user set a Pod's environment overrides when the Pod is created. The bullet still begins ``- `env` ``, so that command and C20 still find it.",
+        "C3: The same `env` bullet says that nothing in the UI edits a Pod's environment overrides after the Pod is created.",
+        "C4: `tr -d '\\r' < <spec> | tr '\\n' ' ' | tr -s ' ' | grep -oF \"no UI surfaces\" | wc -l` prints 0. It printed 1 at base (`:140`). The flattened form also catches the phrase if it is re-wrapped across a line break.",
+        "C5: Backlog item 3 (`:510-511` at base; printed whole by `tr -d '\\r' < <spec> | awk '/^[*][*]Backlog/{f=1} /^## 11[.]/{f=0;p=0} f && /^3[.] /{p=1} f && /^4[.] /{p=0} p'`, which prints 2 lines at base) states that the New Pod dialog already lets the user set a Pod's environment overrides at creation, as raw name/value pairs. At base this is the \"Environment overrides (optional)\" editor, `src/renderer/src/pods/NewPodDialog.tsx:286-339`.",
+        "C6: Backlog item 3 states that editing an existing Pod's environment overrides after creation is deferred. At base the IPC `pods.update` accepts `envOverrides` (`src/main/ipc/validate.ts:148`), but no renderer surface sends it. `grep -rln \"updatePod\" <worktree>/src/renderer/src`, with test files and `test-utils/` excluded, lists only `contracts/renderer-state.ts` and `state/store.ts`, the action's own declaration and definition. The only non-test renderer line passing `envOverrides` to IPC is the create call at `src/renderer/src/pods/PodsChrome.tsx:195`.",
+        "C7: Backlog item 3 states that a backend-shaped form is deferred: choosing Anthropic, Bedrock, Vertex or a custom base URL, rather than typing variable names.",
+        "C8: Backlog item 3 states that a per-Pod model choice is deferred. At base `src/main/pod/options.ts` passes no `model` option.",
+        "C9: Backlog item 3 states that an auth token set through the overrides is stored as plain JSON in the Pod's record, and that storing it any other way is deferred.",
+        "C10: `tr -d '\\r' < <spec> | tr '\\n' ' ' | tr -s ' ' | grep -oF \"only the configuration surface\" | wc -l` prints 0. It printed 1 at base, where the phrase is wrapped across `:510-511`. The unflattened `grep -c \"only the configuration surface\" <spec>` printed 0 at base because of that wrap, so it is not the instrument.",
+        "C11: Backlog item 4 keeps the number 4 and still names the raw terminal pane per lane: `tr -d '\\r' < <spec> | awk '/^[*][*]Backlog/{f=1} /^## 11[.]/{f=0;p=0} f && /^4[.] /{p=1} f && /^5[.] /{p=0} p' | grep -ci \"terminal pane\"` prints 1 or more. It printed 1 at base (`:512`).",
+        "C12: Backlog item 4 says the raw terminal pane was declined, not deferred: `tr -d '\\r' < <spec> | awk '/^[*][*]Backlog/{f=1} /^## 11[.]/{f=0;p=0} f && /^4[.] /{p=1} f && /^5[.] /{p=0} p' | grep -ci \"declined\"` prints 1 or more (0 at base). The reviewer reads the item that command prints and confirms it does not call the pane deferred.",
+        "C13: Backlog item 4 says when the pane was declined: 2026-11-05, in any date format. That is the Gate 2 approval date of the ruling, `.sir/sessions/20261105-0107-design-decisions-sweep/log.md:8`. The reviewer reads the item that C11's extractor prints.",
+        "C14: Backlog item 6 (`:514-521` at base) gains a sentence saying that slash commands for a Calf lane depend on that same direct send. `tr -d '\\r' < <spec> | awk '/^[*][*]Backlog/{f=1} /^## 11[.]/{f=0;p=0} f && /^6[.] /{p=1} f && /^7[.] /{p=0} p' | grep -ci \"slash\"` prints 1 or more (0 at base). `grep -ci \"slash\" <spec>` prints the same number (0 at base), so slash commands are mentioned nowhere else in the document.",
+        "C15: Apart from that one added sentence, Backlog item 6's text is unchanged. Re-wrapping that the added sentence forces is allowed. Git half, reviewer only: the C24 diff shows item 6's other words unchanged. The implementer meets this by adding text only.",
+        "C16: Backlog item 7, Pod-to-Pod messaging, is unchanged (preserved, newly tested): `tr -d '\\r' < <spec> | awk '/^7[.] Pod-to-Pod/{p=1} /^8[.] /{p=0} p' | sha256sum` prints `389d1150319ceb352846e5516467335f82e2da0875bb0380a593b61b6225a4c0`. Measured at base over `:522-526`, 5 lines.",
+        "C17: Backlog item 8 (forkSession) and all of section 11 are unchanged (preserved, newly tested): `tr -d '\\r' < <spec> | awk '/^8[.] [*][*]Pod branching/{p=1} p' | sha256sum` prints `a22c025eca3ece0836e88dbacce26aa1e94f0d0062dc2ea98a5bcdbedfba931e`. Measured at base over `:527-565`, 39 lines.",
+        "C18: Backlog items 1 and 2 are unchanged (preserved, newly tested): `tr -d '\\r' < <spec> | awk '/^1[.] Adopting sessions/{p=1} /^3[.] /{p=0} p' | sha256sum` prints `63327ef94d6f1a9f65cda7445481e36ada9b586faa4eee50f1d7640dd7450ae8`. Measured at base over `:507-509`, 3 lines.",
+        "C19: Backlog item 5 is unchanged (preserved, newly tested): `grep -cxF \"5. macOS and Linux validation.\" <spec>` prints 1 (1 at base, `:513`).",
+        "C20: The document from its first line up to the line before section 4.2's `env` bullet is unchanged (preserved, newly tested): `tr -d '\\r' < <spec> | awk '/^- .env. /{exit} {print}' | sha256sum` prints `f3e689a5162c75fe3c2ea7a297b17af4514a222e6821bce920ca2166dee0cb29`. Measured at base over `:1-133`.",
+        "C21: The document from the `forwardSubagentText` bullet up to the line before the Backlog header is unchanged (preserved, newly tested): `tr -d '\\r' < <spec> | awk '/^- .forwardSubagentText/{p=1} /^[*][*]Backlog/{p=0} p' | sha256sum` prints `9fa919fa21701b032fad1c541aaa17d82860e1063ba93a71f4db4db0db4ddc84`. Measured at base over `:141-504`, 364 lines.",
+        "C22: Section 10's numbered items keep their numbers: `tr -d '\\r' < <spec> | awk '/^## 10[.] MVP scope/{f=1} /^## 11[.]/{f=0} f && /^[0-9]+[.] /{printf \"%s \", $1}'` prints `1. 2. 3. 4. 5. 6. 7. 1. 2. 3. 4. 5. 6. 7. 8. `, the same as at base.",
+        "C23: The Backlog header line (`:505` at base, `**Backlog (explicitly deferred):**`) may be reworded to account for the declined item. It must keep the `**Backlog` prefix that the extractors in C5, C11, C14 and C21 key on: `grep -c \"^[*][*]Backlog\" <spec>` prints 1 (1 at base).",
+        "C24: Git half, reviewer only: `git -C <worktree> diff 6ed9e53 -- docs/superpowers/specs/2026-08-18-orcastrate-design.md` changes lines only in section 4.2's `env` bullet (`:134-140` at base), the Backlog header (`:505`), and Backlog items 3, 4 and 6 (`:510-512`, `:514-521`). C16-C21 are the implementer's non-git form of the same check.",
+        "C25: No line of the document cites a session id, a task id or a `.sir/` path: `grep -cE \"[.]sir/|[0-9]{8}-[0-9]{4}-|\\bT[0-9]+\\b\" <spec>` prints 0. It printed 0 at base too, so this criterion preserves a state by design. The predicate is controlled: it matches `20261221-1820-`, `T1` and `.sir/backlog` and does not match `2026-08-18` or `TaskStop`.",
+        "C26: Whole-document read: the reviewer runs `grep -niE \"no UI|not yet|deferred|see Backlog|surfaces? |terminal pane|override\" <spec>`, which printed 13 lines at base, and reads every line it prints. None may say that a Pod's environment overrides have no UI or cannot be set. None may present the raw terminal pane as deferred rather than declined."
+      ]
+    }
+  ]
+}

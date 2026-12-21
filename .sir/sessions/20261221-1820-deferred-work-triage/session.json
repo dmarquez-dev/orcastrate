@@ -1,0 +1,53 @@
+{
+  "id": "20261221-1820-deferred-work-triage",
+  "name": "deferred-work-triage",
+  "scope": "standard",
+  "branchType": "docs",
+  "integration": "pr",
+  "brief": "Rule on every open item of deferred, blocked or unsettled feature work in Orcastrate: the six rows under `## Ungrouped` in `.sir/backlog.md` (full config manager, terminal-session adoption, macOS/Linux validation, F6 terminal commands before a Pod's first turn, Calf slash commands, the `terminal_reason: null` watch item), the design spec's deferred items 3 (per-Pod alternate model backend UI), 4 (raw terminal pane, declined in 2026-11 but still listed) and 7 (Pod-to-Pod messaging), the false 'no UI surfaces them' claim at spec :140, the three SDK message types the router does not route, and the canUseTool attribution race. Each gets fresh evidence at main 6ed9e53 and ranked options, and the user rules at Gate 2. Cheap outcomes are made here: design-spec prose corrections by a docs task, and the backlog edit by the orchestrator at Gate 3. No feature is built; anything large is re-filed as its own future session with the scoping gathered here.",
+  "status": "WRAPPED",
+  "started": "2026-12-21T18:20:04Z",
+  "ended": "2026-12-21T19:02:24Z",
+  "parent": null,
+  "children": [],
+  "runs": [
+    {
+      "cc": "9166fac0-164d-4ed5-8186-b6ea06857522",
+      "phase": "discuss",
+      "sir": "1.0.62",
+      "started": "2026-12-21T18:20:04Z",
+      "ended": "2026-12-21T18:25:11Z",
+      "outcome": "complete"
+    },
+    {
+      "cc": "5b20b65d-ac8b-44f2-89de-fc87e1842284",
+      "phase": "spec",
+      "sir": "1.0.62",
+      "started": "2026-12-21T18:25:48Z",
+      "ended": "2026-12-21T18:45:00Z",
+      "outcome": "complete"
+    },
+    {
+      "cc": "1f2b2b4c-632d-44e1-9948-6c29a84ff488",
+      "phase": "implement",
+      "sir": "1.0.62",
+      "started": "2026-12-21T18:47:30Z",
+      "ended": "2026-12-21T18:55:07Z",
+      "outcome": "complete"
+    },
+    {
+      "cc": "963fbdf0-e35d-4eb9-8ebc-9e68b00127ef",
+      "phase": "review",
+      "sir": "1.0.62",
+      "started": "2026-12-21T18:57:30Z",
+      "ended": "2026-12-21T19:02:24Z",
+      "outcome": "complete"
+    }
+  ],
+  "pushed": true,
+  "metrics": {
+    "userInteractions": 3,
+    "escalationsRaised": 0,
+    "reviewRounds": 0
+  }
+}

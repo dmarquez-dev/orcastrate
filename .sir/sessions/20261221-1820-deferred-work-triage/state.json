@@ -1,0 +1,31 @@
+{
+  "session": "20261221-1820-deferred-work-triage",
+  "updatedAt": "2026-12-21T18:59:57Z",
+  "worktree": "C:/Users/dmarq/Development/Repos/orcastrate/.claude-worktrees/20261221-1820-deferred-work-triage",
+  "branch": "docs/deferred-work-triage",
+  "verification": [
+    {
+      "command": "npm --prefix <worktree> run typecheck:node",
+      "runnable": true,
+      "probe": "no output, exit=0; positive control: --extendedDiagnostics printed 'Files: 693'"
+    },
+    {
+      "command": "npm --prefix <worktree> run typecheck:web",
+      "runnable": true,
+      "probe": "no output from tsc, exit=0"
+    },
+    {
+      "command": "npm --prefix <worktree> test",
+      "runnable": true,
+      "probe": "Test Files  215 passed (215) / Tests  3596 passed (3596), exit=0; RUN line names the worktree; git status --porcelain empty afterwards"
+    }
+  ],
+  "tasks": [
+    { "id": "T1", "status": "done", "startRef": "6ed9e5393b02808840d801be15126effc9399753", "model": "opus", "revisionRounds": 0, "commit": "e64fd947b2fee441b989ad94bce95e8a855ad448" }
+  ],
+  "metrics": {
+    "userInteractions": 3,
+    "escalationsRaised": 0,
+    "reviewRounds": 0
+  }
+}
