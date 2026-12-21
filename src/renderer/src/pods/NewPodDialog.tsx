@@ -9,6 +9,7 @@ import {
 } from 'react';
 
 import type { PermissionMode } from '@shared/contracts/events';
+import { composeNewPodSecrets } from '@shared/pod-backend';
 import type { ActionResult } from '../contracts/renderer-state';
 import {
   BYPASS_PERMISSIONS_WARNING,
@@ -19,14 +20,14 @@ import {
 } from '../contracts/renderer-view';
 import { testId } from '../shell/contract-runtime';
 import { useDialogFocus } from '../shell/use-dialog-focus';
-import a11y from '../shell/a11y.module.css';
+import { BackendForm } from './BackendForm';
+import {
+  backendFormRequest,
+  emptyBackendFormState,
+  missingRequiredFields,
+  type BackendFormState,
+} from './backend-form-state';
 import styles from './NewPodDialog.module.css';
-
-interface EnvRow {
-  id: number;
-  key: string;
-  value: string;
-}
 
 /**
  * `NewPodDialogProps` plus three internal props.
@@ -56,10 +57,6 @@ export interface NewPodDialogInternalProps extends NewPodDialogProps {
 }
 
 const DEFAULT_MODE: PermissionMode = PERMISSION_MODE_OPTIONS[0]?.mode ?? 'default';
-
-function nextEnvRow(id: number): EnvRow {
-  return { id, key: '', value: '' };
-}
 
 /**
  * The options the dialog offers, in `PERMISSION_MODE_OPTIONS` order: every
@@ -93,12 +90,11 @@ export function NewPodDialog({
   const [cwd, setCwd] = useState<string | null>(null);
   const [mode, setMode] = useState<PermissionMode>(DEFAULT_MODE);
   const [bypassConfirmed, setBypassConfirmed] = useState(false);
-  const [envRows, setEnvRows] = useState<EnvRow[]>([nextEnvRow(0)]);
+  const [backendForm, setBackendForm] = useState<BackendFormState>(emptyBackendFormState);
   const [browseError, setBrowseError] = useState<string | null>(null);
   const [browsing, setBrowsing] = useState(false);
 
   const titleRef = useRef<HTMLInputElement>(null);
-  const nextEnvId = useRef(1);
   const wasOpen = useRef(false);
 
   // Focus moves to the FIRST FIELD on open — this dialog's first job is input —
@@ -117,10 +113,9 @@ export function NewPodDialog({
       setCwd(null);
       setMode(DEFAULT_MODE);
       setBypassConfirmed(false);
-      setEnvRows([nextEnvRow(0)]);
+      setBackendForm(emptyBackendFormState());
       setBrowseError(null);
       setBrowsing(false);
-      nextEnvId.current = 1;
     }
     wasOpen.current = open;
   }, [open]);
@@ -135,8 +130,14 @@ export function NewPodDialog({
   const dangerSelected = modeOptions.some(
     (option) => option.mode === selectedMode && option.danger,
   );
+  // A backend whose required field is empty holds Create back, as an empty
+  // title does.
   const canSubmit =
-    title.trim() !== '' && cwd !== null && (!dangerSelected || bypassConfirmed) && !submitting;
+    title.trim() !== '' &&
+    cwd !== null &&
+    (!dangerSelected || bypassConfirmed) &&
+    missingRequiredFields(backendForm).length === 0 &&
+    !submitting;
 
   function handleBrowse(): void {
     setBrowseError(null);
@@ -158,13 +159,16 @@ export function NewPodDialog({
     event.preventDefault();
     if (!canSubmit || cwd === null) return;
 
-    const envOverrides: Record<string, string> = {};
-    for (const row of envRows) {
-      const key = row.key.trim();
-      if (key !== '') envOverrides[key] = row.value;
-    }
-
-    onCreate({ title: title.trim(), cwd, permissionMode: selectedMode, envOverrides });
+    // A new Pod has no stored secret, so nothing can be cleared.
+    const request = backendFormRequest(backendForm, []);
+    onCreate({
+      title: title.trim(),
+      cwd,
+      permissionMode: selectedMode,
+      envOverrides: request.envOverrides,
+      model: request.model,
+      secrets: composeNewPodSecrets(backendForm.backend, backendForm.secrets),
+    });
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>): void {
@@ -283,66 +287,13 @@ export function NewPodDialog({
             </div>
           ) : null}
 
-          <div aria-labelledby="new-pod-env-label" className={styles.field} role="group">
-            <span className={styles.label} id="new-pod-env-label">
-              Environment overrides (optional)
-            </span>
-            {envRows.map((row, index) => (
-              <div className={styles.envRow} key={row.id}>
-                <label className={a11y.srOnly} htmlFor={`new-pod-env-key-${String(row.id)}`}>
-                  {`Variable ${String(index + 1)} name`}
-                </label>
-                <input
-                  className={styles.input}
-                  id={`new-pod-env-key-${String(row.id)}`}
-                  onChange={(event) => {
-                    const next = event.target.value;
-                    setEnvRows((rows) =>
-                      rows.map((r) => (r.id === row.id ? { ...r, key: next } : r)),
-                    );
-                  }}
-                  placeholder="NAME"
-                  type="text"
-                  value={row.key}
-                />
-                <label className={a11y.srOnly} htmlFor={`new-pod-env-value-${String(row.id)}`}>
-                  {`Variable ${String(index + 1)} value`}
-                </label>
-                <input
-                  className={styles.input}
-                  id={`new-pod-env-value-${String(row.id)}`}
-                  onChange={(event) => {
-                    const next = event.target.value;
-                    setEnvRows((rows) =>
-                      rows.map((r) => (r.id === row.id ? { ...r, value: next } : r)),
-                    );
-                  }}
-                  placeholder="value"
-                  type="text"
-                  value={row.value}
-                />
-                <button
-                  aria-label={`Remove variable ${String(index + 1)}`}
-                  className={`${styles.button} ${styles.buttonSmall}`}
-                  onClick={() => {
-                    setEnvRows((rows) => rows.filter((r) => r.id !== row.id));
-                  }}
-                  type="button"
-                >
-                  <span aria-hidden="true">&minus;</span>
-                </button>
-              </div>
-            ))}
-            <button
-              className={`${styles.button} ${styles.buttonSmall}`}
-              onClick={() => {
-                setEnvRows((rows) => [...rows, nextEnvRow(nextEnvId.current++)]);
-              }}
-              type="button"
-            >
-              Add variable
-            </button>
-          </div>
+          <BackendForm
+            disabled={submitting}
+            idPrefix="new-pod"
+            onChange={setBackendForm}
+            storedSecretNames={[]}
+            value={backendForm}
+          />
 
           {error === null ? null : (
             <p className={styles.error} role="alert">
