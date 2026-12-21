@@ -179,10 +179,22 @@ Per-Pod options:
   secret wins over a same-named variable in either. A Pod whose stored secret cannot be decrypted
   does not start: it is marked **Beached** with a message naming the secret,
   and the CLI is never launched without it. A token that an earlier version
-  kept as a raw override is moved at startup: any protected name still in a
-  Pod's stored overrides is encrypted into the secret store and removed from
-  the overrides when encryption is available, and is otherwise left as it is
-  with a warning logged.
+  kept as a raw override is moved at startup, before the first window opens,
+  by `sweepPlaintextSecrets` in `src/main/pod-manager/pod-manager.ts`. For
+  each Pod whose stored overrides still hold a protected name, in any letter
+  case, there are three outcomes:
+  - When encryption is available, every such key is removed from the
+    overrides and its value is encrypted into the secret store under the
+    protected name it spells, in one write per Pod. Where the Pod already holds a secret
+    under that name, the stored secret is kept and the override's value is
+    dropped, not encrypted. Where two keys spell the same name in different
+    letter cases, the exact-case key's value is used, else the first stored.
+  - When encryption is available but encrypting a value fails, nothing is
+    written for that Pod, an error naming the Pod and the names, never a
+    value, is logged, and the sweep goes on to the next Pod.
+  - When encryption is unavailable, nothing is written and one warning naming
+    the Pod and the names is logged, so the plaintext stays until a start at
+    which encryption is available.
 - `model` — the Pod's model, from the Model field of the same form. It is
   passed as the SDK's `Options.model` only when set. An empty Model field
   stores no model, and the SDK options then carry no `model` key at all, so
