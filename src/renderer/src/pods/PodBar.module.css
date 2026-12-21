@@ -28,8 +28,8 @@
 }
 
 /*
- * The tab as a WHOLE: the `<li>` enclosing the tab button and the delete
- * control.
+ * The tab as a WHOLE: the `<li>` enclosing the tab button and the settings
+ * and delete controls.
  *
  * `padding-inline-end` is the TRAILING INSET, and it lives here rather than on
  * the trailing control, so the item's shape is the item's own and does not
@@ -272,13 +272,51 @@
 }
 
 /*
+ * Settings. It sits between the tab button and Delete, and opens the Pod's
+ * settings dialog. Muted, never red: it changes nothing until the dialog's
+ * Save. Its name ("Settings for <title>") and its gear glyph carry what it is.
+ *
+ * `margin-inline-start` separates it from the tab button. Its hover changes
+ * the glyph's colour rather than the ground, because the tab item it sits in
+ * already takes the hover ground.
+ */
+.settingsControl {
+  display: flex;
+  align-items: center;
+  margin-inline-start: var(--oc-space-1);
+  padding-inline: var(--oc-space-1);
+  border: 0;
+  border-radius: var(--oc-radius-sm);
+  background: transparent;
+  color: var(--oc-fg-muted);
+  cursor: pointer;
+  font-size: var(--oc-text-sm);
+}
+
+.settingsControl:hover {
+  color: var(--oc-fg-primary);
+}
+
+/* The gear sits in the same explicit square glyph box as the delete cross. */
+.settingsControl [data-icon] {
+  display: inline-flex;
+  width: var(--oc-space-3);
+  height: var(--oc-space-3);
+  align-items: center;
+  justify-content: center;
+  font-size: var(--oc-text-sm);
+  line-height: var(--oc-space-3);
+}
+
+/*
  * Delete. Red, but colour is the LAST of three carriers, not the only one: the
  * control has its own glyph shape (an x) and its own accessible name
  * ("Delete <title>"). It is present for every Pod; the confirmation dialog,
  * not its absence, is what stands between a click and the delete.
  *
- * `margin-inline-start` separates it from the tab button; the tab item's own
- * `padding-inline-end` separates it from the tab's trailing edge.
+ * `margin-inline-start` separates it from the settings control before it; the
+ * tab item's own `padding-inline-end` separates it from the tab's trailing
+ * edge.
  */
 .deleteControl {
   display: flex;

@@ -18,15 +18,17 @@ import { PodTab } from './PodTab';
  * Both commit through the same `onReorder(orderedPodIds)` with the FULL list.
  */
 /**
- * `PodBarProps` plus one prop that does NOT cross a task boundary and is
+ * `PodBarProps` plus two props that do NOT cross a task boundary and are
  * therefore deliberately absent from the frozen `renderer-view.ts` ("a
  * component's internal props are its own business and must not be added to
- * this file"). It is required, not optional: a bar rendered without it would
- * silently drop the tab's Delete affordance.
+ * this file"). Both are required, not optional: a bar rendered without one
+ * would silently drop the tab's Delete or Settings affordance.
  */
 export interface PodBarInternalProps extends PodBarProps {
   /** Ask for the delete confirmation. Nothing here deletes anything. */
   onDelete(podId: PodId): void;
+  /** Ask for a Pod's settings dialog. Nothing here changes a Pod. */
+  onSettings(podId: PodId): void;
 }
 
 export function PodBar({
@@ -35,6 +37,7 @@ export function PodBar({
   onReorder,
   onNewPod,
   onDelete,
+  onSettings,
 }: PodBarInternalProps): JSX.Element {
   const listRef = useRef<HTMLUListElement>(null);
   const [draggingId, setDraggingId] = useState<PodId | null>(null);
@@ -111,6 +114,7 @@ export function PodBar({
             onSelect={() => {
               onSelect(tab.pod.id);
             }}
+            onSettings={onSettings}
             tab={tab}
             total={tabs.length}
           />

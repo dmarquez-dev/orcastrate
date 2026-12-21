@@ -1,6 +1,6 @@
 import type { CSSProperties, DragEvent, JSX, KeyboardEvent } from 'react';
 
-import type { PermissionMode } from '@shared/contracts/events';
+import type { PermissionMode, PodId } from '@shared/contracts/events';
 
 import type { PodTabVm } from '../contracts/renderer-state';
 import {
@@ -24,6 +24,9 @@ import styles from './PodBar.module.css';
  * a colour.
  */
 const CROSS = '×';
+
+/** The settings control's glyph, drawn the same way as the cross above. */
+const GEAR = '⚙';
 
 /**
  * The label of a mode's `PERMISSION_MODE_OPTIONS` entry: the mode chip's
@@ -51,6 +54,13 @@ function permissionModeLabel(mode: PermissionMode): string {
  */
 export const POD_TAB_DELETE_TEST_ID = 'pod-tab-delete';
 
+/**
+ * The SETTINGS control: `pod-tab-settings:<podId>`. Present for every Pod in
+ * every status, immediately before Delete. Like the delete id it is local and
+ * stays out of `TEST_IDS`; it collides with nothing for the same reason.
+ */
+export const POD_TAB_SETTINGS_TEST_ID = 'pod-tab-settings';
+
 export interface PodTabProps {
   tab: PodTabVm;
   index: number;
@@ -64,6 +74,11 @@ export interface PodTabProps {
    * route to it.
    */
   onDelete(): void;
+  /**
+   * Asks for this Pod's settings dialog, with the Pod's id. It changes nothing
+   * by itself and does not select the tab; `PodsChrome` owns the dialog.
+   */
+  onSettings(podId: PodId): void;
   /** Keyboard reorder. `delta` is -1 or +1; the bar clamps. */
   onMove(delta: number): void;
   /** Roving focus between tabs, for the unmodified arrow keys. */
@@ -78,14 +93,14 @@ export interface PodTabProps {
  * One Pod bar tab.
  *
  * The tab itself is the `<button>` that selects the Pod, so it is the element
- * that carries `pod-tab:<podId>`; the delete control is a sibling rather than
- * a button nested inside a button.
+ * that carries `pod-tab:<podId>`; the settings and delete controls are
+ * siblings rather than buttons nested inside a button.
  *
  * NO CONTROL HERE STARTS, STOPS OR RECONNECTS THE POD, and selecting a tab
  * opens nothing. A closed Pod is started by its composer's Start or Resume
  * control, `/exit` in the composer stops an open one, and a beached Pod's
  * Reconnect sits in the composer's beached note. The tab offers the same
- * control in every status.
+ * controls in every status.
  */
 export function PodTab({
   tab,
@@ -95,6 +110,7 @@ export function PodTab({
   dropTarget,
   onSelect,
   onDelete,
+  onSettings,
   onMove,
   onFocusSibling,
   onDragStart,
@@ -249,6 +265,23 @@ export function PodTab({
             <span className={a11y.srOnly}> unread events</span>
           </span>
         ) : null}
+      </button>
+
+      <button
+        // Opens the Pod's settings dialog and nothing else: it neither selects
+        // the tab nor changes the Pod. Its name says whose settings they are,
+        // and its glyph is a shape, never a colour.
+        aria-label={`Settings for ${pod.title}`}
+        className={styles.settingsControl}
+        data-testid={testId(POD_TAB_SETTINGS_TEST_ID, pod.id)}
+        onClick={() => {
+          onSettings(pod.id);
+        }}
+        type="button"
+      >
+        <span aria-hidden="true" data-icon="settings">
+          {GEAR}
+        </span>
       </button>
 
       <button

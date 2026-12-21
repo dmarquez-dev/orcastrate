@@ -1,0 +1,12 @@
+/*
+ * The Pod settings dialog draws its overlay and frame with the New Pod
+ * dialog's `.scrim` and `.dialog`, so this module declares no full-window
+ * rule. It holds only what that dialog has no rule for.
+ */
+
+/* The next-start note, quieter than the form above it. */
+.note {
+  margin: 0;
+  color: var(--oc-fg-muted);
+  font-size: var(--oc-text-sm);
+}

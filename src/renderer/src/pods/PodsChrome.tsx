@@ -5,9 +5,11 @@ import type { ActionResult } from '../contracts/renderer-state';
 import { useNotify } from '../notifications';
 import { useAutoModeSupport, usePods, useWorkspaceActions } from '../state';
 import type { NewPodDraft } from '../contracts/renderer-view';
+import type { BackendFormRequest } from './backend-form-state';
 import { DeletePodDialog } from './DeletePodDialog';
 import { NewPodDialog } from './NewPodDialog';
 import { PodBarPanel } from './PodBarPanel';
+import { PodSettingsDialog } from './PodSettingsDialog';
 import styles from './PodsChrome.module.css';
 
 /**
@@ -24,18 +26,18 @@ export interface PodsChromeProps {
 }
 
 /**
- * Connects the Pod bar and the two dialogs to the state layer.
+ * Connects the Pod bar and the three dialogs to the state layer.
  *
- * This is the only file in T4 that touches `renderer-state`'s hooks on the Pod
- * side; `PodBar`, `PodTab`, `NewPodDialog` and `DeletePodDialog` below it are
- * presentational and take data and callbacks. Nothing here reaches the preload
+ * This is the only file that touches `renderer-state`'s hooks on the Pod
+ * side; `PodBar`, `PodTab`, `NewPodDialog`, `DeletePodDialog` and
+ * `PodSettingsDialog` below it are presentational and take data and callbacks. Nothing here reaches the preload
  * bridge — the state layer is its only caller (spec, definition-of-done 16).
  *
  * OUTCOMES GO TO THE NOTIFICATION REGION. The list, create, delete and reorder
  * outcomes are raised here through `useNotify()`. The region owns
  * those messages; nothing here keeps a copy, and the header renders no alert
- * element of its own. Create and delete FAILURES are the exception: they stay
- * inline in their dialogs, where the user acted.
+ * element of its own. Create, delete and settings FAILURES are the exception:
+ * they stay inline in their dialogs, where the user acted.
  *
  * Stopping and reconnecting a Pod are not the bar's: no tab control does
  * either. Their outcomes are raised by `usePodStop` and `usePodReconnect`
@@ -90,6 +92,16 @@ export function PodsChrome({
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [deletedAnyway, setDeletedAnyway] = useState(false);
+
+  /*
+   * The settings dialog's state. Like `pendingDelete`, `settingsPod` holds the
+   * POD ITSELF as it was when its settings button was pressed: the form is
+   * prefilled from it, its stored secret names decide what Save clears, and
+   * the saved notice names it.
+   */
+  const [settingsPod, setSettingsPod] = useState<Pod | null>(null);
+  const [savingSettings, setSavingSettings] = useState(false);
+  const [settingsError, setSettingsError] = useState<string | null>(null);
 
   function handleSelect(podId: PodId): void {
     actions.setActivePod(podId);
@@ -163,6 +175,56 @@ export function PodsChrome({
     });
   }
 
+  /** Opens a Pod's settings. Nothing is sent until the dialog's Save. */
+  function handleRequestSettings(podId: PodId): void {
+    const tab = pods.value.find((candidate) => candidate.pod.id === podId);
+    if (tab === undefined) return;
+    setSettingsError(null);
+    setSettingsPod(tab.pod);
+  }
+
+  function handleCancelSettings(): void {
+    setSettingsError(null);
+    setSettingsPod(null);
+  }
+
+  /**
+   * The settings dialog's Save. The overrides and the model are always sent;
+   * the secrets only when at least one changes, so a save that touches no
+   * secret sends no `secrets` key at all.
+   *
+   * On failure the dialog stays open with the user's input and main's message
+   * verbatim; on success it closes and the outcome goes to the notification
+   * region. Every change applies at the Pod's next start.
+   */
+  function handleSaveSettings(request: BackendFormRequest): void {
+    const pod = settingsPod;
+    if (pod === null) return;
+    setSavingSettings(true);
+    setSettingsError(null);
+    const secretsChange = Object.keys(request.secrets).length > 0;
+    void actions
+      .updatePod({
+        podId: pod.id,
+        envOverrides: request.envOverrides,
+        model: request.model,
+        ...(secretsChange ? { secrets: request.secrets } : {}),
+      })
+      .then((result) => {
+        setSavingSettings(false);
+        if (!result.ok) {
+          setSettingsError(result.error.message);
+          return;
+        }
+        setSettingsPod(null);
+        notifier.notify({
+          kind: 'success',
+          message: `Pod settings saved: ${pod.title}`,
+          key: 'pod-settings',
+        });
+      });
+  }
+
   function handleNewPod(): void {
     setCreateError(null);
     onRequestNewPod();
@@ -181,10 +243,14 @@ export function PodsChrome({
    * The error path is therefore create-failure ALONE. It used to fold in an
    * open failure too, which reported a spawn error as a failed create for a Pod
    * that had in fact been created.
+   *
+   * The model and the secrets are sent only when there is one, so a create
+   * with neither sends exactly the request it always has.
    */
   function handleCreate(draft: NewPodDraft): void {
     setCreateError(null);
     setSubmitting(true);
+    const hasSecret = Object.keys(draft.secrets).length > 0;
     // Actions resolve and never reject (frozen `renderer-state.ts`), so this
     // deliberately has no `catch`.
     void actions
@@ -193,6 +259,8 @@ export function PodsChrome({
         cwd: draft.cwd,
         permissionMode: draft.permissionMode,
         envOverrides: draft.envOverrides,
+        ...(draft.model !== null ? { model: draft.model } : {}),
+        ...(hasSecret ? { secrets: draft.secrets } : {}),
       })
       .then((result) => {
         setSubmitting(false);
@@ -223,6 +291,7 @@ export function PodsChrome({
         onDelete={handleRequestDelete}
         onNewPod={handleNewPod}
         onSelect={handleSelect}
+        onSettings={handleRequestSettings}
         reorderPods={handleReorder}
         tabs={pods.value}
       />
@@ -253,6 +322,20 @@ export function PodsChrome({
         podDeleted={deletedAnyway}
         submitting={deleting}
       />
+
+      {/* Mounted only while open, and keyed by the Pod, so each opening
+          prefills a fresh form from the Pod it is for. */}
+      {settingsPod === null ? null : (
+        <PodSettingsDialog
+          error={settingsError}
+          fallbackFocusRef={chromeRef}
+          key={settingsPod.id}
+          onCancel={handleCancelSettings}
+          onSave={handleSaveSettings}
+          pod={settingsPod}
+          submitting={savingSettings}
+        />
+      )}
     </div>
   );
 }

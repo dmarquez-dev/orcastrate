@@ -13,7 +13,7 @@ import {
 import { statusToken, testId } from '../shell/contract-runtime';
 import { PodBar } from './PodBar';
 import styles from './PodBar.module.css';
-import { POD_TAB_DELETE_TEST_ID } from './PodTab';
+import { POD_TAB_DELETE_TEST_ID, POD_TAB_SETTINGS_TEST_ID } from './PodTab';
 import { renderedPodIds, tabVm } from './test-fixtures';
 
 // Imported for its `afterEach(cleanup)` side effect (`vitest.config.ts` sets
@@ -28,17 +28,19 @@ function renderBar(
   const onSelect = vi.fn();
   const onNewPod = vi.fn();
   const onDelete = vi.fn();
+  const onSettings = vi.fn();
   const result = render(
     <PodBar
       onDelete={onDelete}
       onNewPod={onNewPod}
       onReorder={onReorder}
       onSelect={onSelect}
+      onSettings={onSettings}
       tabs={tabs}
       {...overrides}
     />,
   );
-  return { ...result, onReorder, onSelect, onNewPod, onDelete };
+  return { ...result, onReorder, onSelect, onNewPod, onDelete, onSettings };
 }
 
 const THREE = [
@@ -200,6 +202,20 @@ describe('PodBar', () => {
     fireEvent.click(screen.getByTestId(`${POD_TAB_DELETE_TEST_ID}:a`));
 
     expect(onDelete.mock.calls).toEqual([['b'], ['a']]);
+  });
+
+  it('wires the settings control on each row to its own Pod, and selects and deletes nothing', () => {
+    const { onSettings, onSelect, onDelete } = renderBar([
+      tabVm({ id: 'a', title: 'Alpha', status: 'closed', opened: false }),
+      tabVm({ id: 'b', title: 'Bravo', status: 'running' }),
+    ]);
+
+    fireEvent.click(screen.getByTestId(testId(POD_TAB_SETTINGS_TEST_ID, 'b')));
+    fireEvent.click(screen.getByTestId(testId(POD_TAB_SETTINGS_TEST_ID, 'a')));
+
+    expect(onSettings.mock.calls).toEqual([['b'], ['a']]);
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(onDelete).not.toHaveBeenCalled();
   });
 
   it('offers no start, stop or reconnect control on any row', () => {

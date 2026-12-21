@@ -21,15 +21,23 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { PodStatus } from '@shared/contracts/events';
 import { statusToken } from '../shell/contract-runtime';
-import { PodTab, POD_TAB_DELETE_TEST_ID, type PodTabProps } from './PodTab';
+import { PodTab, POD_TAB_DELETE_TEST_ID, POD_TAB_SETTINGS_TEST_ID, type PodTabProps } from './PodTab';
 import { tabVm, type TabOverrides } from './test-fixtures';
 
 // Imported for its `afterEach(cleanup)` side effect.
 import '../test-utils';
 
+/**
+ * The settings control's test id for Pod `a`, spelled out rather than built
+ * from the exported constant, so a constant that went blank or changed cannot
+ * pass by building the same wrong id on both sides.
+ */
+const SETTINGS_A = 'pod-tab-settings:a';
+
 function renderTab(overrides: TabOverrides, props: Partial<PodTabProps> = {}) {
   const onSelect = vi.fn();
   const onDelete = vi.fn();
+  const onSettings = vi.fn();
   const full: PodTabProps = {
     tab: tabVm(overrides),
     index: 0,
@@ -38,6 +46,7 @@ function renderTab(overrides: TabOverrides, props: Partial<PodTabProps> = {}) {
     dropTarget: false,
     onSelect,
     onDelete,
+    onSettings,
     onMove: vi.fn(),
     onFocusSibling: vi.fn(),
     onDragStart: vi.fn(),
@@ -52,7 +61,7 @@ function renderTab(overrides: TabOverrides, props: Partial<PodTabProps> = {}) {
       <PodTab {...full} />
     </ul>,
   );
-  return { ...result, onSelect, onDelete, props: full };
+  return { ...result, onSelect, onDelete, onSettings, props: full };
 }
 
 const CLOSED: TabOverrides = { id: 'a', title: 'Alpha', status: 'closed', opened: false };
@@ -128,9 +137,64 @@ describe('the tab offers no control that opens, stops or reconnects the Pod', ()
       within(item).queryAllByRole('button', { name: /^(Open|Stop|Reconnect) / }),
     ).toEqual([]);
 
-    // Exactly the tab button and Delete, and nothing else.
+    // Exactly the tab button, Settings and Delete, and nothing else.
+    const settings = screen.getByTestId(SETTINGS_A);
     const del = screen.getByTestId(`${POD_TAB_DELETE_TEST_ID}:a`);
-    expect(within(item).getAllByRole('button')).toEqual([tab, del]);
+    expect(within(item).getAllByRole('button')).toEqual([tab, settings, del]);
+  });
+});
+
+describe('the Settings control', () => {
+  it('exports the settings test id base the tests spell out', () => {
+    expect(POD_TAB_SETTINGS_TEST_ID).toBe('pod-tab-settings');
+  });
+
+  it('is a type="button" named Settings for <title>, with its test id and an aria-hidden settings glyph', () => {
+    renderTab(CLOSED);
+    const settings = screen.getByTestId(SETTINGS_A);
+
+    expect(settings.tagName).toBe('BUTTON');
+    expect(settings.getAttribute('type')).toBe('button');
+    expect(screen.getByRole('button', { name: 'Settings for Alpha' })).toBe(settings);
+
+    // The glyph is a shape for the eye, hidden from assistive technology; the
+    // name above is what a screen reader gets.
+    const glyph = settings.querySelector('[data-icon]');
+    expect(glyph?.getAttribute('data-icon')).toBe('settings');
+    expect(glyph?.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it("sits immediately before Delete, outside the tab's select button", () => {
+    renderTab(CLOSED);
+    const tab = screen.getByTestId('pod-tab:a');
+    const settings = screen.getByTestId(SETTINGS_A);
+    const del = screen.getByTestId(`${POD_TAB_DELETE_TEST_ID}:a`);
+
+    expect(del.previousElementSibling).toBe(settings);
+    expect(tab.contains(settings)).toBe(false);
+    // Positive control for the containment query: the tab does contain its
+    // own title.
+    expect(tab.contains(screen.getByText('Alpha'))).toBe(true);
+  });
+
+  it.each(ALL_STATUSES)('is offered for a $status Pod', ({ status, opened }) => {
+    renderTab({ id: 'a', title: 'Alpha', status, opened });
+    const item = tabItem();
+
+    const found = [...item.querySelectorAll<HTMLElement>('[data-testid^="pod-tab-settings:"]')];
+    expect(found).toHaveLength(1);
+    expect(found[0]?.getAttribute('data-testid')).toBe(SETTINGS_A);
+    expect(within(item).getAllByRole('button', { name: 'Settings for Alpha' })).toEqual(found);
+  });
+
+  it('reports the Pod id through onSettings when pressed, and does not select the tab', async () => {
+    const user = userEvent.setup();
+    const { onSettings, onSelect, onDelete } = renderTab(OPEN);
+    await user.click(screen.getByTestId(SETTINGS_A));
+
+    expect(onSettings.mock.calls).toEqual([['a']]);
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(onDelete).not.toHaveBeenCalled();
   });
 });
 
