@@ -1,0 +1,102 @@
+{
+  "session": "20261221-1908-pod-model-backend",
+  "updatedAt": "2026-12-21T23:19:39Z",
+  "worktree": "C:/Users/dmarq/Development/Repos/orcastrate/.claude-worktrees/20261221-1908-pod-model-backend",
+  "branch": "feat/pod-model-backend",
+  "verification": [
+    {
+      "command": "npm --prefix <worktree> run typecheck",
+      "runnable": true,
+      "probe": "typecheck:node and typecheck:web each ran tsc --noEmit with no diagnostics, exit=0"
+    },
+    {
+      "command": "npm --prefix <worktree> test",
+      "runnable": true,
+      "probe": "Test Files  215 passed (215) / Tests  3596 passed (3596), exit=0; RUN line names the worktree"
+    }
+  ],
+  "tasks": [
+    { "id": "T1", "status": "done", "model": "opus", "startRef": "0e2751882bdc64abccc66cede26d4f625a218fba", "revisionRounds": 0, "commit": "d3863e5" },
+    { "id": "T2", "status": "done", "model": "opus", "startRef": "d3863e57eb8c71d5d75e4bdc19ff69cd528af355", "revisionRounds": 0, "commit": "d3aaa98" },
+    { "id": "T3", "status": "done", "model": "opus", "startRef": "d3aaa981cd087ce20bdb251f1dac949db2d05050", "revisionRounds": 0, "commit": "32f1820" },
+    { "id": "T4", "status": "done", "model": "opus", "startRef": "d3863e57eb8c71d5d75e4bdc19ff69cd528af355", "revisionRounds": 0, "commit": "2cfecdf" },
+    { "id": "T5", "status": "done", "model": "opus", "startRef": "d3aaa981cd087ce20bdb251f1dac949db2d05050", "revisionRounds": 0, "commit": "6e41eea" },
+    { "id": "T6", "status": "done", "model": "opus", "startRef": "0e2751882bdc64abccc66cede26d4f625a218fba", "revisionRounds": 1, "commit": "1fb6f83", "note": "Gate 3 fix-now, revision round 1 (commit 1fb6f83, after 58fb139): the design spec's startup-sweep sentence in section 4.2 now states C4 §6's three outcomes." },
+    { "id": "T7", "status": "done", "model": "opus", "startRef": "32f1820d5efa798ed1aba408da539396f4007ba5", "revisionRounds": 0, "commit": "9083873" }
+  ],
+  "escalations": [
+    {
+      "id": "E1",
+      "question": "How far to keep an auth token out of the plain-JSON env_overrides column?",
+      "reason": "ambiguous",
+      "resolved": true,
+      "answer": "Option 1: encrypt the token with Electron safeStorage in its own column. The renderer never receives the token back; at most it learns whether one is set. (Asked at Gate 1, 2026-12-21.)",
+      "options": [
+        {
+          "summary": "Encrypt the token with Electron safeStorage in its own column, and never send it back to the renderer",
+          "rationale": "Keeps the credential out of the plain-JSON env_overrides column and out of the renderer process entirely.",
+          "evidence": { "kind": "repo", "sources": ["src/main/pod/options.ts", "src/main/ipc/validate.ts"] }
+        },
+        {
+          "summary": "Ship without protection, and file token storage as a backlog row",
+          "rationale": "Smallest change; leaves the token in plain JSON in the profile database.",
+          "evidence": { "kind": "judgment" }
+        },
+        {
+          "summary": "Store no token at all",
+          "rationale": "Avoids storing a secret, at the cost of the token-based backends being unusable from the form.",
+          "evidence": { "kind": "judgment" }
+        }
+      ]
+    },
+    {
+      "id": "E2",
+      "question": "What to do about automated downloadable builds on merge to main?",
+      "reason": "ambiguous",
+      "resolved": true,
+      "answer": "Asked with three options (file a backlog row at this session's Gate 3; drop L33 and build CI instead; leave it). The user chose to file a backlog row at this session's Gate 3, scoped for its own session; the deferred row's wording is recorded as this escalation's one option to carry at Gate 3. (Asked at Gate 1, 2026-12-21.)",
+      "options": [
+        {
+          "summary": "Automated downloadable builds: add a GitHub Actions workflow that runs on each push to `main` (a merged PR). It runs the typecheck, the test suite, and `electron-builder` for Windows, using the NSIS target already in `electron-builder.yml`, and publishes the installer as a download (a workflow artifact or a GitHub Release). At `0e27518` there is no `.github/` directory, and `build:unpack` runs only `electron-builder --dir`. This needs its own session to decide: artifact or Release, versioning, code signing (an unsigned NSIS installer triggers SmartScreen), and whether `better-sqlite3`'s unpacked native module builds on a hosted Windows runner.",
+          "rationale": "The user deferred this work at Gate 1 to its own session; this is the backlog row to append at Gate 3.",
+          "evidence": { "kind": "repo", "sources": ["electron-builder.yml", "package.json"] }
+        }
+      ]
+    },
+    {
+      "id": "E3",
+      "taskId": "T2",
+      "question": "T2's last criterion says every new test not covered by a named injection is shown able to fail 'by a red step'. The NOT_FOUND test (pod-model-secrets.test.ts:164) checks behaviour that already existed at base, so no red step is possible for it; it and the v10 fixture test (migration-11.test.ts:142) were shown able to fail by injected defects instead. T3 and T5 carry the same sentence. Amend the wording, or hold the letter?",
+      "reason": "expensive-to-reverse",
+      "resolved": true,
+      "answer": "Amend wording: the injection-protocol criterion of T2, T3 and T5 now reads 'by a red step or by an injected defect', as the cited test discipline says. Asked during implement, 2026-12-21; recorded as amendment A1.",
+      "options": [
+        {
+          "summary": "Amend the injection-protocol criterion of T2, T3 and T5 to read 'by a red step or by an injected defect', as the test discipline it cites already says",
+          "rationale": "The criterion cites the test discipline's Coverage rule, which accepts either demonstration; an injection is the only way to show a test of pre-existing behaviour can fail. Amending T3 and T5 too keeps the same trap from recurring.",
+          "evidence": { "kind": "repo", "sources": [".sir/sessions/20261221-1908-pod-model-backend/disciplines/test.md", "tests/unit/store/pod-model-secrets.test.ts"] }
+        },
+        {
+          "summary": "Keep the letter: record T2's last criterion as not met for those two tests at Gate 3, and change nothing",
+          "rationale": "The criterion stays as signed; the gap is reported rather than reworded. No code change can meet it for the NOT_FOUND test.",
+          "evidence": { "kind": "judgment" }
+        }
+      ]
+    }
+  ],
+  "amendments": [
+    {
+      "id": "A1",
+      "escalation": "E3",
+      "artifact": "manifest.json",
+      "before": "T2, T3 and T5 injection-protocol criterion: 'Every other new test is shown able to fail by a red step.'",
+      "after": "T2, T3 and T5 injection-protocol criterion: 'Every other new test is shown able to fail by a red step or by an injected defect.'",
+      "inFlight": ["T3", "T5"]
+    }
+  ],
+  "metrics": {
+    "userInteractions": 4,
+    "escalationsRaised": 3,
+    "reviewRounds": 1
+  }
+}
