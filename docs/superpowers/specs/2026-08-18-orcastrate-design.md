@@ -135,11 +135,59 @@ Per-Pod options:
   inherited one. `PodRunner` must therefore pass
   `{ ...process.env, ...envOverrides }`, or the Pod's `claude` process launches
   with no `PATH` and nothing else it inherits today. This is the extension point
-  for pointing a Pod at an alternate model backend (`ANTHROPIC_BASE_URL` /
-  `ANTHROPIC_AUTH_TOKEN`, or the Bedrock/Vertex flags). The New Pod dialog
-  lets the user set a Pod's environment overrides when the Pod is created, as
-  name/value rows under "Environment overrides (optional)". Nothing in the UI
-  edits a Pod's environment overrides after the Pod is created (see Backlog).
+  for pointing a Pod at an alternate model backend. The New Pod dialog sets a
+  Pod's environment overrides when the Pod is created, and a Pod settings
+  dialog, opened from the settings button on the Pod's tab (section 5.1), edits
+  them after creation. A change takes effect at the Pod's next session start;
+  nothing is applied to a session that is already running, and the dialog says
+  so. Both dialogs show the same backend form, built from the four backends
+  that `src/shared/pod-backend.ts` defines:
+  - **Anthropic** sets no variable, so the Claude Code login applies. An
+    optional API key is stored as the secret `ANTHROPIC_API_KEY`.
+  - **Amazon Bedrock** sets `CLAUDE_CODE_USE_BEDROCK=1` and `AWS_REGION`
+    (required), and optionally `AWS_PROFILE` (empty uses the default AWS
+    credentials) and the secret `AWS_BEARER_TOKEN_BEDROCK` (a Bedrock API key).
+  - **Google Vertex AI** sets `CLAUDE_CODE_USE_VERTEX=1` and
+    `ANTHROPIC_VERTEX_PROJECT_ID` (required), and optionally `CLOUD_ML_REGION`
+    (empty uses the Claude Code default region).
+  - **Custom base URL** sets `ANTHROPIC_BASE_URL` (required), and optionally
+    the secret `ANTHROPIC_AUTH_TOKEN`.
+
+  Any other variable is a raw name/value row under "Other environment
+  variables (optional)". A Pod's stored overrides read as Bedrock if
+  `CLAUDE_CODE_USE_BEDROCK` is set, else Vertex if `CLAUDE_CODE_USE_VERTEX` is
+  set, else custom if `ANTHROPIC_BASE_URL` is set, else Anthropic; Bedrock is
+  read before Vertex because the CLI's own provider check reads them in that
+  order. That is the backend the settings dialog opens on, with the rest of
+  the overrides as raw rows. Choosing another backend removes the previous
+  backend's variables and its secret.
+
+  **Secrets.** `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` and
+  `AWS_BEARER_TOKEN_BEDROCK` are protected names, and no request writes one
+  into a Pod's `envOverrides`: `pods.create` and `pods.update` refuse an
+  override key that spells one, in any letter case, with `INVALID_ARGUMENT`,
+  and take the three instead as `secrets`. Main encrypts each with Electron's
+  `safeStorage`, through the cipher in `src/main/pod-manager/secret-cipher.ts`
+  that `src/main/index.ts` binds to it, and stores only the ciphertext
+  (section 4.4). When encryption is unavailable, a request that sets a secret
+  is refused with `UNSUPPORTED` and nothing is written. No secret value reaches
+  the renderer: the `Pod` it receives carries only `secretNames`, the names
+  that are set, and the settings dialog shows a set secret as set, without its
+  value, to be replaced or cleared. When a Pod's session starts, main decrypts
+  its secrets and applies them after `process.env` and the Pod's overrides, so
+  the environment is `process.env`, then the overrides, then the secrets, and a
+  secret wins over a same-named variable in either. A Pod whose stored secret cannot be decrypted
+  does not start: it is marked **Beached** with a message naming the secret,
+  and the CLI is never launched without it. A token that an earlier version
+  kept as a raw override is moved at startup: any protected name still in a
+  Pod's stored overrides is encrypted into the secret store and removed from
+  the overrides when encryption is available, and is otherwise left as it is
+  with a warning logged.
+- `model` — the Pod's model, from the Model field of the same form. It is
+  passed as the SDK's `Options.model` only when set. An empty Model field
+  stores no model, and the SDK options then carry no `model` key at all, so
+  the CLI default applies. The field is free text, and like the overrides, a
+  change takes effect at the Pod's next session start.
 - `forwardSubagentText: true` — required, and typed as a required literal. With
   it unset the CLI forwards a sub-agent's `tool_use` and `tool_result` blocks
   but none of its text or thinking, so every Calf lane renders empty of prose.
@@ -212,10 +260,21 @@ SQLite in Electron `userData`.
 
 - `pods` — id, title, cwd, cc_session_id, permission_mode, env_overrides (JSON),
   tab_order, created_at, last_active_at, status.
+- `pod_models` — pod_id, model. One model per Pod, at most one row; no row
+  means the Pod has no model and the CLI default applies.
+- `pod_secrets` — pod_id, name, ciphertext (BLOB). One ciphertext per Pod and
+  protected name, as `safeStorage` produced it; no plaintext is written to it.
 - `lanes` — id, pod_id, kind (`matriarch` | `calf`), tool_use_id, **agent_id**,
   **parent_lane_id**, **depth**, subagent_type, description, status, started_at,
   ended_at.
 - `events` — id, pod_id, lane_id, seq, type, payload (JSON), created_at.
+
+`pod_models` and `pod_secrets` are deleted with their Pod, by `ON DELETE
+CASCADE` on `pod_id`. They are child tables rather than `pods` columns because
+every rebuild of `pods` lists every column it carries, and a child table is
+untouched by one. Neither is read by the renderer: a Pod crosses IPC with its
+model and the names in `pod_secrets`, never a ciphertext or a value
+(section 4.2).
 
 `parent_lane_id` and `depth` are in the first migration because routing is a
 tree (section 4.3); a flat lanes table cannot represent a Calf that dispatched.
@@ -229,7 +288,7 @@ returns. Capturing it later would require a schema migration and a re-parse of
 stored events, so it is recorded from the first migration. Stop and Steer
 address a Calf by it (section 5.3).
 
-Enumerated states, so the two tables agree with the lexicon:
+Enumerated states, so the `pods` and `lanes` tables agree with the lexicon:
 
 - Pod status: `closed` | `idle` | `running` | `waiting` (on user input or a
   permission decision) | `beached`. Five values, because `idle` used to mean two
@@ -275,8 +334,14 @@ Three regions:
 
 - **Pod bar** (top) — one tab per Pod showing the user-supplied title and a
   status indicator. Drag to reorder. `+` opens the New Pod dialog: title,
-  working-directory picker, permission mode, optional env overrides. The title is
-  Orcastrate's alone and is never sent to Claude Code.
+  working-directory picker, permission mode, a Backend choice showing that
+  backend's fields, a Model field (empty means the Claude Code default model),
+  and raw name/value rows for any other environment variable (section 4.2).
+  Each tab also carries a settings button, beside its Delete control and named
+  `Settings for <title>`, which opens that Pod's settings dialog: the same
+  backend choice, model field and raw rows, prefilled from the Pod. The dialog
+  does not edit the title or the permission mode. The title is Orcastrate's
+  alone and is never sent to Claude Code.
 - **Lane rail** (left, within the active Pod) — Matriarch pinned at top, Calves
   beneath. Each row shows agent type, description, status, elapsed time, and an
   unread indicator. A list rather than a second row of tabs: nesting tabs inside
@@ -509,15 +574,18 @@ No end-to-end harness in MVP.
 1. Adopting sessions started from the terminal by scanning `~/.claude/projects/`.
 2. Full config manager: MCP server management, hooks builder, agent/skill
    browsing.
-3. Per-Pod alternate model backend UI. The New Pod dialog already lets the user
-   set a Pod's environment overrides at creation, as raw name/value pairs.
-   Editing an existing Pod's environment overrides after creation is deferred:
-   `pods.update` accepts `envOverrides`, but no renderer surface sends it. Also
-   deferred: a backend-shaped form that chooses Anthropic, Bedrock, Vertex or a
-   custom base URL rather than asking for variable names, and a per-Pod model
-   choice (the SDK options built for a Pod pass no `model`). An auth token set
-   through the overrides is stored as plain JSON in the Pod's record
-   (`env_overrides` in `pods`); storing it any other way is deferred.
+3. Per-Pod model backend, beyond what has shipped. The backend form in the New
+   Pod dialog and the Pod settings dialog, the per-Pod model and encrypted
+   secrets are described in section 4.2. What remains deferred: a live model
+   change, since there is no `Query.setModel` call and a change takes effect at
+   the Pod's next session start; Microsoft Foundry and the CLI's other
+   providers (Claude Platform on AWS or Google Cloud, Mantle, a gateway);
+   unsetting a backend switch inherited from the app's own environment, since
+   overrides are merged over `process.env` and the form cannot remove an
+   inherited variable; Bedrock access-key pairs and a Vertex service-account
+   key file in the form, which can still be set as raw rows, unprotected; a
+   model picker fed from the CLI's model list, since the Model field is free
+   text; and editing a Pod's title or permission mode in the settings dialog.
 4. Raw terminal pane per lane. Declined on 2026-11-05, not deferred.
 5. macOS and Linux validation.
 6. A send to a Calf that does not go through the Matriarch. Two parts of Calf
