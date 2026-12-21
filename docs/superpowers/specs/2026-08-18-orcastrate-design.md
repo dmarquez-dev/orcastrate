@@ -136,8 +136,10 @@ Per-Pod options:
   `{ ...process.env, ...envOverrides }`, or the Pod's `claude` process launches
   with no `PATH` and nothing else it inherits today. This is the extension point
   for pointing a Pod at an alternate model backend (`ANTHROPIC_BASE_URL` /
-  `ANTHROPIC_AUTH_TOKEN`, or the Bedrock/Vertex flags). MVP plumbs the
-  overrides; no UI surfaces them (see Backlog).
+  `ANTHROPIC_AUTH_TOKEN`, or the Bedrock/Vertex flags). The New Pod dialog
+  lets the user set a Pod's environment overrides when the Pod is created, as
+  name/value rows under "Environment overrides (optional)". Nothing in the UI
+  edits a Pod's environment overrides after the Pod is created (see Backlog).
 - `forwardSubagentText: true` — required, and typed as a required literal. With
   it unset the CLI forwards a sub-agent's `tool_use` and `tool_result` blocks
   but none of its text or thinking, so every Calf lane renders empty of prose.
@@ -502,14 +504,21 @@ No end-to-end harness in MVP.
 6. Beachcomber cleanup panel.
 7. Helm settings editor.
 
-**Backlog (explicitly deferred):**
+**Backlog (deferred, except where an item is marked declined):**
 
 1. Adopting sessions started from the terminal by scanning `~/.claude/projects/`.
 2. Full config manager: MCP server management, hooks builder, agent/skill
    browsing.
-3. Per-Pod alternate model backend UI — the env plumbing exists in MVP; only the
-   configuration surface is deferred.
-4. Raw terminal pane per lane.
+3. Per-Pod alternate model backend UI. The New Pod dialog already lets the user
+   set a Pod's environment overrides at creation, as raw name/value pairs.
+   Editing an existing Pod's environment overrides after creation is deferred:
+   `pods.update` accepts `envOverrides`, but no renderer surface sends it. Also
+   deferred: a backend-shaped form that chooses Anthropic, Bedrock, Vertex or a
+   custom base URL rather than asking for variable names, and a per-Pod model
+   choice (the SDK options built for a Pod pass no `model`). An auth token set
+   through the overrides is stored as plain JSON in the Pod's record
+   (`env_overrides` in `pods`); storing it any other way is deferred.
+4. Raw terminal pane per lane. Declined on 2026-11-05, not deferred.
 5. macOS and Linux validation.
 6. A send to a Calf that does not go through the Matriarch. Two parts of Calf
    control have shipped (section 5.3): a host-issued stop, through the SDK's
@@ -519,6 +528,7 @@ No end-to-end harness in MVP.
    puts text into a Calf, so a direct send would need one, and it would still
    need its own answer for how a user-authored message reaches an agent without
    becoming that agent's permission consent (section 5.3, Security constraint).
+   Slash commands for a Calf lane depend on that same direct send.
 7. Pod-to-Pod messaging. Claude Code routes cross-session messages through a
    local daemon (`~/.claude/daemon/`) holding a session roster and per-session
    named-pipe sockets with auth tokens. The protocol is undocumented and
