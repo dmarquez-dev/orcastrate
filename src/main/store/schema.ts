@@ -1132,6 +1132,72 @@ CREATE TABLE pod_terminal_slash_commands (
 `;
 
 /**
+ * Migration 11 - add the tables `pod_models` and `pod_secrets`.
+ *
+ * `pod_models` holds at most one row per Pod (`pod_id` is its primary key):
+ * that Pod's model, the string its session passes as the SDK's
+ * `Options.model`. A Pod with no row has no model, and the CLI default
+ * applies.
+ *
+ * `pod_secrets` holds at most one row per Pod and variable name (its primary
+ * key is `(pod_id, name)`): that secret's `ciphertext`, as main's injected
+ * cipher produced it. No plaintext is ever written to it. The column is a
+ * STRICT BLOB, so a TEXT value is refused.
+ *
+ * WHY TABLES AND NOT `pods` COLUMNS. As migration 10 explains, `pods` has been
+ * rebuilt by create-copy-drop-rename four times, and every such rebuild lists
+ * every column it carries; a column here would be one more that every future
+ * rebuild must carry. A child table is untouched by a `pods` rebuild.
+ *
+ * DELETION GOES WITH THE POD. Each table's `pod_id` references `pods(id)` ON
+ * DELETE CASCADE, which `SqliteEventStore` arms with `PRAGMA foreign_keys = ON`
+ * in its constructor, so deleting a Pod deletes its model and its secrets. No
+ * code path deletes these rows by hand on a Pod delete.
+ *
+ * NO SEPARATE INDEX. Each primary key's automatic index
+ * (`sqlite_autoindex_pod_models_1`, `sqlite_autoindex_pod_secrets_1`) leads
+ * with `pod_id`, the foreign-key column: it serves the child lookup SQLite
+ * makes on `DELETE FROM pods`, and every store query, each of which looks rows
+ * up by `pod_id`. A second index on the same column would cost every write and
+ * serve no query.
+ *
+ * The keys and the foreign keys are named with explicit `CONSTRAINT` clauses,
+ * on the precedent of migrations 5 and 10, so a failure message identifies
+ * them.
+ *
+ * SHAPE ONLY. Both tables start empty: no `pods`, `lanes`, `events` or
+ * `pod_terminal_slash_commands` row is written. Moving a plaintext token out
+ * of `pods.env_overrides` is not this migration's job: it needs the cipher,
+ * which a migration does not have, and it runs in main at startup. Shape
+ * changes and data changes stay in separate migrations so a failure is
+ * possible to isolate.
+ *
+ * NOT REVERSIBLE. Consistent with the file docblock, there is no `down` path;
+ * a downgrade discards the database file. Dropping the tables would discard
+ * every stored model and secret, and no earlier schema has anywhere to hold
+ * one.
+ *
+ * The template interpolates nothing and carries no SQL comment; this docblock
+ * is where the rationale lives.
+ */
+const MIGRATION_11 = `
+CREATE TABLE pod_models (
+  pod_id TEXT NOT NULL
+    CONSTRAINT pk_pod_models PRIMARY KEY
+    CONSTRAINT fk_pod_models_pod_id REFERENCES pods(id) ON DELETE CASCADE,
+  model  TEXT NOT NULL
+) STRICT;
+
+CREATE TABLE pod_secrets (
+  pod_id     TEXT NOT NULL
+    CONSTRAINT fk_pod_secrets_pod_id REFERENCES pods(id) ON DELETE CASCADE,
+  name       TEXT NOT NULL,
+  ciphertext BLOB NOT NULL,
+  CONSTRAINT pk_pod_secrets PRIMARY KEY (pod_id, name)
+) STRICT;
+`;
+
+/**
  * Ordered, forward-only. Append new entries; never edit a shipped one.
  * `CURRENT_SCHEMA_VERSION` is the highest version this build understands.
  */
@@ -1146,6 +1212,7 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 8, sql: MIGRATION_8 },
   { version: 9, sql: MIGRATION_9 },
   { version: 10, sql: MIGRATION_10 },
+  { version: 11, sql: MIGRATION_11 },
 ];
 
 export const CURRENT_SCHEMA_VERSION: number = MIGRATIONS.reduce(

@@ -11,6 +11,8 @@ export interface PodBarPanelProps {
   onSelect(podId: PodId): void;
   /** Ask for the delete confirmation; the connector owns the dialog. */
   onDelete(podId: PodId): void;
+  /** Ask for a Pod's settings dialog; the connector owns that dialog too. */
+  onSettings(podId: PodId): void;
   onNewPod(): void;
   /**
    * Commits a reorder. Resolves and never rejects (frozen `renderer-state.ts`),
@@ -36,6 +38,7 @@ export function PodBarPanel({
   tabs,
   onSelect,
   onDelete,
+  onSettings,
   onNewPod,
   reorderPods,
 }: PodBarPanelProps): JSX.Element {
@@ -79,6 +82,7 @@ export function PodBarPanel({
         onNewPod={onNewPod}
         onReorder={handleReorder}
         onSelect={onSelect}
+        onSettings={onSettings}
         tabs={ordered}
       />
     </div>

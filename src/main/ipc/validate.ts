@@ -31,6 +31,7 @@ import type {
   ReadEventsRequest,
   UpdatePodRequest,
 } from '../../shared/contracts/ipc';
+import { isProtectedName, PROTECTED_NAMES, type ProtectedName } from '../../shared/pod-backend';
 import { ALLOWED_PERMISSION_MODES, isAllowedPermissionMode } from '../pod';
 
 // From the leaf, not `./errors`: this module only RAISES failures, it never
@@ -84,15 +85,86 @@ export function requirePermissionMode(value: unknown): PermissionMode {
   return value;
 }
 
+/**
+ * A protected name is refused in EITHER spelling of its case: Windows
+ * environment names are case-insensitive, so `anthropic_api_key` would reach
+ * the CLI as the API key. Refused rather than dropped, so a typed token is
+ * never discarded without a word; the message names the key as sent and
+ * never its value.
+ */
 function optionalEnvOverrides(value: unknown): Record<string, string> | undefined {
   if (value === undefined) return undefined;
   const record = requireObject(value, 'envOverrides');
   const out: Record<string, string> = {};
   for (const [key, entry] of Object.entries(record)) {
+    if (isProtectedName(key)) {
+      throw invalidArgument(
+        `envOverrides.${key} is a protected name; send it in secrets so it is stored encrypted`,
+      );
+    }
     if (typeof entry !== 'string') {
       throw invalidArgument(`envOverrides.${key} must be a string`);
     }
     out[key] = entry;
+  }
+  return out;
+}
+
+/** Absent: `undefined`. Otherwise null, or a string that is not blank. */
+function optionalModel(value: unknown): string | null | undefined {
+  if (value === undefined || value === null) return value;
+  if (typeof value !== 'string' || value.trim().length === 0) {
+    throw invalidArgument('model must be a non-empty string or null');
+  }
+  return value;
+}
+
+/**
+ * `secrets` keys are matched EXACTLY against the protected names, unlike the
+ * case-insensitive refusal in `optionalEnvOverrides`: a secret is stored and
+ * later read back under its name, so only the canonical spelling is a name.
+ * Every message names the key and never the value.
+ *
+ * `allowNull` is the update form, where null clears a stored secret.
+ */
+function optionalSecrets(
+  value: unknown,
+  allowNull: boolean,
+): Partial<Record<ProtectedName, string | null>> | undefined {
+  if (value === undefined) return undefined;
+  if (!isPlainObject(value)) {
+    throw invalidArgument('secrets must be an object');
+  }
+  const out: Partial<Record<ProtectedName, string | null>> = {};
+  for (const [key, entry] of Object.entries(value)) {
+    const name = PROTECTED_NAMES.find((candidate) => candidate === key);
+    if (name === undefined) {
+      throw invalidArgument(`secrets.${key} is not a protected name`);
+    }
+    if (allowNull && entry === null) {
+      out[name] = null;
+      continue;
+    }
+    if (typeof entry !== 'string' || entry.trim().length === 0) {
+      throw invalidArgument(
+        allowNull
+          ? `secrets.${key} must be a non-empty string or null`
+          : `secrets.${key} must be a non-empty string`,
+      );
+    }
+    out[name] = entry;
+  }
+  return out;
+}
+
+/** The create form: every value a non-blank string, so no null can come back. */
+function optionalCreateSecrets(value: unknown): Partial<Record<ProtectedName, string>> | undefined {
+  const secrets = optionalSecrets(value, false);
+  if (secrets === undefined) return undefined;
+  const out: Partial<Record<ProtectedName, string>> = {};
+  for (const name of PROTECTED_NAMES) {
+    const entry = secrets[name];
+    if (typeof entry === 'string') out[name] = entry;
   }
   return out;
 }
@@ -118,6 +190,10 @@ export function requireCreatePodRequest(value: unknown): CreatePodRequest {
   };
   const env = optionalEnvOverrides(raw['envOverrides']);
   if (env !== undefined) req.envOverrides = env;
+  const model = optionalModel(raw['model']);
+  if (model !== undefined) req.model = model;
+  const secrets = optionalCreateSecrets(raw['secrets']);
+  if (secrets !== undefined) req.secrets = secrets;
   return req;
 }
 
@@ -147,6 +223,10 @@ export function requireUpdatePodRequest(value: unknown): UpdatePodRequest {
   }
   const env = optionalEnvOverrides(raw['envOverrides']);
   if (env !== undefined) req.envOverrides = env;
+  const model = optionalModel(raw['model']);
+  if (model !== undefined) req.model = model;
+  const secrets = optionalSecrets(raw['secrets'], true);
+  if (secrets !== undefined) req.secrets = secrets;
 
   // `cwd` is deliberately absent from UpdatePodRequest (spec 4.2: immutable
   // after creation). Refusing it loudly beats ignoring it silently.

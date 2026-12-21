@@ -4,7 +4,14 @@
  */
 
 export { PodManager } from './pod-manager';
-export type { PodManagerApi, PodManagerDeps } from './pod-manager';
+export type {
+  PlaintextSecretSweep,
+  PlaintextSweepEntry,
+  PodManagerApi,
+  PodManagerDeps,
+} from './pod-manager';
+export { safeStorageCipher, UNAVAILABLE_CIPHER } from './secret-cipher';
+export type { SafeStorageLike, SecretCipher } from './secret-cipher';
 export {
   armPendingEcho,
   suppressEchoedUserPrompts,

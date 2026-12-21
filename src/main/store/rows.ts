@@ -30,6 +30,19 @@ export interface PodRow {
   status: string;
   created_at: string;
   last_active_at: string;
+  /** The Pod's `pod_models.model`, or null when it has no row there (migration 11). */
+  model: string | null;
+  /**
+   * A JSON array of the Pod's `pod_secrets` names, in no particular order;
+   * `[]` when it has none (migration 11). Never a ciphertext.
+   */
+  secret_names: string;
+}
+
+/** A `pod_secrets` row as `getPodSecrets` reads it (migration 11). */
+export interface PodSecretRow {
+  name: string;
+  ciphertext: Uint8Array;
 }
 
 export interface LaneRow {
@@ -76,6 +89,21 @@ export function parseJson(column: string, text: string): unknown {
   }
 }
 
+/**
+ * The Pod's `secretNames`: the stored names, ascending by UTF-16 code unit
+ * (`Array.prototype.sort()` order). Sorted here rather than in SQL because
+ * SQLite's BINARY collation orders by UTF-8 bytes, which disagrees with
+ * UTF-16 code-unit order for characters outside the Basic Multilingual Plane.
+ * A stored value that is not a JSON array of strings is corrupt and throws IO.
+ */
+function toSecretNames(text: string): string[] {
+  const names = parseJson('secret_names', text);
+  if (!Array.isArray(names) || !names.every((name): name is string => typeof name === 'string')) {
+    throw new EventStoreError('IO', 'corrupt secret names: not a JSON array of strings');
+  }
+  return names.sort();
+}
+
 export function toPod(row: PodRow): Pod {
   const env = parseJson('env_overrides', row.env_overrides);
   return {
@@ -91,6 +119,8 @@ export function toPod(row: PodRow): Pod {
     status: row.status as PodStatus,
     createdAt: row.created_at,
     lastActiveAt: row.last_active_at,
+    model: row.model,
+    secretNames: toSecretNames(row.secret_names),
   };
 }
 

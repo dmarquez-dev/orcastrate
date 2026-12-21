@@ -51,8 +51,8 @@ describe('migration 1 is frozen (criterion 4)', () => {
   });
 
   it('migration 2 widens the permission_mode CHECK to the four modes', () => {
-    expect(MIGRATIONS.map((m) => m.version)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
-    expect(CURRENT_SCHEMA_VERSION).toBe(10);
+    expect(MIGRATIONS.map((m) => m.version)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+    expect(CURRENT_SCHEMA_VERSION).toBe(11);
     expect(migration(2)).toContain(
       `CHECK (permission_mode IN ${sqlIn(['default', 'acceptEdits', 'plan', 'bypassPermissions'])})`,
     );
@@ -272,7 +272,7 @@ describe('migration 2 preserves data (criterion 5)', () => {
     ).toThrowError(/CHECK constraint failed/i);
   });
 
-  it('keeps every object migration 1 created, adds only pod_terminal_slash_commands, and changes the DDL of pods and lanes only', () => {
+  it('keeps every object migration 1 created, adds only pod_terminal_slash_commands, pod_models, pod_secrets and their three automatic indexes, and changes the DDL of pods and lanes only', () => {
     const fixture = makeV1Database();
 
     const ddl = (path: string): Record<string, string | null> =>
@@ -284,18 +284,37 @@ describe('migration 2 preserves data (criterion 5)', () => {
           .all()
           .map((r) => [r.name, r.sql]),
       );
+    // Every object by name, the automatic `sqlite_autoindex_%` ones included.
+    const allNames = (path: string): string[] =>
+      rawDb(path)
+        .prepare<unknown[], { name: string }>('SELECT name FROM sqlite_master ORDER BY name')
+        .all()
+        .map((r) => r.name);
 
     const before = ddl(fixture.path);
+    const namesBefore = allNames(fixture.path);
     const store = fileStore(fixture.path);
     store.migrate();
     store.close();
     const after = ddl(fixture.path);
+    const namesAfter = allNames(fixture.path);
 
     // Migration 5's index on pods is dropped again by migration 8, so the set
-    // of objects at the head is the set migration 1 created plus the one table
-    // migration 10 adds (its automatic index is named `sqlite_%`, which this
-    // query leaves out).
-    expect(Object.keys(after)).toEqual([...Object.keys(before), 'pod_terminal_slash_commands'].sort());
+    // of objects at the head is the set migration 1 created plus the table
+    // migration 10 adds, the two tables migration 11 adds, and the automatic
+    // index behind each of those three tables' primary keys.
+    expect(namesBefore.filter((name) => !namesAfter.includes(name))).toEqual([]);
+    expect(namesAfter.filter((name) => !namesBefore.includes(name))).toEqual([
+      'pod_models',
+      'pod_secrets',
+      'pod_terminal_slash_commands',
+      'sqlite_autoindex_pod_models_1',
+      'sqlite_autoindex_pod_secrets_1',
+      'sqlite_autoindex_pod_terminal_slash_commands_1',
+    ]);
+    expect(Object.keys(after)).toEqual(
+      [...Object.keys(before), 'pod_models', 'pod_secrets', 'pod_terminal_slash_commands'].sort(),
+    );
     for (const name of Object.keys(before)) {
       // `pods` is rebuilt by migrations 2, 3, 6 and 8, `lanes` by migration 4. The
       // four lane indexes are dropped with the old table and recreated
@@ -344,7 +363,7 @@ describe('migrate() at version 2 (criterion 6)', () => {
           "SELECT group_concat(version, ',') AS versions FROM (SELECT version FROM schema_version ORDER BY version)",
         )
         .get()?.versions,
-    ).toBe('1,2,3,4,5,6,7,8,9,10');
+    ).toBe('1,2,3,4,5,6,7,8,9,10,11');
   });
 
   it('is idempotent on a fresh file migrated straight to 2', () => {

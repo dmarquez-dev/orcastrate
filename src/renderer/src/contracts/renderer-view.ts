@@ -23,6 +23,7 @@ import type { ReactNode } from 'react';
 import type { Lane, LaneId, NormalizedEvent, PermissionMode, PodId } from '@shared/contracts/events';
 import type { SlashCommandInfo } from '@shared/contracts/ipc';
 import type { RoutingMode } from '@shared/contracts/lane-router';
+import type { ProtectedName } from '@shared/pod-backend';
 import type {
   ComposerState,
   LaneRowVm,
@@ -137,6 +138,17 @@ export interface NewPodDraft {
   cwd: string;
   permissionMode: PermissionMode;
   envOverrides: Record<string, string>;
+  /**
+   * The Model field's text, trimmed, or null when it is empty (the Claude
+   * Code default applies). Filled from `backendFormRequest(state, [])`, as
+   * `envOverrides` is.
+   */
+  model: string | null;
+  /**
+   * The secrets the user typed, by protected name: `composeNewPodSecrets`
+   * of the form's backend and secret edits. `{}` when none is entered.
+   */
+  secrets: Partial<Record<ProtectedName, string>>;
 }
 
 /**

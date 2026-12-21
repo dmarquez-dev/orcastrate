@@ -1,0 +1,53 @@
+{
+  "id": "20261221-1908-pod-model-backend",
+  "name": "pod-model-backend",
+  "scope": "standard",
+  "branchType": "feat",
+  "integration": "pr",
+  "status": "WRAPPED",
+  "brief": "Build backlog row L33's per-Pod model backend. A Pod gains a model (passed to the SDK as Options.model; null keeps the CLI default) and protected secrets (ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN, AWS_BEARER_TOKEN_BEDROCK), which main encrypts with Electron safeStorage through an injected cipher, stores as ciphertext in a migration-11 child table, decrypts into the SDK env at session start, and never returns to the renderer beyond which names are set. pods.create and pods.update carry the model and secrets and refuse protected names in envOverrides. A shared module defines the Anthropic, Bedrock, Vertex and custom-base-URL backends with the variable names read from the bundled CLI, and splits and composes a Pod's overrides. The New Pod dialog gains a backend form and a model field, and a new Pod settings dialog, opened from a button on each Pod tab, edits them after creation; changes take effect at the Pod's next start. A startup sweep moves plaintext tokens already stored in env_overrides into the encrypted store. The design spec is updated, and two human checks confirm the token and the model reach the CLI.",
+  "started": "2026-12-21T19:08:27Z",
+  "ended": "2026-12-21T23:48:03Z",
+  "parent": null,
+  "children": [],
+  "runs": [
+    {
+      "cc": "435b261a-c7ac-4e94-8fd0-882da439bb33",
+      "phase": "discuss",
+      "sir": "1.0.62",
+      "started": "2026-12-21T19:08:27Z",
+      "ended": "2026-12-21T19:16:12Z",
+      "outcome": "complete"
+    },
+    {
+      "cc": "3c95b1d8-d050-498f-b848-fa2072bd95c9",
+      "phase": "spec",
+      "sir": "1.0.62",
+      "started": "2026-12-21T19:21:31Z",
+      "ended": "2026-12-21T20:13:45Z",
+      "outcome": "complete"
+    },
+    {
+      "cc": "d07b62ae-211d-4bc7-ae34-6a69a23fbbbf",
+      "phase": "implement",
+      "sir": "1.0.62",
+      "started": "2026-12-21T20:17:09Z",
+      "ended": "2026-12-21T21:27:09Z",
+      "outcome": "complete"
+    },
+    {
+      "cc": "9bc7d839-aa82-433d-882e-1d9f82bddd6e",
+      "phase": "review",
+      "sir": "1.0.62",
+      "started": "2026-12-21T21:28:02Z",
+      "ended": "2026-12-21T23:48:03Z",
+      "outcome": "complete"
+    }
+  ],
+  "metrics": {
+    "userInteractions": 4,
+    "escalationsRaised": 3,
+    "reviewRounds": 1
+  },
+  "pushed": true
+}

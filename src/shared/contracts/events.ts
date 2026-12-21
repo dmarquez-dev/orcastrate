@@ -225,6 +225,19 @@ export interface Pod {
   status: PodStatus;
   createdAt: Timestamp;
   lastActiveAt: Timestamp;
+  /**
+   * The model the Pod's session starts with, passed as the SDK's
+   * `Options.model`. null: no `model` is passed and the CLI default applies.
+   * Never `''`.
+   */
+  model: string | null;
+  /**
+   * The names under which this Pod has an encrypted secret stored, ascending
+   * by UTF-16 code unit (`Array.prototype.sort()` order), each at most once.
+   * `[]` when none. NEVER a value: no secret value is part of `Pod`, so none
+   * reaches the renderer with it.
+   */
+  secretNames: string[];
 }
 
 // ---------------------------------------------------------------------------

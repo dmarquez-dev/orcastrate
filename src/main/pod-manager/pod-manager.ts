@@ -47,7 +47,7 @@
 import { statSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 
-import type { EventStore } from '../../shared/contracts/event-store';
+import type { EventStore, UpdatePodPatch } from '../../shared/contracts/event-store';
 import type {
   AgentId,
   Lane,
@@ -78,6 +78,12 @@ import type {
 } from '../../shared/contracts/pod-runner';
 
 import { calfRelayPrompt } from '../../shared/calf-relay';
+import {
+  isProtectedName,
+  PROTECTED_NAMES,
+  protectedNameOf,
+  type ProtectedName,
+} from '../../shared/pod-backend';
 import { cwdMissing, invalidArgument, IpcFailure, notFound } from '../ipc/failure';
 import { createLaneRouter } from '../lane';
 import { isAllowedPermissionMode, PodRunnerError, UNROUTED_LANE_ID } from '../pod';
@@ -89,6 +95,7 @@ import {
 } from './pending-echo';
 import { AUTO_MODE_SUPPORT_READ_TIMEOUT_MS, autoModeSupportOf } from './auto-mode-support';
 import type { Pushes } from './pushes';
+import { UNAVAILABLE_CIPHER, type SecretCipher } from './secret-cipher';
 import {
   SLASH_COMMANDS_READ_TIMEOUT_MS,
   SlashCommandState,
@@ -132,6 +139,30 @@ export interface PodManagerDeps {
   isDirectory?: (path: string) => boolean;
   /** Where non-fatal pipeline failures go. */
   logger?: Pick<Console, 'warn' | 'error'>;
+  /**
+   * Encrypts a Pod's secrets before they are stored and decrypts them when
+   * its session starts. Defaults to `UNAVAILABLE_CIPHER`, so a manager built
+   * without one refuses every secret write and stores no plaintext.
+   * `src/main/index.ts` passes `safeStorageCipher(safeStorage)`.
+   */
+  cipher?: SecretCipher;
+}
+
+/** One Pod the plaintext sweep found a protected name in. */
+export interface PlaintextSweepEntry {
+  podId: PodId;
+  /** The canonical protected names found, ascending. */
+  names: ProtectedName[];
+}
+
+/** What `PodManager.sweepPlaintextSecrets` did, Pod by Pod. */
+export interface PlaintextSecretSweep {
+  /** Pods whose plaintext secrets were moved into the encrypted store. */
+  moved: PlaintextSweepEntry[];
+  /** Pods left as they were because encryption is unavailable. */
+  left: PlaintextSweepEntry[];
+  /** Pods left as they were because `encrypt` threw. */
+  failed: PlaintextSweepEntry[];
 }
 
 /**
@@ -247,6 +278,7 @@ export class PodManager implements PodManagerApi, StartupReconciler {
   readonly #now: () => string;
   readonly #isDirectory: (path: string) => boolean;
   readonly #log: Pick<Console, 'warn' | 'error'>;
+  readonly #cipher: SecretCipher;
 
   /** Criterion 6: the live runner set. One entry per OPEN Pod, keyed by PodId. */
   readonly #sessions = new Map<PodId, PodSession>();
@@ -269,6 +301,7 @@ export class PodManager implements PodManagerApi, StartupReconciler {
     this.#now = deps.now ?? ((): string => new Date().toISOString());
     this.#isDirectory = deps.isDirectory ?? defaultIsDirectory;
     this.#log = deps.logger ?? console;
+    this.#cipher = deps.cipher ?? UNAVAILABLE_CIPHER;
   }
 
   // -------------------------------------------------------------------------
@@ -422,6 +455,93 @@ export class PodManager implements PodManagerApi, StartupReconciler {
   }
 
   // -------------------------------------------------------------------------
+  // The plaintext sweep
+  // -------------------------------------------------------------------------
+
+  /**
+   * Moves any protected name still stored as plain text in a Pod's
+   * `envOverrides` into the encrypted store. A build from before secrets
+   * existed let a token be typed into an override row, and those rows are
+   * still on disk. Called ONCE, from `src/main/index.ts`, after the startup
+   * reconciliation and before the first window, as the reconciliation is.
+   *
+   * For each Pod, in `listPods()` order, whose overrides hold at least one key
+   * that is a protected name in any case:
+   *
+   *  - ENCRYPTION AVAILABLE. Each such key's canonical name gets the
+   *    encrypted value, unless the Pod already has a secret stored under that
+   *    name, which is kept: the stored one is the newer, having been written
+   *    through the settings form. When two keys spell one name, the exact-case
+   *    key's value is used, else the first in key order. Every such key leaves
+   *    `envOverrides`. ONE `updatePod` per Pod carries the overrides and the
+   *    ciphertexts, so the move is all or nothing per Pod, and it supplies the
+   *    Pod's own `lastActiveAt`, because a boot-time bookkeeping write is not
+   *    use of the Pod (the reconciliation passes it for the same reason).
+   *  - ENCRYPTION UNAVAILABLE. Nothing is written, and ONE warn names the Pod
+   *    and the names, never a value. The plaintext stays where it was, which
+   *    is no worse than before; the next boot with encryption moves it.
+   *  - ENCRYPT THROWS. Nothing is written for that Pod, ONE error names the
+   *    Pod and the names, and the sweep goes on to the next Pod: one Pod's
+   *    failure must not hold the others' secrets in plain text.
+   *
+   * A Pod with no protected key produces no write, no log line and no entry.
+   * Pushes nothing: no window exists yet, and the renderer reads the result
+   * through its first `pod:list`.
+   */
+  sweepPlaintextSecrets(): PlaintextSecretSweep {
+    const sweep: PlaintextSecretSweep = { moved: [], left: [], failed: [] };
+
+    for (const pod of this.#store.listPods()) {
+      const values = new Map<ProtectedName, string>();
+      for (const [key, value] of Object.entries(pod.envOverrides)) {
+        const name = protectedNameOf(key);
+        if (name === null) continue;
+        // The exact-case key always wins; otherwise the first spelling stays.
+        if (key === name || !values.has(name)) values.set(name, value);
+      }
+      if (values.size === 0) continue;
+
+      const names = [...values.keys()].sort();
+      const entry: PlaintextSweepEntry = { podId: pod.id, names };
+
+      if (!this.#cipher.isAvailable()) {
+        this.#log.warn(
+          `[orcastrate] pod ${pod.id} still holds ${names.join(', ')} as plain text in its ` +
+            'environment overrides; encryption is not available, so it was left as it is',
+        );
+        sweep.left.push(entry);
+        continue;
+      }
+
+      const stored = new Set(this.#store.getPodSecrets(pod.id).map((secret) => secret.name));
+      const secrets: Record<string, Uint8Array> = {};
+      try {
+        for (const name of names) {
+          const value = values.get(name);
+          if (stored.has(name) || value === undefined) continue;
+          secrets[name] = this.#cipher.encrypt(value);
+        }
+      } catch (err) {
+        this.#log.error(
+          `[orcastrate] could not encrypt ${names.join(', ')} for pod ${pod.id}; its ` +
+            'environment overrides were left as they are',
+          err,
+        );
+        sweep.failed.push(entry);
+        continue;
+      }
+
+      const envOverrides = Object.fromEntries(
+        Object.entries(pod.envOverrides).filter(([key]) => !isProtectedName(key)),
+      );
+      this.#store.updatePod(pod.id, { envOverrides, secrets, lastActiveAt: pod.lastActiveAt });
+      sweep.moved.push(entry);
+    }
+
+    return sweep;
+  }
+
+  // -------------------------------------------------------------------------
   // Pod CRUD
   // -------------------------------------------------------------------------
 
@@ -438,6 +558,12 @@ export class PodManager implements PodManagerApi, StartupReconciler {
     if (!this.#isDirectory(req.cwd)) {
       throw cwdMissing(`cwd does not exist or is not a directory: ${req.cwd}`);
     }
+    const requested = req.secrets ?? {};
+    this.#refuseUnlessEncryptionAvailable(requested);
+    // Every secret is encrypted BEFORE the store is called, so a cipher that
+    // blocks or throws does so outside any store transaction, and only
+    // ciphertext reaches the one `createPod` below.
+    const { encrypted } = this.#encryptSecrets(requested);
     const tabOrder = this.#store.listPods().length;
     return this.#store.createPod({
       id: this.#newId(),
@@ -446,16 +572,36 @@ export class PodManager implements PodManagerApi, StartupReconciler {
       permissionMode: req.permissionMode,
       envOverrides: req.envOverrides ?? {},
       tabOrder,
+      model: req.model ?? null,
+      secrets: encrypted,
     });
   }
 
+  /**
+   * An update of an OPEN Pod changes nothing in its live session except the
+   * permission mode, below: the model, the overrides and the secrets are read
+   * by `#start`, so they take effect the next time the Pod starts.
+   */
   updatePod(req: UpdatePodRequest): Pod {
-    const patch: Parameters<EventStore['updatePod']>[1] = {};
+    if (req.secrets !== undefined) this.#refuseUnlessEncryptionAvailable(req.secrets);
+
+    const patch: UpdatePodPatch = {};
     if (req.title !== undefined) patch.title = req.title;
     if (req.tabOrder !== undefined) patch.tabOrder = req.tabOrder;
     if (req.envOverrides !== undefined) patch.envOverrides = req.envOverrides;
     if (req.permissionMode !== undefined) patch.permissionMode = req.permissionMode;
+    if (req.model !== undefined) patch.model = req.model;
+    if (req.secrets !== undefined) {
+      // Encrypted BEFORE the store call, as on create. A null clears its
+      // secret and needs no cipher.
+      const { encrypted, cleared } = this.#encryptSecrets(req.secrets);
+      const secrets: Record<string, Uint8Array | null> = { ...encrypted };
+      for (const name of cleared) secrets[name] = null;
+      patch.secrets = secrets;
+    }
 
+    // ONE store call, so the fields, the model and the secrets change
+    // together or not at all.
     const pod = this.#store.updatePod(req.podId, patch);
 
     // A mode change on an OPEN Pod must also reach the live CLI, or the stored
@@ -471,6 +617,50 @@ export class PodManager implements PodManagerApi, StartupReconciler {
       }
     }
     return pod;
+  }
+
+  /**
+   * Refuses, before anything is written, a request that SETS a secret while
+   * encryption is unavailable. A request whose secrets are all null only
+   * clears, needs no cipher, and passes. The message names every refused
+   * secret, ascending, and never a value.
+   */
+  #refuseUnlessEncryptionAvailable(
+    secrets: Readonly<Partial<Record<ProtectedName, string | null>>>,
+  ): void {
+    const setting = secretNamesOf(secrets).filter((name) => typeof secrets[name] === 'string');
+    if (setting.length === 0 || this.#cipher.isAvailable()) return;
+    throw new IpcFailure(
+      'UNSUPPORTED',
+      `Cannot store ${setting.join(', ')}: encryption is not available on this system`,
+    );
+  }
+
+  /**
+   * Encrypts every string secret, ascending by name, and lists the nulls as
+   * clears. A failing `encrypt` becomes IO naming the secret; the cause rides
+   * along for the log, and the message carries no value.
+   */
+  #encryptSecrets(secrets: Readonly<Partial<Record<ProtectedName, string | null>>>): {
+    encrypted: Record<string, Uint8Array>;
+    cleared: string[];
+  } {
+    const encrypted: Record<string, Uint8Array> = {};
+    const cleared: string[] = [];
+    for (const name of secretNamesOf(secrets)) {
+      const value = secrets[name];
+      if (value === null) {
+        cleared.push(name);
+        continue;
+      }
+      if (value === undefined) continue;
+      try {
+        encrypted[name] = this.#cipher.encrypt(value);
+      } catch (cause) {
+        throw new IpcFailure('IO', `Could not encrypt ${name}`, { cause });
+      }
+    }
+    return { encrypted, cleared };
   }
 
   async deletePod(podId: PodId): Promise<void> {
@@ -656,6 +846,41 @@ export class PodManager implements PodManagerApi, StartupReconciler {
    * retry incapable of recursing.
    */
   async #start(pod: Pod, attemptResume: boolean): Promise<Pod> {
+    // THE POD'S SECRETS ARE DECRYPTED FIRST, before a lane is revived or a
+    // runner built, so a secret that cannot be read leaves no lane running
+    // and launches no CLI. The CLI is never started without a stored secret:
+    // a Pod configured with a token would otherwise reach whatever credential
+    // the inherited environment holds. Ascending by name, as the store
+    // returns them, so the failure names the first secret that failed.
+    const storedSecrets = this.#store.getPodSecrets(pod.id);
+    const firstSecret = storedSecrets[0];
+    if (firstSecret !== undefined && !this.#cipher.isAvailable()) {
+      throw this.#beachedBy(
+        pod.id,
+        new IpcFailure(
+          'UNSUPPORTED',
+          'Cannot start this Pod: encryption is not available on this system, so its stored ' +
+            `${firstSecret.name} cannot be decrypted`,
+        ),
+      );
+    }
+    const decrypted: Record<string, string> = {};
+    for (const secret of storedSecrets) {
+      try {
+        decrypted[secret.name] = this.#cipher.decrypt(secret.ciphertext);
+      } catch (cause) {
+        throw this.#beachedBy(
+          pod.id,
+          new IpcFailure(
+            'IO',
+            `Cannot start this Pod: its stored ${secret.name} could not be decrypted. ` +
+              'Replace or clear it in the Pod settings.',
+            { cause },
+          ),
+        );
+      }
+    }
+
     // A Pod that never reached its first turn has nothing to resume, and asking
     // the CLI to resume nothing is not a thing to fail over — it starts fresh.
     // So does a Pod whose last resume the CLI rejected: the fallback below
@@ -694,9 +919,14 @@ export class PodManager implements PodManagerApi, StartupReconciler {
         podId: pod.id,
         cwd: pod.cwd,
         permissionMode: pod.permissionMode,
-        envOverrides: pod.envOverrides,
+        // The secrets go LAST, so `buildEnv` yields the inherited environment,
+        // then the Pod's overrides, then its secrets: a secret wins over a
+        // same-named override and over an inherited variable.
+        envOverrides: { ...pod.envOverrides, ...decrypted },
         forwardSubagentText: true,
         ...(resumeSessionId !== null ? { resume: resumeSessionId } : {}),
+        // No `model` key at all for a Pod with none, so the CLI default applies.
+        ...(pod.model !== null ? { model: pod.model } : {}),
       }),
     };
 
@@ -1830,6 +2060,17 @@ export class PodManager implements PodManagerApi, StartupReconciler {
     this.#push.podStatus({ podId, status: 'beached', exitCode, detail });
   }
 
+  /**
+   * A start refused before any runner existed still leaves the Pod at rest
+   * WITH its cause, as a start that failed after spawning does: the Pod is
+   * Beached with the failure's message, and the failure is returned for the
+   * caller to throw.
+   */
+  #beachedBy(podId: PodId, failure: IpcFailure): IpcFailure {
+    this.#markBeached(podId, null, failure.message);
+    return failure;
+  }
+
   // -------------------------------------------------------------------------
   // Lookups
   // -------------------------------------------------------------------------
@@ -1897,4 +2138,11 @@ function defaultIsDirectory(path: string): boolean {
 
 function describe(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
+}
+
+/** The protected names a request's `secrets` mentions, ascending. */
+function secretNamesOf(
+  secrets: Readonly<Partial<Record<ProtectedName, string | null>>>,
+): ProtectedName[] {
+  return PROTECTED_NAMES.filter((name) => secrets[name] !== undefined).sort();
 }

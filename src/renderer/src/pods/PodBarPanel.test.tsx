@@ -5,8 +5,10 @@ import { describe, expect, it, vi } from 'vitest';
 import type { PodId } from '@shared/contracts/events';
 import type { ActionResult } from '../contracts/renderer-state';
 import { TEST_IDS } from '../contracts/renderer-view';
+import { testId } from '../shell/contract-runtime';
 import { ipcError } from '../test-utils';
 import { PodBarPanel } from './PodBarPanel';
+import { POD_TAB_SETTINGS_TEST_ID } from './PodTab';
 import { renderedPodIds, tabVm } from './test-fixtures';
 
 const TABS = [
@@ -15,12 +17,16 @@ const TABS = [
   tabVm({ id: 'c', title: 'Charlie' }),
 ];
 
-function renderPanel(reorderPods: (ids: PodId[]) => Promise<ActionResult<void>>) {
+function renderPanel(
+  reorderPods: (ids: PodId[]) => Promise<ActionResult<void>>,
+  onSettings: (podId: PodId) => void = vi.fn(),
+) {
   return render(
     <PodBarPanel
       onDelete={vi.fn()}
       onNewPod={vi.fn()}
       onSelect={vi.fn()}
+      onSettings={onSettings}
       reorderPods={reorderPods}
       tabs={TABS}
     />,
@@ -81,5 +87,19 @@ describe('PodBarPanel', () => {
     });
     expect(screen.queryByRole('alert')).toBeNull();
     expect(container.textContent ?? '').not.toContain('tabOrder was rejected');
+  });
+
+  it("hands a tab's settings press to onSettings with that tab's Pod id, and reorders nothing", () => {
+    const reorderPods = vi.fn(async (): Promise<ActionResult<void>> => ({
+      ok: true,
+      value: undefined,
+    }));
+    const onSettings = vi.fn();
+    renderPanel(reorderPods, onSettings);
+
+    fireEvent.click(screen.getByTestId(testId(POD_TAB_SETTINGS_TEST_ID, 'b')));
+
+    expect(onSettings.mock.calls).toEqual([['b']]);
+    expect(reorderPods).not.toHaveBeenCalled();
   });
 });

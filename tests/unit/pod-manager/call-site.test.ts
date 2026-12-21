@@ -80,6 +80,32 @@ describe('criterion 13: the boot sweep is called once, in order, with no logic',
   });
 });
 
+describe('the cipher binding and the plaintext sweep', () => {
+  it("imports safeStorage from 'electron'", () => {
+    const importLine = SOURCE.split('\n').find((text) => text.includes("from 'electron'"));
+    expect(importLine).toBeDefined();
+    expect(importLine).toMatch(/[{,]\s*safeStorage\s*[,}]/);
+  });
+
+  it('passes cipher: safeStorageCipher(safeStorage) to the one PodManager it builds', () => {
+    const construct = only('new PodManager({');
+    const call = SOURCE.slice(construct, SOURCE.indexOf('});', construct));
+    expect(call).toContain('cipher: safeStorageCipher(safeStorage)');
+  });
+
+  it('calls manager.sweepPlaintextSecrets(); once, on its own line', () => {
+    only('manager.sweepPlaintextSecrets();');
+    const lines = SOURCE.split('\n').filter((text) => text.includes('sweepPlaintextSecrets'));
+    expect(lines.map((text) => text.trim())).toEqual(['manager.sweepPlaintextSecrets();']);
+  });
+
+  it('sweeps after the reconciliation and before the first window', () => {
+    const sweep = only('manager.sweepPlaintextSecrets();');
+    expect(sweep).toBeGreaterThan(only('manager.reconcileStartup();'));
+    expect(sweep).toBeLessThan(firstWindow());
+  });
+});
+
 describe('criterion 14: the stale comment about idle is corrected', () => {
   it("no longer claims 'idle' covers both open-and-quiet and closed", () => {
     expect(SOURCE).not.toContain("`status: 'idle'` covers both open-and-quiet");

@@ -17,6 +17,12 @@ import { NewPodDialog } from './NewPodDialog';
 
 const PICKED = '/home/dana/projects/orcastrate';
 
+/**
+ * The permission-mode radios alone. The dialog also renders the backend
+ * choice's radios, so a bare `input[type="radio"]` would count those too.
+ */
+const PERMISSION_MODE_RADIOS = 'input[type="radio"][name="new-pod-permission-mode"]';
+
 function pickResolving(path: string | null) {
   return vi.fn(
     async (): Promise<ActionResult<{ path: string | null }>> => ({ ok: true, value: { path } }),
@@ -222,7 +228,7 @@ describe('NewPodDialog', () => {
 
   it('renders exactly the modes in PERMISSION_MODE_OPTIONS, from that array', () => {
     const { container } = renderDialog();
-    const radios = container.querySelectorAll('input[type="radio"]');
+    const radios = container.querySelectorAll(PERMISSION_MODE_RADIOS);
     expect(radios.length).toBe(PERMISSION_MODE_OPTIONS.length);
     for (const option of PERMISSION_MODE_OPTIONS) {
       const radio = screen.getByTestId(`${TEST_IDS.newPodModeOption}:${option.mode}`);
@@ -256,6 +262,8 @@ describe('NewPodDialog', () => {
       cwd: PICKED,
       permissionMode: 'bypassPermissions' satisfies PermissionMode,
       envOverrides: {},
+      model: null,
+      secrets: {},
     });
   });
 
@@ -353,6 +361,58 @@ describe('NewPodDialog', () => {
   });
 });
 
+describe('NewPodDialog backend', () => {
+  it('creates with the custom backend: its base URL in the overrides, the model, and the token as a secret', async () => {
+    const browse = pickResolving(PICKED);
+    const { onCreate } = renderDialog({ browse });
+    await fillValidDraft(browse);
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Custom base URL' }));
+    fireEvent.change(screen.getByLabelText('Base URL'), {
+      target: { value: 'http://127.0.0.1:9' },
+    });
+    fireEvent.change(screen.getByLabelText('Auth token'), { target: { value: 'tok' } });
+    fireEvent.change(screen.getByLabelText('Model'), { target: { value: 'opus' } });
+    fireEvent.click(screen.getByTestId(TEST_IDS.newPodSubmit));
+
+    expect(onCreate).toHaveBeenCalledTimes(1);
+    const draft: unknown = onCreate.mock.calls[0]?.[0];
+    if (draft === undefined) throw new Error('onCreate was called without a draft');
+    expect(draft).toStrictEqual({
+      title: 'Refactor the router',
+      cwd: PICKED,
+      permissionMode: 'default' satisfies PermissionMode,
+      envOverrides: { ANTHROPIC_BASE_URL: 'http://127.0.0.1:9' },
+      model: 'opus',
+      secrets: { ANTHROPIC_AUTH_TOKEN: 'tok' },
+    });
+  });
+
+  it('keeps Create disabled while Bedrock is chosen and its region is empty', async () => {
+    const browse = pickResolving(PICKED);
+    renderDialog({ browse });
+    await fillValidDraft(browse);
+    const submit = screen.getByTestId<HTMLButtonElement>(TEST_IDS.newPodSubmit);
+    // Control: the draft is otherwise complete, so only the region holds it.
+    expect(submit.disabled).toBe(false);
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Amazon Bedrock' }));
+    expect(screen.getByLabelText<HTMLInputElement>('AWS region').value).toBe('');
+    expect(submit.disabled).toBe(true);
+
+    fireEvent.change(screen.getByLabelText('AWS region'), { target: { value: 'us-west-2' } });
+    expect(submit.disabled).toBe(false);
+  });
+
+  it('heads the raw rows with the other-variables heading in place of the old one', () => {
+    renderDialog();
+
+    const group = screen.getByRole('group', { name: 'Other environment variables (optional)' });
+    expect(group.contains(screen.getByLabelText('Variable 1 name'))).toBe(true);
+    expect(screen.queryByText('Environment overrides (optional)')).toBeNull();
+  });
+});
+
 /**
  * Every member of the `PermissionMode` union, by a literal that stops
  * compiling when the union gains or loses one. The radio assertions below are
@@ -375,7 +435,7 @@ function modeRadio(mode: PermissionMode): HTMLInputElement | null {
 }
 
 function radioCount(container: HTMLElement): number {
-  return container.querySelectorAll('input[type="radio"]').length;
+  return container.querySelectorAll(PERMISSION_MODE_RADIOS).length;
 }
 
 describe('NewPodDialog permission modes and the auto-mode flag', () => {
@@ -459,6 +519,8 @@ describe('NewPodDialog permission modes and the auto-mode flag', () => {
         cwd: PICKED,
         permissionMode: mode,
         envOverrides: {},
+        model: null,
+        secrets: {},
       });
     });
   }

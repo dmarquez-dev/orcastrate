@@ -68,6 +68,13 @@ export interface PodRunnerOptions {
 
   /** Absolute path to the `claude` binary. Defaults to PATH lookup when omitted. */
   pathToClaudeCodeExecutable?: string;
+
+  /**
+   * Passed as the SDK's `Options.model`. `buildSdkOptions` sets
+   * `options.model` only when this is a string; when it is absent the SDK
+   * options have no `model` key at all, so the CLI default applies.
+   */
+  model?: string;
 }
 
 /**

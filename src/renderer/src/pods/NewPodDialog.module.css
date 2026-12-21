@@ -151,17 +151,6 @@
   font-size: var(--oc-text-sm);
 }
 
-.envRow {
-  display: flex;
-  align-items: center;
-  gap: var(--oc-space-2);
-}
-
-.envRow > .input {
-  min-width: 0;
-  flex: 1 1 auto;
-}
-
 .error {
   margin: 0;
   padding: var(--oc-space-2);
