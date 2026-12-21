@@ -3,7 +3,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 
 import Database from 'better-sqlite3';
-import { BrowserWindow, app, dialog, ipcMain, shell } from 'electron';
+import { BrowserWindow, app, dialog, ipcMain, safeStorage, shell } from 'electron';
 
 import { EVENT_CHANNELS } from '../shared/contracts/ipc';
 import type { HelmChangedPush } from '../shared/contracts/helm';
@@ -18,7 +18,7 @@ import { createHelmService } from './helm';
 import { registerIpcHandlers } from './ipc';
 import { createPodRunner } from './pod';
 import { createPodSessionRemover, fileExists } from './pod-session';
-import { createPushes, PodManager, ROUTING_MODE } from './pod-manager';
+import { createPushes, PodManager, ROUTING_MODE, safeStorageCipher } from './pod-manager';
 import { createRendererPush, createRenderProcessGoneLogger } from './renderer-push';
 import { openEventStore } from './store';
 import { createMainWindow } from './window';
@@ -126,6 +126,9 @@ app.whenReady().then(
       createRunner: createPodRunner,
       push: createPushes(sendToRenderers),
       routingMode: ROUTING_MODE,
+      // The one place Electron's `safeStorage` is bound. Built inside
+      // `whenReady()`, which is when it can report encryption as available.
+      cipher: safeStorageCipher(safeStorage),
     });
 
     // No runner survives a process restart, so any Pod or lane the store still
@@ -135,6 +138,12 @@ app.whenReady().then(
     // an unreconciled row. The behaviour lives in `./pod-manager`; this file
     // takes no logic.
     manager.reconcileStartup();
+
+    // A protected name a Pod still holds as plain text in its overrides is
+    // moved into the encrypted store, also before the first window, so the
+    // renderer's first `pod:list` reads the moved state. The behaviour lives
+    // in `./pod-manager`.
+    manager.sweepPlaintextSecrets();
 
     /**
      * Every Pod Orcastrate knows about, projected to exactly the three fields

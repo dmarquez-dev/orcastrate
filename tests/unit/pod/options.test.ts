@@ -14,6 +14,7 @@ import {
   DISPATCH_TOOL_NAMES,
   FOREGROUND_DISPATCH_DIRECTIVE,
   buildEnv,
+  buildSdkOptions,
   forceForegroundDispatch,
   isAllowedPermissionMode,
 } from '../../../src/main/pod';
@@ -267,5 +268,28 @@ describe('foreground dispatch is forced', () => {
     // would render in a Calf lane.
     const orphan = findings.fixtures.find((f) => f.file === '04-orphaned-calf.ndjson');
     expect(orphan?.notes).toContain('0 subagent-originated messages');
+  });
+});
+
+describe("the Pod's model is the SDK's `model`", () => {
+  const parts = {
+    canUseTool: async () => ({ behavior: 'allow' as const, updatedInput: {} }),
+    preToolUseHook: async () => ({}),
+    abortController: new AbortController(),
+  };
+
+  it('passes a model through as options.model', () => {
+    const options = buildSdkOptions(podOptions({ model: 'haiku' }), parts);
+    expect(options.model).toBe('haiku');
+  });
+
+  it('given options without a model, returns options with no model key at all', () => {
+    const options = buildSdkOptions(podOptions(), parts);
+    expect('model' in options).toBe(false);
+  });
+
+  it('a runner started with a model hands it to the SDK call', async () => {
+    const { options } = await startWith({ model: 'sonnet' });
+    expect(options.model).toBe('sonnet');
   });
 });

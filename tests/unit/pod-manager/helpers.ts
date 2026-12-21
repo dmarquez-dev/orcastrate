@@ -35,7 +35,7 @@ import type {
   PodRunnerHandlers,
   PodRunnerOptions,
 } from '../../../src/shared/contracts/pod-runner';
-import type { Pushes } from '../../../src/main/pod-manager';
+import type { Pushes, SecretCipher } from '../../../src/main/pod-manager';
 import { createPushes, PodManager, ROUTING_MODE } from '../../../src/main/pod-manager';
 import { openEventStore } from '../../../src/main/store';
 
@@ -399,6 +399,8 @@ export interface ManagerHarness {
 
 export interface ManagerHarnessOptions {
   isDirectory?: (path: string) => boolean;
+  /** Omitted, the manager is built with no `cipher` and uses its own default. */
+  cipher?: SecretCipher;
 }
 
 export function makeManagerHarness(options: ManagerHarnessOptions = {}): ManagerHarness {
@@ -438,6 +440,7 @@ export function makeManagerHarness(options: ManagerHarnessOptions = {}): Manager
     newId: () => `id-${(ids += 1)}`,
     now,
     isDirectory: options.isDirectory ?? ((): boolean => true),
+    ...(options.cipher !== undefined ? { cipher: options.cipher } : {}),
     logger: {
       warn: (...args: unknown[]) => logged.push({ level: 'warn', args }),
       error: (...args: unknown[]) => logged.push({ level: 'error', args }),
@@ -513,6 +516,10 @@ export interface SeedPodOptions {
   ccSessionId?: string;
   /** Lane statuses to create, Matriarch first. Default: one running Matriarch. */
   lanes?: { kind: Lane['kind']; status: Lane['status'] }[];
+  /** The Pod's stored overrides, written as they are, bypassing validation. Default `{}`. */
+  envOverrides?: Record<string, string>;
+  /** Ciphertext by name, stored as they are. Default none. */
+  secrets?: Record<string, Uint8Array>;
 }
 
 let seedCounter = 0;
@@ -530,8 +537,9 @@ export function seedPod(h: ManagerHarness, options: SeedPodOptions = {}): PodId 
     title: options.title ?? `Seeded ${seedCounter}`,
     cwd: process.cwd(),
     permissionMode: 'default',
-    envOverrides: {},
+    envOverrides: options.envOverrides ?? {},
     tabOrder: seedCounter,
+    ...(options.secrets !== undefined ? { secrets: options.secrets } : {}),
   });
 
   const patch: Parameters<EventStore['updatePod']>[1] = {};

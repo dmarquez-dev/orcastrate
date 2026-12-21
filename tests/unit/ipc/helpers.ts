@@ -28,6 +28,7 @@ import type { IpcMainLike } from '../../../src/main/ipc';
 import { registerIpcHandlers } from '../../../src/main/ipc';
 import { createPodRunnerWith, parseStreamLine } from '../../../src/main/pod';
 import type { PodStreamItem } from '../../../src/main/pod';
+import type { SecretCipher } from '../../../src/main/pod-manager';
 import { createPushes, PodManager, ROUTING_MODE } from '../../../src/main/pod-manager';
 import { openEventStore } from '../../../src/main/store';
 import { EVENT_CHANNELS } from '../../../src/shared/contracts/ipc';
@@ -145,10 +146,85 @@ export interface HarnessOptions {
    * `sdk(podId).stoppedTasks`.
    */
   stopTask?: (podId: PodId) => ((taskId: string) => Promise<void>) | undefined;
+  /**
+   * The cipher handed to `PodManager`. Omitted, the manager is built with no
+   * `cipher` at all and falls back to its own never-available default, which
+   * is what every suite that stores no secret runs against.
+   */
+  cipher?: SecretCipher;
+  /**
+   * Where the store lives. Default `:memory:`. A suite that has to read the
+   * database FILE itself (the at-rest scan) passes a path under its own
+   * temporary directory and removes that directory afterwards.
+   */
+  dbPath?: string;
+}
+
+// ---------------------------------------------------------------------------
+// The test cipher
+// ---------------------------------------------------------------------------
+
+/** The byte every plaintext byte is XORed with. */
+export const TEST_CIPHER_KEY = 0x5a;
+
+/**
+ * What the test cipher's `encrypt` produces for `plaintext`: its UTF-8 bytes,
+ * each XORed with `TEST_CIPHER_KEY`. Never the input verbatim, so a scan for
+ * the plaintext cannot be satisfied by the ciphertext, and deterministic, so a
+ * test can predict the exact bytes the store should hold.
+ */
+export function testEncrypt(plaintext: string): Uint8Array {
+  return new TextEncoder().encode(plaintext).map((byte) => byte ^ TEST_CIPHER_KEY);
+}
+
+export interface TestCipherOptions {
+  /** What `isAvailable()` answers. Default true. */
+  available?: boolean;
+  /**
+   * When `encrypt` throws instead of encrypting. `true`: always. A predicate:
+   * for the plaintexts it accepts. The error it throws never carries the
+   * plaintext.
+   */
+  encryptThrows?: boolean | ((plaintext: string) => boolean);
+  /** `decrypt` always throws. The error carries no bytes. */
+  decryptThrows?: boolean;
+}
+
+export interface TestCipher extends SecretCipher {
+  encryptCalls: number;
+  decryptCalls: number;
+}
+
+/**
+ * A `SecretCipher` that needs no Electron. Its `encrypt` follows
+ * `testEncrypt`, and its `decrypt` undoes it.
+ */
+export function makeTestCipher(options: TestCipherOptions = {}): TestCipher {
+  const cipher: TestCipher = {
+    encryptCalls: 0,
+    decryptCalls: 0,
+    isAvailable: () => options.available ?? true,
+    encrypt(plaintext: string): Uint8Array {
+      cipher.encryptCalls += 1;
+      const throws = options.encryptThrows;
+      if (throws === true || (typeof throws === 'function' && throws(plaintext))) {
+        throw new Error('the test cipher refused to encrypt');
+      }
+      return testEncrypt(plaintext);
+    },
+    decrypt(ciphertext: Uint8Array): string {
+      cipher.decryptCalls += 1;
+      if (options.decryptThrows === true) {
+        throw new Error('the test cipher refused to decrypt');
+      }
+      return new TextDecoder().decode(Uint8Array.from(ciphertext, (byte) => byte ^ TEST_CIPHER_KEY));
+    },
+  };
+  return cipher;
 }
 
 export function makeHarness(options: HarnessOptions = {}): Harness {
-  const store = openEventStore(':memory:');
+  const store = openEventStore(options.dbPath ?? ':memory:');
   store.migrate();
 
   const pushed: Pushed[] = [];
@@ -185,6 +261,7 @@ export function makeHarness(options: HarnessOptions = {}): Harness {
     now:
       options.now ?? ((): string => new Date(Date.UTC(2026, 7, 18, 0, 0, (clock += 1))).toISOString()),
     isDirectory: options.isDirectory ?? ((): boolean => true),
+    ...(options.cipher !== undefined ? { cipher: options.cipher } : {}),
     // Captured rather than printed: a test asserts on what was logged, and the
     // suite stays quiet.
     logger: {

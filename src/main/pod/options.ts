@@ -264,5 +264,10 @@ export function buildSdkOptions(
     options.pathToClaudeCodeExecutable = podOptions.pathToClaudeCodeExecutable;
   }
 
+  // Omitted entirely when the Pod has no model, never `model: undefined`, so
+  // the CLI's own default applies rather than whatever an explicit key means
+  // to some SDK code path.
+  if (typeof podOptions.model === 'string') options.model = podOptions.model;
+
   return options;
 }
