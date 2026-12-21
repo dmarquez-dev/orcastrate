@@ -47,6 +47,7 @@ import type {
   Seq,
 } from './events';
 import type { RoutingMode } from './lane-router';
+import type { ProtectedName } from '../pod-backend';
 // Type-only, and DELIBERATELY CIRCULAR: `./beachcomber` and `./helm` each
 // import `IpcResult` from here. Both directions are `import type`, so nothing
 // exists at runtime to cycle. The alternative — declaring those signatures
@@ -155,6 +156,10 @@ export interface CreatePodRequest {
   cwd: string;
   permissionMode: PermissionMode;
   envOverrides?: Record<string, string>;
+  /** Absent or null: no model, the CLI default applies. Otherwise a non-empty string. */
+  model?: string | null;
+  /** Each a non-empty string. Absent or `{}`: no secret. */
+  secrets?: Partial<Record<ProtectedName, string>>;
 }
 
 export interface UpdatePodRequest {
@@ -163,6 +168,13 @@ export interface UpdatePodRequest {
   tabOrder?: number;
   permissionMode?: PermissionMode;
   envOverrides?: Record<string, string>;
+  /** A non-empty string sets the model; null clears it. Absent: unchanged. */
+  model?: string | null;
+  /**
+   * Per name: a non-empty string sets (or replaces) that secret, null clears
+   * it, and a name left out is unchanged. Absent: no secret changes.
+   */
+  secrets?: Partial<Record<ProtectedName, string | null>>;
 }
 
 // ---------------------------------------------------------------------------
