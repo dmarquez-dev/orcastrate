@@ -1,0 +1,49 @@
+{
+  "id": "20261222-1800-newest-events-first",
+  "name": "newest-events-first",
+  "scope": "standard",
+  "branchType": "feat",
+  "integration": "pr",
+  "status": "WRAPPED",
+  "brief": "Activating a Pod opens its transcript on the newest events instead of the oldest, and Load earlier events pages backwards to older ones, stopping at the Pod's latest /clear boundary. events.read gains beforeSeq (an exclusive upper bound) and fromNewest (cut the page from the newest end of the range; pages stay ascending); the forward afterSeq read stays. Main's store query, PodManager.readEvents and the IPC validator implement it (T1, with the probe harness's activation read); the transcript pane moves the button above the events, relabels it, keeps the reader's place when older events are prepended and moves focus predictably (T2); the renderer store pages backwards from the newest page, with an end-to-end test over the real main read and the repo-wide gates (T3). One human check runs the dev app against a Pod with more than one page.",
+  "started": "2026-12-22T18:00:24Z",
+  "ended": "2026-12-22T20:46:41Z",
+  "parent": null,
+  "children": [],
+  "runs": [
+    {
+      "cc": "c482eda1-0323-4553-a5cb-031b77e317dd",
+      "phase": "discuss",
+      "sir": "1.0.62",
+      "started": "2026-12-22T18:00:24Z",
+      "ended": "2026-12-22T18:03:11Z",
+      "outcome": "complete"
+    },
+    {
+      "cc": "04d5ee89-22d1-4e36-847b-1403a01bde69",
+      "phase": "spec",
+      "sir": "1.0.62",
+      "started": "2026-12-22T18:03:56Z",
+      "ended": "2026-12-22T18:36:01Z",
+      "outcome": "complete"
+    },
+    {
+      "cc": "753f6400-07d9-442d-bb87-09b7a0652801",
+      "phase": "implement",
+      "sir": "1.0.62",
+      "started": "2026-12-22T18:56:31Z",
+      "ended": "2026-12-22T19:44:35Z",
+      "outcome": "complete"
+    },
+    {
+      "cc": "85af9711-9aea-42fc-8060-ee78d90a1643",
+      "phase": "review",
+      "sir": "1.0.62",
+      "started": "2026-12-22T19:48:18Z",
+      "ended": "2026-12-22T20:46:41Z",
+      "outcome": "complete"
+    }
+  ],
+  "metrics": { "userInteractions": 3, "escalationsRaised": 0, "reviewRounds": 0 },
+  "pushed": true
+}

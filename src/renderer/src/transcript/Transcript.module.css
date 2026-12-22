@@ -315,7 +315,7 @@
 .loadMore {
   display: block;
   width: 100%;
-  margin-top: var(--oc-space-3);
+  margin-bottom: var(--oc-space-3);
   padding: var(--oc-space-2);
   border: var(--oc-border-hairline) solid var(--oc-border-strong);
   border-radius: var(--oc-radius-sm);

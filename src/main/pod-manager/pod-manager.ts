@@ -1509,7 +1509,18 @@ export class PodManager implements PodManagerApi, StartupReconciler {
    * Pod's latest `/clear` boundary event itself. With no boundary, with
    * `afterSeq > 0`, or with the flag `false`/absent, the read is exactly the
    * unflagged one. Nothing below the boundary is deleted: an unflagged read
-   * still returns it.
+   * still returns it. That lower bound is set the same way whatever
+   * `beforeSeq` and `fromNewest` say.
+   *
+   * `beforeSeq` is the range's exclusive upper bound: only rows with
+   * seq < `beforeSeq`. `fromNewest: true` cuts the page from the range's
+   * newest end (its `limit` highest-seq rows) instead of its oldest; the page
+   * is ascending by `seq` either way. A request carrying neither key (or
+   * `fromNewest: false`) is answered exactly as the forward read always was,
+   * and an empty range answers `{ events: [], hasMore: false }`.
+   *
+   * The page and its `hasMore` are read in this one synchronous call, so no
+   * append can land between them.
    */
   readEvents(req: ReadEventsRequest): ReadEventsResponse {
     this.#requirePod(req.podId);
@@ -1518,27 +1529,49 @@ export class PodManager implements PodManagerApi, StartupReconciler {
       const clearSeq = this.#store.latestClearSeq(req.podId);
       if (clearSeq !== null) afterSeq = clearSeq - 1;
     }
+    const fromNewest = req.fromNewest === true;
+    const lane = req.laneId !== undefined ? { laneId: req.laneId } : {};
+    const lower = afterSeq !== undefined ? { afterSeq } : {};
+    const upper = req.beforeSeq !== undefined ? { beforeSeq: req.beforeSeq } : {};
     const events = this.#store.readEvents({
       podId: req.podId,
-      ...(req.laneId !== undefined ? { laneId: req.laneId } : {}),
-      ...(afterSeq !== undefined ? { afterSeq } : {}),
+      ...lane,
+      ...lower,
+      ...upper,
       ...(req.limit !== undefined ? { limit: req.limit } : {}),
+      ...(fromNewest ? { fromNewest: true } : {}),
     });
+    const first = events[0];
     const last = events[events.length - 1];
 
     // `hasMore` asks a question the row set cannot answer on its own: a page
     // that exactly fills `limit` may or may not be the end. One bounded probe
-    // past the last returned seq — under the SAME lane filter — answers it
-    // exactly, where comparing against the Pod-wide `latestSeq` would report a
-    // false `hasMore` for any lane that is not the last one written.
+    // on the side the page was cut away from answers it exactly, inside the
+    // SAME range: the same lane filter and the bound on the other side. A page
+    // cut from the newest end probes below its first returned seq, still above
+    // the lower bound (so nothing below a `/clear` boundary counts); a page cut
+    // from the oldest end probes above its last returned seq, still below
+    // `beforeSeq` (so nothing at or above it counts). Comparing against the
+    // Pod-wide `latestSeq` instead would report a false `hasMore` for any lane
+    // that is not the last one written. An empty page has no side to probe.
     let hasMore = false;
-    if (last !== undefined) {
-      const probe = this.#store.readEvents({
-        podId: req.podId,
-        ...(req.laneId !== undefined ? { laneId: req.laneId } : {}),
-        afterSeq: last.seq,
-        limit: 1,
-      });
+    if (first !== undefined && last !== undefined) {
+      const probe = fromNewest
+        ? this.#store.readEvents({
+            podId: req.podId,
+            ...lane,
+            ...lower,
+            beforeSeq: first.seq,
+            limit: 1,
+            fromNewest: true,
+          })
+        : this.#store.readEvents({
+            podId: req.podId,
+            ...lane,
+            afterSeq: last.seq,
+            ...upper,
+            limit: 1,
+          });
       hasMore = probe.length > 0;
     }
     return { events, hasMore };

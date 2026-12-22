@@ -410,19 +410,21 @@ export interface LaneRowVm {
  * One lane's transcript.
  *
  * ORDERING AND DEDUPE GUARANTEE — the part a consumer must be able to rely on
- * blindly: `events` is strictly ascending by `NormalizedEvent.seq`, contains no
- * duplicate `seq`, and is append-stable (an event, once at index i, stays at
- * index i for the life of the pane). Backfilled pages and live pushes are
- * merged by `seq`, so a live event that arrives mid-backfill is not duplicated
- * when the page carrying it lands, and is not dropped either.
+ * blindly: `events` is strictly ascending by `NormalizedEvent.seq` and contains
+ * no duplicate `seq`. It promises NO index stability: backfill pages arrive
+ * newest first, so each older page is merged in AHEAD of what is loaded and
+ * every event already present moves to a higher index. Key rows by `seq` or
+ * `id`, never by position. Backfilled pages and live pushes are merged by
+ * `seq`, so a live event that arrives mid-backfill is not duplicated when the
+ * page carrying it lands, and is not dropped either.
  *
  * THE `/clear` CUT. `events` starts at the Pod's latest LOADED `/clear`
  * boundary: the greatest `seq`, across every lane of the Pod, of an event
  * `conversationBoundaryOf` reads as `CONVERSATION_CLEARED_SUBTYPE`. Each lane
  * keeps only its events at or after that `seq`, so the boundary event is the
  * Matriarch lane's first element and a lane whose events all precede it is
- * empty. Append-stability holds between boundaries; a `/clear` arriving live
- * drops the earlier events from the front. A `/compact` boundary hides
+ * empty. A `/clear` arriving live drops the earlier events from the front, and
+ * backfill never pages below the latest boundary. A `/compact` boundary hides
  * nothing. The cut is DERIVED on read and never stored, and with no `/clear`
  * loaded `events` is the stored transcript unchanged.
  */
@@ -436,20 +438,29 @@ export interface TranscriptView {
 }
 
 /**
- * Backfill from `events.read` (frozen `ipc.ts`): paged forward by `afterSeq`,
- * with `hasMore` on the response and `limit` clamped to 5000 BY MAIN. The
+ * Backfill from `events.read` (`src/shared/contracts/ipc.ts`): paged BACKWARD
+ * from the newest event, every request carrying `fromNewest: true` and
+ * `fromLatestClear: true`. The first page is the newest one above the Pod's
+ * latest `/clear` boundary; each later page is the one just below `cursorSeq`,
+ * asked for as `beforeSeq`. `hasMore` on the response says whether older rows
+ * remain above the boundary, and `limit` is clamped to 5000 BY MAIN. The
  * renderer may request any limit; it must read `hasMore` rather than inferring
  * exhaustion from a short page.
  *
- * Paging is forward-only and per Pod: one cursor fills every lane's transcript,
- * because `events.read` without `laneId` returns the Pod's whole stream in
- * `seq` order.
+ * Paging is backward-only and per Pod: one cursor fills every lane's
+ * transcript, because `events.read` without `laneId` returns the Pod's whole
+ * stream, each page ascending by `seq`.
  */
 export interface BackfillState {
   phase: LoadPhase;
   error: IpcError | null;
-  /** `afterSeq` for the next page. 0 before the first page. */
-  cursorSeq: Seq;
+  /**
+   * `beforeSeq` for the next page: the lowest seq any page has returned for
+   * this Pod. `null` until a page returns an event, and the next read then
+   * names no `beforeSeq`. A live push never moves it, and a failed read
+   * leaves it unchanged.
+   */
+  cursorSeq: Seq | null;
   /** Straight from the last `ReadEventsResponse`. False before the first read. */
   hasMore: boolean;
   /** Page size the renderer asks for. Main clamps above 5000 regardless. */
@@ -795,9 +806,14 @@ export interface WorkspaceActions {
    * before the call; a failure sets `'error'` with that very `IpcError`; a
    * success sets `'ready'`.
    *
-   * Every `events.read` it issues carries `fromLatestClear: true`, so the
-   * first page starts at the Pod's latest `/clear` boundary; on later pages
-   * `afterSeq > 0` and main ignores the flag.
+   * Pages BACKWARD. Every `events.read` it issues carries
+   * `fromLatestClear: true` and `fromNewest: true`, and none carries
+   * `afterSeq`. The first, made by `setActivePod`, is the activation read: it
+   * names no `beforeSeq` and so reads the newest page above the Pod's latest
+   * `/clear` boundary. Each later read carries `beforeSeq` equal to
+   * `cursorSeq`, the lowest seq any page has returned, and reads the page just
+   * below it; paging ends at the boundary, where main answers
+   * `hasMore: false`.
    */
   loadMoreEvents(podId: PodId): Promise<ActionResult<void>>;
 

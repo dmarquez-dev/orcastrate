@@ -337,3 +337,34 @@ export function stubScrollGeometry(
     },
   });
 }
+
+/**
+ * Scroll geometry whose `scrollHeight` is DERIVED FROM THE CONTENT, read at
+ * the moment it is asked for: every rendered event row (`transcript-event:<seq>`)
+ * is `rowHeight` tall, and nothing else has height.
+ *
+ * `stubScrollGeometry` pins `scrollHeight` to a constant, which is fine for an
+ * append but useless for a prepend: the question there is whether `scrollTop`
+ * grew by the height the render inserted, and a constant the test resets
+ * between renders would let the test supply the very number the component is
+ * supposed to work out. Here the rows the component actually rendered are the
+ * only source of the height.
+ */
+export function stubRowDerivedScrollGeometry(
+  el: HTMLElement,
+  geometry: { rowHeight: number; clientHeight: number; scrollTop?: number },
+): void {
+  let scrollTop = geometry.scrollTop ?? 0;
+  Object.defineProperty(el, 'scrollHeight', {
+    configurable: true,
+    get: () => el.querySelectorAll('[data-testid^="transcript-event:"]').length * geometry.rowHeight,
+  });
+  Object.defineProperty(el, 'clientHeight', { value: geometry.clientHeight, configurable: true });
+  Object.defineProperty(el, 'scrollTop', {
+    configurable: true,
+    get: () => scrollTop,
+    set: (next: number) => {
+      scrollTop = next;
+    },
+  });
+}

@@ -229,6 +229,30 @@ describe('readEvents (criterion 9)', () => {
     expect(store.readEvents({ podId: 'no-such-pod' })).toEqual([]);
     expect(store.readEvents({ podId: 'no-such-pod', laneId: 'x', afterSeq: 0, limit: 10 })).toEqual([]);
   });
+
+  it('fromNewest returns the limit highest-seq rows, still ascending', () => {
+    const { store, podId } = storeWithLanes();
+    expect(store.readEvents({ podId, fromNewest: true, limit: 2 }).map((e) => e.seq)).toEqual([4, 5]);
+  });
+
+  it('fromNewest with beforeSeq returns the limit highest-seq rows below beforeSeq, ascending', () => {
+    const { store, podId } = storeWithLanes();
+    expect(store.readEvents({ podId, fromNewest: true, beforeSeq: 4, limit: 2 }).map((e) => e.seq)).toEqual([
+      2, 3,
+    ]);
+  });
+
+  it('honours beforeSeq as an exclusive upper bound on a forward read', () => {
+    const { store, podId } = storeWithLanes();
+    expect(store.readEvents({ podId, beforeSeq: 4 }).map((e) => e.seq)).toEqual([1, 2, 3]);
+  });
+
+  it('honours laneId, fromNewest and beforeSeq together', () => {
+    const { store, podId, m } = storeWithLanes();
+    expect(
+      store.readEvents({ podId, laneId: m, fromNewest: true, beforeSeq: 5, limit: 1 }).map((e) => e.seq),
+    ).toEqual([3]);
+  });
 });
 
 describe('JSON round-tripping (criterion 10)', () => {

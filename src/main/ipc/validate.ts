@@ -268,6 +268,15 @@ export function requireReadEventsRequest(value: unknown): ReadEventsRequest {
     }
     req.afterSeq = after;
   }
+  // The exclusive upper bound: a positive integer, since no row has seq < 1.
+  // `0`, a negative, a non-integer and a non-number are refused, not coerced.
+  if (raw['beforeSeq'] !== undefined) {
+    const before = raw['beforeSeq'];
+    if (typeof before !== 'number' || !Number.isInteger(before) || before < 1) {
+      throw invalidArgument(`beforeSeq must be a positive integer (received ${JSON.stringify(before)})`);
+    }
+    req.beforeSeq = before;
+  }
   if (raw['limit'] !== undefined) {
     const limit = raw['limit'];
     if (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 1) {
@@ -287,6 +296,15 @@ export function requireReadEventsRequest(value: unknown): ReadEventsRequest {
       );
     }
     req.fromLatestClear = fromLatestClear;
+  }
+  // The same rule as `fromLatestClear`: a real boolean or nothing, copied
+  // explicitly so the flag reaches PodManager.
+  if (raw['fromNewest'] !== undefined) {
+    const fromNewest = raw['fromNewest'];
+    if (typeof fromNewest !== 'boolean') {
+      throw invalidArgument(`fromNewest must be a boolean (received ${JSON.stringify(fromNewest)})`);
+    }
+    req.fromNewest = fromNewest;
   }
   return req;
 }
