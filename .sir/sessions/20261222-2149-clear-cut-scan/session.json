@@ -1,0 +1,34 @@
+{
+  "id": "20261222-2149-clear-cut-scan",
+  "name": "clear-cut-scan",
+  "scope": "small",
+  "branchType": "perf",
+  "status": "WRAPPED",
+  "started": "2026-12-22T21:49:45Z",
+  "ended": "2026-12-22T22:08:14Z",
+  "integration": "pr",
+  "pushed": true,
+  "criteria": [
+    "C1: In `src/renderer/src/state/workspace-provider.tsx`, `latestClearSeqOf` takes each lane's latest `/clear` seq from a module-level cache keyed by that lane's stored `events` array, by identity (a `WeakMap`), and calls `conversationBoundaryOf` over a lane's events only when that array is not yet in the cache. The cut rule is unchanged: an event counts when `conversationBoundaryOf(event.payload) === CONVERSATION_CLEARED_SUBTYPE`, the cut is the greatest such `seq` across every lane of the Pod or `null` when none is loaded, and a `/compact` boundary is not a cut.",
+    "C2: `deriveTranscripts` reuses a lane's filtered `events` array, by identity, when that lane's stored `events` array and the cut are both the same as at the array's last derivation, and filters afresh otherwise; with no cut, each lane's `events` is still the stored array itself. `highWaterSeq`, `phase` and `error` are derived as before.",
+    "C3: The diff touches only `src/renderer/src/state/workspace-provider.tsx` and the new `src/renderer/src/state/transcript-clear-cut.cache.test.tsx`. `src/renderer/src/state/transcript-clear-cut.test.tsx` and `src/renderer/src/state/workspace-provider.test.tsx` are not edited and pass (the orchestrator or the reviewer runs the `git diff --stat` half of this).",
+    "C4: The new file `src/renderer/src/state/transcript-clear-cut.cache.test.tsx` (jsdom docblock) counts calls to `conversationBoundaryOf` through a spy, by `vi.mock` of `../transcript/transcript-filter` that keeps the original implementation, and mounts only a probe consumer of `usePodSession()`, never `TranscriptPane` or `TranscriptEventItem`, whose rows call `conversationBoundaryOf` themselves. With a Pod's transcripts loaded across at least two lanes, it asserts: (a) a commit that changes no transcript, `actions.setComposerText`, calls the spy 0 times; (b) an elapsed-clock tick while a lane is `running` calls it 0 times; (c) a live push of events onto one lane calls it exactly as many times as that lane's new length, so no other lane is rescanned; (d) once the cache is warm, a `/clear` pushed live onto the Matriarch lane still moves the cut, so the earlier events of every lane leave `usePodSession().transcripts`; (e) with a `/clear` loaded, a commit that changes no transcript leaves every lane's `events` array identity unchanged.",
+    "C5: Each new test in C4 is shown able to fail, by a red step against the base `workspace-provider.tsx` or by an injected defect in it, and the report quotes the failing assertion's line and confirms it is the assertion the test exists for (not an earlier one). For (d), the injected defect keys the scan cache by lane id instead of by the `events` array, so a grown array is never rescanned. While an injection is in place only the scoped test command runs; the full suite runs after the revert is read back.",
+    "C6: The `latestClearSeqOf` and `deriveTranscripts` docblocks state the cache, its key (a lane's stored `events` array, by identity) and why it cannot go stale (the store replaces a lane's array whenever that lane changes and never mutates one in place), and neither docblock says the cut is computed on every read: the sentence 'DERIVED here on every read and stored nowhere' at `workspace-provider.tsx:350-351` is reworded. Comments the diff adds cite no session id, task id or `.sir/` path: `grep -cE '[.]sir/|20261222-|\\bT[0-9]+\\b'` over the added lines prints 0.",
+    "C7: `npm run typecheck` exits 0 and the full `npm test`, run from the repository root, passes; the report quotes the file and test totals.",
+    "C8: Orchestrator: the `.sir/backlog.md` row 2026-12-21 20261221-2358-real-session-load asking to stop `latestClearSeqOf` scanning every loaded event is removed at Gate 3, proved done by C4 (a) to (c); the row's own check `grep -n 'for (const event of transcript.events)' src/renderer/src/state/workspace-provider.tsx` is re-run and its output quoted, since the scan on a cache miss may keep that loop line."
+  ],
+  "parent": null,
+  "children": [],
+  "runs": [
+    {
+      "cc": "4fa33779-707e-4df0-90a0-c3e2bfc06fa7",
+      "phase": "small",
+      "sir": "1.0.62",
+      "started": "2026-12-22T21:49:45Z",
+      "ended": "2026-12-22T22:08:14Z",
+      "outcome": "complete"
+    }
+  ],
+  "metrics": { "userInteractions": 2, "escalationsRaised": 0, "reviewRounds": 0 }
+}

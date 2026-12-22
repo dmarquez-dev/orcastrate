@@ -24,7 +24,15 @@ import {
   type ReactNode,
 } from 'react';
 
-import type { Lane, LaneId, Pod, PodId, PodStatus, Seq } from '@shared/contracts/events';
+import type {
+  Lane,
+  LaneId,
+  NormalizedEvent,
+  Pod,
+  PodId,
+  PodStatus,
+  Seq,
+} from '@shared/contracts/events';
 import type { OrcastrateApi, SlashCommandInfo } from '@shared/contracts/ipc';
 import type { RoutingMode } from '@shared/contracts/lane-router';
 import { CONVERSATION_CLEARED_SUBTYPE } from '@shared/conversation-boundary';
@@ -326,31 +334,75 @@ function elapsedMsOf(lane: Lane, nowMs: number): number {
 }
 
 /**
+ * One lane's latest `/clear` `seq`, or `null` when it holds none, keyed by the
+ * lane's stored `events` array BY IDENTITY. See `latestClearSeqOf`.
+ */
+const clearSeqByEvents = new WeakMap<readonly NormalizedEvent[], Seq | null>();
+
+/**
+ * One lane's cut `events` array and the cut it was filtered at, keyed by the
+ * lane's stored `events` array BY IDENTITY. See `deriveTranscripts`.
+ */
+const cutEventsByEvents = new WeakMap<
+  readonly NormalizedEvent[],
+  { cut: Seq; events: NormalizedEvent[] }
+>();
+
+/**
  * The `seq` of the Pod's latest LOADED `/clear` boundary, across every lane,
  * or `null` when none is loaded. A boundary is whatever
  * `conversationBoundaryOf` reads as `CONVERSATION_CLEARED_SUBTYPE` — the very
  * predicate the transcript row draws its divider through, so the cut and the
  * divider cannot disagree. A `/compact` boundary is not a cut.
+ *
+ * CACHED PER LANE: each lane's latest `/clear` is read from a module-level
+ * `WeakMap` keyed by that lane's stored `events` array, by identity, and
+ * `conversationBoundaryOf` runs over a lane's events only when its array is
+ * not yet in the cache. So a commit that changes no transcript, and the
+ * elapsed clock's tick, scan nothing, and a push rescans only the lanes it
+ * landed on. The cache cannot go stale: the store replaces a lane's array
+ * whenever that lane's events change and never mutates one in place, so a
+ * changed lane is a new key. The cache holds nothing the store does not: each
+ * entry is a function of the very array it is keyed by.
  */
 function latestClearSeqOf(runtime: PodRuntimeState): Seq | null {
   let latest: Seq | null = null;
   for (const transcript of Object.values(runtime.transcripts)) {
     if (transcript === undefined) continue;
-    for (const event of transcript.events) {
-      if (conversationBoundaryOf(event.payload) !== CONVERSATION_CLEARED_SUBTYPE) continue;
-      if (latest === null || event.seq > latest) latest = event.seq;
-    }
+    const laneLatest = latestClearSeqOfLane(transcript.events);
+    if (laneLatest !== null && (latest === null || laneLatest > latest)) latest = laneLatest;
   }
+  return latest;
+}
+
+/** One lane's latest `/clear` `seq`, from the cache or by one scan of `events`. */
+function latestClearSeqOfLane(events: readonly NormalizedEvent[]): Seq | null {
+  const cached = clearSeqByEvents.get(events);
+  if (cached !== undefined) return cached;
+  let latest: Seq | null = null;
+  for (const event of events) {
+    if (conversationBoundaryOf(event.payload) !== CONVERSATION_CLEARED_SUBTYPE) continue;
+    if (latest === null || event.seq > latest) latest = event.seq;
+  }
+  clearSeqByEvents.set(events, latest);
   return latest;
 }
 
 /**
  * Each lane's view, CUT AT THE LATEST `/clear`: every lane keeps only its
  * events with `seq` at or after the boundary's, so the boundary is the
- * Matriarch's first row and a lane wholly before it reads empty. DERIVED here
- * on every read and stored nowhere — the store keeps the full transcript, so
- * a `/clear` arriving live by push hides the earlier rows with no write of its
- * own. With no `/clear` loaded, each lane's `events` is the stored array.
+ * Matriarch's first row and a lane wholly before it reads empty. Stored
+ * nowhere in the state — the store keeps the full transcript, so a `/clear`
+ * arriving live by push hides the earlier rows with no write of its own. With
+ * no `/clear` loaded, each lane's `events` is the stored array.
+ *
+ * CACHED PER LANE: a lane's cut array is kept in a module-level `WeakMap`
+ * keyed by that lane's stored `events` array, by identity, together with the
+ * cut it was filtered at, and is reused — the same array — while both the
+ * stored array and the cut are unchanged; otherwise the lane is filtered
+ * afresh. The cache cannot go stale: the store replaces a lane's array
+ * whenever that lane's events change and never mutates one in place, and a
+ * moved cut misses on the cut it records.
  */
 function deriveTranscripts(
   runtime: PodRuntimeState,
@@ -359,8 +411,7 @@ function deriveTranscripts(
   const out: Record<LaneId, TranscriptView | undefined> = {};
   for (const [laneId, transcript] of Object.entries(runtime.transcripts)) {
     if (transcript === undefined) continue;
-    const events =
-      cut === null ? transcript.events : transcript.events.filter((event) => event.seq >= cut);
+    const events = cut === null ? transcript.events : cutEventsOf(transcript.events, cut);
     out[laneId] = {
       laneId,
       events,
@@ -370,6 +421,15 @@ function deriveTranscripts(
     };
   }
   return out;
+}
+
+/** One lane's events at or after `cut`, from the cache or filtered afresh. */
+function cutEventsOf(events: readonly NormalizedEvent[], cut: Seq): NormalizedEvent[] {
+  const cached = cutEventsByEvents.get(events);
+  if (cached !== undefined && cached.cut === cut) return cached.events;
+  const kept = events.filter((event) => event.seq >= cut);
+  cutEventsByEvents.set(events, { cut, events: kept });
+  return kept;
 }
 
 /**
