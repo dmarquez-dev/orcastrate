@@ -487,13 +487,21 @@ class SqliteEventStore implements EventStore {
         clauses.push('seq > ?');
         values.push(query.afterSeq);
       }
+      if (query.beforeSeq !== undefined) {
+        clauses.push('seq < ?');
+        values.push(query.beforeSeq);
+      }
       values.push(clampLimit(query.limit));
 
-      return this.stmt<EventRow>(
-        `SELECT ${EVENT_COLUMNS} FROM events WHERE ${clauses.join(' AND ')} ORDER BY seq ASC LIMIT ?`,
-      )
-        .all(...values)
-        .map(toEvent);
+      // A page cut from the newest end takes the highest-seq rows by reading
+      // the range descending, then reverses them, so every caller still gets
+      // rows ascending by seq.
+      const fromNewest = query.fromNewest === true;
+      const rows = this.stmt<EventRow>(
+        `SELECT ${EVENT_COLUMNS} FROM events WHERE ${clauses.join(' AND ')} ORDER BY seq ${fromNewest ? 'DESC' : 'ASC'} LIMIT ?`,
+      ).all(...values);
+      if (fromNewest) rows.reverse();
+      return rows.map(toEvent);
     });
   }
 

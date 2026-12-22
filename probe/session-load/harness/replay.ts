@@ -296,21 +296,35 @@ function measureStore(
   record.largestCalfLaneEventsByType = largest ?? {};
 }
 
-/** The renderer's activation read, then the same read paged to exhaustion. */
+/**
+ * The renderer's activation read, then the same read paged to exhaustion.
+ *
+ * Issued as the renderer's backfill issues it: every request carries
+ * `fromLatestClear: true` and `fromNewest: true` and no lower bound, so the
+ * activation read (no `beforeSeq`) opens on the newest page, and each later
+ * page carries `beforeSeq` set to the lowest seq returned so far. Exhaustion is
+ * a page answering `hasMore: false`.
+ */
 function measureReads(manager: PodManager, podId: PodId, record: SessionRecord): void {
   const firstStarted = performance.now();
-  const first = manager.readEvents({ podId, afterSeq: 0, limit: RENDERER_PAGE_SIZE, fromLatestClear: true });
+  const first = manager.readEvents({ podId, limit: RENDERER_PAGE_SIZE, fromLatestClear: true, fromNewest: true });
   record.firstPageMs = performance.now() - firstStarted;
   record.firstPageEvents = first.events.length;
 
   const allStarted = performance.now();
-  let afterSeq = 0;
+  let lowestSeq: number | undefined;
   let hasMore = true;
   while (hasMore) {
-    const page = manager.readEvents({ podId, afterSeq, limit: RENDERER_PAGE_SIZE, fromLatestClear: true });
+    const page = manager.readEvents({
+      podId,
+      limit: RENDERER_PAGE_SIZE,
+      fromLatestClear: true,
+      fromNewest: true,
+      ...(lowestSeq !== undefined ? { beforeSeq: lowestSeq } : {}),
+    });
     record.readPages += 1;
     record.eventsReadAll += page.events.length;
-    for (const event of page.events) afterSeq = Math.max(afterSeq, event.seq);
+    for (const event of page.events) lowestSeq = Math.min(lowestSeq ?? event.seq, event.seq);
     hasMore = page.hasMore && page.events.length > 0;
   }
   record.readMs = performance.now() - allStarted;

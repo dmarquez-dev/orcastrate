@@ -138,8 +138,16 @@ export interface ReadEventsQuery {
   laneId?: LaneId;
   /** Return events with `seq > afterSeq`. Omit to start from the beginning. */
   afterSeq?: Seq;
+  /** Return only events with `seq < beforeSeq`. Omit for no upper bound. */
+  beforeSeq?: Seq;
   /** Max rows. Default 500, max 5000. Values above the max are clamped. */
   limit?: number;
+  /**
+   * `true`: return the `limit` HIGHEST-seq rows of the range instead of the
+   * lowest. Absent or `false`: the `limit` lowest-seq rows. Either way the
+   * result is ascending by `seq`.
+   */
+  fromNewest?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -275,7 +283,8 @@ export interface EventStore {
   appendMany(events: NewEvent[]): NormalizedEvent[];
 
   /**
-   * Ascending by `seq`. Returns [] for an unknown Pod rather than throwing.
+   * Ascending by `seq`, whichever end of the range `fromNewest` cuts the rows
+   * from. Returns [] for an unknown Pod rather than throwing.
    * No event it returns carries `raw`: the store does not store it.
    */
   readEvents(query: ReadEventsQuery): NormalizedEvent[];

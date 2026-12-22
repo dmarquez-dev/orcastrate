@@ -265,10 +265,31 @@ export type PodSessionRemover = (
   pod: Pod,
 ) => Promise<{ outcome: PodSessionRemovalOutcome; error: string | null }>;
 
+/**
+ * A read names a range of the Pod's stored events: rows of `podId` (and of
+ * `laneId` when present), above a lower bound (`afterSeq`, or the latest
+ * `/clear` boundary under `fromLatestClear`) and below an upper bound
+ * (`beforeSeq`). The page is `limit` rows of that range, cut from its oldest
+ * end or, under `fromNewest`, its newest end, and is ascending by `seq` either
+ * way. A request carrying neither `beforeSeq` nor `fromNewest` (or
+ * `fromNewest: false`) is answered exactly as the forward read always was. No
+ * combination of valid keys is refused: an empty range (for example
+ * `afterSeq >= beforeSeq - 1`) answers `{ events: [], hasMore: false }`.
+ */
 export interface ReadEventsRequest {
   podId: PodId;
   laneId?: LaneId;
+  /** Exclusive lower bound of the range: only rows with seq > `afterSeq`. A non-negative integer. */
   afterSeq?: Seq;
+  /**
+   * Exclusive upper bound of the range: only rows with seq < `beforeSeq`.
+   * Omit for no upper bound.
+   *
+   * Errors: a present value that is not a positive integer (0, a negative
+   * number, a non-integer or a non-number) answers `INVALID_ARGUMENT`
+   * (`requireReadEventsRequest` in `src/main/ipc/validate.ts`).
+   */
+  beforeSeq?: Seq;
   /** Clamped to 5000 by main. */
   limit?: number;
   /**
@@ -282,8 +303,12 @@ export interface ReadEventsRequest {
    *   - `afterSeq > 0`: the flag is ignored; the read is exactly the read
    *     without it.
    *   - `false` or absent: the unflagged read, unchanged.
-   *   - `hasMore` keeps its meaning (more rows past the last returned `seq`,
-   *     under the same lane filter).
+   *   - `hasMore` keeps its meaning, under the same lane filter and never
+   *     counting a row below the boundary: for a page cut from the oldest end,
+   *     more rows above the last returned `seq`; for a page cut from the
+   *     newest end (`fromNewest: true`), more rows below the first returned
+   *     `seq`. The flag lowers the range's lower bound whatever `beforeSeq`
+   *     and `fromNewest` say.
    *
    * Errors:
    *   - a present value that is not a boolean answers `INVALID_ARGUMENT`
@@ -295,11 +320,33 @@ export interface ReadEventsRequest {
    * `PodManager.readEvents` only if `requireReadEventsRequest` copies it.
    */
   fromLatestClear?: boolean;
+  /**
+   * Which end of the range the page is cut from. `true` cuts it from the
+   * newest end (the range's `limit` highest-seq rows); absent or `false` cuts
+   * it from the oldest end (its `limit` lowest-seq rows), as before. The page
+   * is ascending by `seq` either way: it is never returned newest-first.
+   *
+   * Errors: a present value that is not a boolean answers `INVALID_ARGUMENT`
+   * (`requireReadEventsRequest` in `src/main/ipc/validate.ts`), as a
+   * non-boolean `fromLatestClear` does. The validator rebuilds the request
+   * from known keys, so this key and `beforeSeq` reach `PodManager.readEvents`
+   * only because it copies them.
+   */
+  fromNewest?: boolean;
 }
 
 export interface ReadEventsResponse {
+  /** Strictly ascending by `seq`. */
   events: NormalizedEvent[];
-  /** True when more rows exist past the last returned `seq`. */
+  /**
+   * True when the range holds a row beyond the page on the side it was cut
+   * away from: a row above the last returned `seq` for a page cut from the
+   * oldest end (so a forward read bounded by `beforeSeq` never reports a row at
+   * or above `beforeSeq`), a row below the first returned `seq` for a page cut
+   * from the newest end (so a backward read under `fromLatestClear` never
+   * reports a row below the boundary). Always under the request's lane filter.
+   * False for an empty page.
+   */
   hasMore: boolean;
 }
 
