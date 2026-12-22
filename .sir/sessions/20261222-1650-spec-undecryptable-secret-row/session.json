@@ -1,0 +1,35 @@
+{
+  "id": "20261222-1650-spec-undecryptable-secret-row",
+  "name": "spec-undecryptable-secret-row",
+  "scope": "small",
+  "branchType": "docs",
+  "status": "WRAPPED",
+  "integration": "pr",
+  "criteria": [
+    "C1: The Failure handling table in section 8 of `docs/superpowers/specs/2026-08-18-orcastrate-design.md` gains exactly one row, in the table's `| <failure> | <behavior> |` form, placed directly after the 'Working directory missing at resume' row. Its failure cell names a Pod's stored secret that cannot be decrypted when the Pod starts. Its behavior cell says that the Pod is marked **Beached** (bold, as the table's other rows write it) with a message naming the secret, that the CLI is not launched, and that the user recovers by replacing or clearing the secret in the Pod settings.",
+    "C2: The row covers both failures `#start` in `src/main/pod-manager/pod-manager.ts` handles at base 0a8efa6: encryption unavailable on the system (`:857-866`, `UNSUPPORTED`) and a stored secret whose decrypt throws (`:868-882`, `IO`). Every claim the row makes is true of that code and of `#beachedBy` (`:2069-2072`). It quotes neither error message whole.",
+    "C3: No other line of the spec changes and no other file changes. The new line ends with the same line ending as the rows around it in the working tree. The git half (`git diff --stat 0a8efa6` lists only the spec, 1 insertion and 0 deletions) is run by the orchestrator or the reviewer.",
+    "C4: `grep -n \"decrypt\" docs/superpowers/specs/2026-08-18-orcastrate-design.md`, run from the repository root, prints lines 176 and 179 (section 4.2, both at base) and exactly one more line, the new row, which falls inside section 8 (between the `## 8. Failure handling` heading and the `## 9. Testing` heading).",
+    "C5: At Gate 3 the orchestrator deletes the backlog row at `.sir/backlog.md:36` (20261221-1908-pod-model-backend, the section 8 undecryptable-secret row), and the `.sir/log.md` line names it as closed."
+  ],
+  "started": "2026-12-22T16:50:53Z",
+  "ended": "2026-12-22T17:42:44Z",
+  "pushed": true,
+  "parent": null,
+  "children": [],
+  "runs": [
+    {
+      "cc": "06724429-910a-4d26-8caf-dcf32c1297ae",
+      "phase": "small",
+      "sir": "1.0.62",
+      "started": "2026-12-22T16:50:53Z",
+      "ended": "2026-12-22T17:42:44Z",
+      "outcome": "complete"
+    }
+  ],
+  "metrics": {
+    "userInteractions": 2,
+    "escalationsRaised": 0,
+    "reviewRounds": 1
+  }
+}
