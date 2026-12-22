@@ -1,0 +1,2594 @@
+{
+  "schemaVersion": 1,
+  "machine": {
+    "node": "v24.24.0",
+    "platform": "win32",
+    "arch": "x64",
+    "cpuModel": "AMD Ryzen 7 PRO 7840U w/ Radeon 780M Graphics  ",
+    "cpuCount": 16,
+    "totalMemBytes": 29705728000,
+    "runDate": "2026-12-22"
+  },
+  "corpus": {
+    "A": {
+      "transcriptsFound": 12,
+      "transcriptsReplayed": 12,
+      "subagentFilesFound": 47,
+      "subagentFilesAttached": 47
+    },
+    "B": {
+      "transcriptsFound": 124,
+      "transcriptsReplayed": 124,
+      "subagentFilesFound": 488,
+      "subagentFilesAttached": 488
+    },
+    "C": {
+      "transcriptsFound": 10,
+      "transcriptsReplayed": 10,
+      "subagentFilesFound": 62,
+      "subagentFilesAttached": 62
+    },
+    "D": {
+      "transcriptsFound": 127,
+      "transcriptsReplayed": 127,
+      "subagentFilesFound": 453,
+      "subagentFilesAttached": 453
+    },
+    "E": {
+      "transcriptsFound": 187,
+      "transcriptsReplayed": 187,
+      "subagentFilesFound": 719,
+      "subagentFilesAttached": 719
+    },
+    "F": {
+      "transcriptsFound": 31,
+      "transcriptsReplayed": 31,
+      "subagentFilesFound": 107,
+      "subagentFilesAttached": 107
+    }
+  },
+  "labels": {
+    "A": {
+      "sessions": 12,
+      "sessionErrors": 0,
+      "errorClasses": {},
+      "transcriptBytes": 29421320,
+      "subagentFiles": 47,
+      "subagentFilesUnlinked": 0,
+      "subagentBytes": 58155508,
+      "diskLines": 20970,
+      "unparseableLines": 0,
+      "syntheticUserLines": 206,
+      "eventsStored": 10276,
+      "calfLanesOpened": 47,
+      "dbBytes": 19980288,
+      "writeMs": 903.3792000000077,
+      "replayMs": 979.4823,
+      "firstPageMs": 50.46910000000139,
+      "readMs": 84.76329999999984,
+      "warnings": 0,
+      "errors": 0,
+      "diskLineTypes": {
+        "ai-title": 450,
+        "api-request": 1631,
+        "api-request-blob": 1180,
+        "api-request-route": 475,
+        "api-request-shape": 71,
+        "assistant": 5688,
+        "atis-latch": 464,
+        "attachment": 2102,
+        "call-started": 749,
+        "cost-state": 11,
+        "data-flow-records": 1691,
+        "derived-from": 12,
+        "file-history-delta": 71,
+        "file-history-snapshot": 34,
+        "last-prompt": 464,
+        "mode": 475,
+        "permission-mode": 18,
+        "queue-operation": 256,
+        "session-owner": 475,
+        "system": 161,
+        "tools-used": 112,
+        "user": 4380
+      },
+      "notConvertedByType": {
+        "ai-title": 450,
+        "api-request": 1631,
+        "api-request-blob": 1180,
+        "api-request-route": 475,
+        "api-request-shape": 71,
+        "atis-latch": 464,
+        "attachment": 2102,
+        "call-started": 749,
+        "cost-state": 11,
+        "data-flow-records": 1691,
+        "derived-from": 12,
+        "file-history-delta": 71,
+        "file-history-snapshot": 34,
+        "last-prompt": 464,
+        "mode": 475,
+        "permission-mode": 18,
+        "queue-operation": 256,
+        "session-owner": 475,
+        "tools-used": 112
+      },
+      "fedByTypeSubtype": {
+        "assistant": 5688,
+        "system/away_summary": 5,
+        "system/compact_boundary": 3,
+        "system/local_command": 11,
+        "system/stop_hook_summary": 76,
+        "system/turn_duration": 66,
+        "user": 4380
+      },
+      "eventsByType": {
+        "assistant_text": 451,
+        "lane_opened": 47,
+        "system": 367,
+        "thinking": 1136,
+        "tool_result": 4100,
+        "tool_use": 4101,
+        "user_message": 74
+      },
+      "lanesByStatus": {
+        "running": 59
+      },
+      "malformedByClass": {},
+      "noRouteByType": {},
+      "distributions": {
+        "transcriptBytes": {
+          "min": 1110623,
+          "p50": 1794638,
+          "p90": 3086431,
+          "p99": 8164531,
+          "max": 8164531
+        },
+        "eventsStored": {
+          "min": 112,
+          "p50": 389,
+          "p90": 795,
+          "p99": 5884,
+          "max": 5884
+        },
+        "calfLanesOpened": {
+          "min": 0,
+          "p50": 2,
+          "p90": 5,
+          "p99": 23,
+          "max": 23
+        },
+        "malformed": {
+          "min": 0,
+          "p50": 0,
+          "p90": 0,
+          "p99": 0,
+          "max": 0
+        },
+        "writeMs": {
+          "min": 7.2870999999991,
+          "p50": 39.95720000000051,
+          "p90": 61.33669999999893,
+          "p99": 502.377899999993,
+          "max": 502.377899999993
+        },
+        "firstPageMs": {
+          "min": 1.007600000000366,
+          "p50": 3.1981000000000677,
+          "p90": 6.608200000000124,
+          "p99": 12.753500000000031,
+          "max": 12.753500000000031
+        },
+        "readMs": {
+          "min": 0.8832999999999629,
+          "p50": 2.942500000000109,
+          "p90": 6.56230000000005,
+          "p99": 47.38580000000002,
+          "max": 47.38580000000002
+        },
+        "replayMs": {
+          "min": 7.960900000000038,
+          "p50": 43.31470000000013,
+          "p90": 67.09840000000008,
+          "p99": 546.6498,
+          "max": 546.6498
+        },
+        "dbBytes": {
+          "min": 356352,
+          "p50": 1019904,
+          "p90": 1728512,
+          "p99": 9789440,
+          "max": 9789440
+        },
+        "largestLaneEvents": {
+          "min": 112,
+          "p50": 239,
+          "p90": 338,
+          "p99": 1010,
+          "max": 1010
+        }
+      }
+    },
+    "B": {
+      "sessions": 124,
+      "sessionErrors": 0,
+      "errorClasses": {},
+      "transcriptBytes": 280744579,
+      "subagentFiles": 488,
+      "subagentFilesUnlinked": 0,
+      "subagentBytes": 409740190,
+      "diskLines": 149031,
+      "unparseableLines": 0,
+      "syntheticUserLines": 1781,
+      "eventsStored": 64720,
+      "calfLanesOpened": 488,
+      "dbBytes": 144613376,
+      "writeMs": 5699.651400000361,
+      "replayMs": 6074.374299999998,
+      "firstPageMs": 437.6252999999938,
+      "readMs": 552.9897000000055,
+      "warnings": 0,
+      "errors": 0,
+      "diskLineTypes": {
+        "ai-title": 4263,
+        "api-request": 15693,
+        "api-request-blob": 8376,
+        "api-request-route": 2042,
+        "api-request-shape": 684,
+        "assistant": 36250,
+        "atis-latch": 4394,
+        "attachment": 14980,
+        "call-started": 185,
+        "cost-state": 120,
+        "data-flow-records": 15893,
+        "derived-from": 127,
+        "file-history-delta": 777,
+        "file-history-snapshot": 392,
+        "last-prompt": 4397,
+        "mode": 4511,
+        "permission-mode": 99,
+        "pr-link": 4,
+        "queue-operation": 2290,
+        "session-owner": 4512,
+        "system": 1624,
+        "tools-used": 1060,
+        "user": 26358
+      },
+      "notConvertedByType": {
+        "ai-title": 4263,
+        "api-request": 15693,
+        "api-request-blob": 8376,
+        "api-request-route": 2042,
+        "api-request-shape": 684,
+        "atis-latch": 4394,
+        "attachment": 14980,
+        "call-started": 185,
+        "cost-state": 120,
+        "data-flow-records": 15893,
+        "derived-from": 127,
+        "file-history-delta": 777,
+        "file-history-snapshot": 392,
+        "last-prompt": 4397,
+        "mode": 4511,
+        "permission-mode": 99,
+        "pr-link": 4,
+        "queue-operation": 2290,
+        "session-owner": 4512,
+        "tools-used": 1060
+      },
+      "fedByTypeSubtype": {
+        "assistant": 36250,
+        "system/away_summary": 53,
+        "system/compact_boundary": 13,
+        "system/informational": 16,
+        "system/local_command": 117,
+        "system/stop_hook_summary": 763,
+        "system/turn_duration": 662,
+        "user": 26358
+      },
+      "eventsByType": {
+        "assistant_text": 2852,
+        "lane_opened": 488,
+        "system": 3405,
+        "thinking": 9672,
+        "tool_result": 23726,
+        "tool_use": 23726,
+        "user_message": 851
+      },
+      "lanesByStatus": {
+        "running": 612
+      },
+      "malformedByClass": {},
+      "noRouteByType": {},
+      "distributions": {
+        "transcriptBytes": {
+          "min": 15928,
+          "p50": 2023726,
+          "p90": 3335256,
+          "p99": 8864384,
+          "max": 9287320
+        },
+        "eventsStored": {
+          "min": 3,
+          "p50": 392,
+          "p90": 1138,
+          "p99": 2227,
+          "max": 3629
+        },
+        "calfLanesOpened": {
+          "min": 0,
+          "p50": 2,
+          "p90": 10,
+          "p99": 25,
+          "max": 29
+        },
+        "malformed": {
+          "min": 0,
+          "p50": 0,
+          "p90": 0,
+          "p99": 0,
+          "max": 0
+        },
+        "writeMs": {
+          "min": 0.3449000000000524,
+          "p50": 34.11480000003212,
+          "p90": 103.53509999999005,
+          "p99": 211.5569000000114,
+          "max": 316.074599999979
+        },
+        "firstPageMs": {
+          "min": 0.11379999999917345,
+          "p50": 3.249100000000908,
+          "p90": 6.8817000000003645,
+          "p99": 10.47899999999936,
+          "max": 10.647000000000844
+        },
+        "readMs": {
+          "min": 0.056300000000192085,
+          "p50": 3.069899999998597,
+          "p90": 9.247299999999086,
+          "p99": 21.446600000000217,
+          "max": 23.99369999999999
+        },
+        "replayMs": {
+          "min": 0.3852000000006228,
+          "p50": 36.54029999999693,
+          "p90": 111.43129999999837,
+          "p99": 227.61459999999988,
+          "max": 338.06979999999976
+        },
+        "dbBytes": {
+          "min": 86016,
+          "p50": 892928,
+          "p90": 2281472,
+          "p99": 5316608,
+          "max": 6733824
+        },
+        "largestLaneEvents": {
+          "min": 3,
+          "p50": 243,
+          "p90": 420,
+          "p99": 601,
+          "max": 864
+        }
+      }
+    },
+    "C": {
+      "sessions": 10,
+      "sessionErrors": 0,
+      "errorClasses": {},
+      "transcriptBytes": 26333863,
+      "subagentFiles": 62,
+      "subagentFilesUnlinked": 0,
+      "subagentBytes": 63838879,
+      "diskLines": 18901,
+      "unparseableLines": 0,
+      "syntheticUserLines": 208,
+      "eventsStored": 8940,
+      "calfLanesOpened": 62,
+      "dbBytes": 19197952,
+      "writeMs": 744.3617000000195,
+      "replayMs": 788.4033000000054,
+      "firstPageMs": 48.842299999992974,
+      "readMs": 77.24369999999908,
+      "warnings": 0,
+      "errors": 0,
+      "diskLineTypes": {
+        "ai-title": 404,
+        "api-request": 1511,
+        "api-request-blob": 1071,
+        "api-request-route": 424,
+        "api-request-shape": 87,
+        "assistant": 4901,
+        "atis-latch": 415,
+        "attachment": 1927,
+        "call-started": 688,
+        "cost-state": 9,
+        "data-flow-records": 1648,
+        "derived-from": 9,
+        "file-history-delta": 84,
+        "file-history-snapshot": 27,
+        "last-prompt": 415,
+        "mode": 424,
+        "permission-mode": 39,
+        "queue-operation": 318,
+        "session-owner": 424,
+        "system": 156,
+        "tools-used": 99,
+        "user": 3821
+      },
+      "notConvertedByType": {
+        "ai-title": 404,
+        "api-request": 1511,
+        "api-request-blob": 1071,
+        "api-request-route": 424,
+        "api-request-shape": 87,
+        "atis-latch": 415,
+        "attachment": 1927,
+        "call-started": 688,
+        "cost-state": 9,
+        "data-flow-records": 1648,
+        "derived-from": 9,
+        "file-history-delta": 84,
+        "file-history-snapshot": 27,
+        "last-prompt": 415,
+        "mode": 424,
+        "permission-mode": 39,
+        "queue-operation": 318,
+        "session-owner": 424,
+        "tools-used": 99
+      },
+      "fedByTypeSubtype": {
+        "assistant": 4901,
+        "system/away_summary": 6,
+        "system/compact_boundary": 1,
+        "system/local_command": 9,
+        "system/stop_hook_summary": 75,
+        "system/turn_duration": 65,
+        "user": 3821
+      },
+      "eventsByType": {
+        "assistant_text": 315,
+        "lane_opened": 62,
+        "system": 364,
+        "thinking": 1062,
+        "tool_result": 3523,
+        "tool_use": 3524,
+        "user_message": 90
+      },
+      "lanesByStatus": {
+        "running": 72
+      },
+      "malformedByClass": {},
+      "noRouteByType": {},
+      "distributions": {
+        "transcriptBytes": {
+          "min": 1035062,
+          "p50": 2609590,
+          "p90": 3555033,
+          "p99": 4046430,
+          "max": 4046430
+        },
+        "eventsStored": {
+          "min": 102,
+          "p50": 382,
+          "p90": 1536,
+          "p99": 3785,
+          "max": 3785
+        },
+        "calfLanesOpened": {
+          "min": 0,
+          "p50": 2,
+          "p90": 17,
+          "p99": 19,
+          "max": 19
+        },
+        "malformed": {
+          "min": 0,
+          "p50": 0,
+          "p90": 0,
+          "p99": 0,
+          "max": 0
+        },
+        "writeMs": {
+          "min": 6.424299999987852,
+          "p50": 36.52870000004623,
+          "p90": 125.40350000001854,
+          "p99": 310.13339999988966,
+          "max": 310.13339999988966
+        },
+        "firstPageMs": {
+          "min": 0.9082999999991443,
+          "p50": 3.737699999997858,
+          "p90": 7.987399999998161,
+          "p99": 10.566999999999098,
+          "max": 10.566999999999098
+        },
+        "readMs": {
+          "min": 0.7828999999983353,
+          "p50": 4.710999999999331,
+          "p90": 18.799999999999272,
+          "p99": 21.51209999999992,
+          "max": 21.51209999999992
+        },
+        "replayMs": {
+          "min": 6.835000000002765,
+          "p50": 39.199100000001636,
+          "p90": 132.65649999999732,
+          "p99": 328.01610000000073,
+          "max": 328.01610000000073
+        },
+        "dbBytes": {
+          "min": 319488,
+          "p50": 1298432,
+          "p90": 3375104,
+          "p99": 6623232,
+          "max": 6623232
+        },
+        "largestLaneEvents": {
+          "min": 102,
+          "p50": 270,
+          "p90": 480,
+          "p99": 586,
+          "max": 586
+        }
+      }
+    },
+    "D": {
+      "sessions": 127,
+      "sessionErrors": 0,
+      "errorClasses": {},
+      "transcriptBytes": 269607656,
+      "subagentFiles": 453,
+      "subagentFilesUnlinked": 0,
+      "subagentBytes": 387254266,
+      "diskLines": 159037,
+      "unparseableLines": 0,
+      "syntheticUserLines": 1777,
+      "eventsStored": 70734,
+      "calfLanesOpened": 453,
+      "dbBytes": 140910592,
+      "writeMs": 7281.28030000105,
+      "replayMs": 7752.246900000013,
+      "firstPageMs": 608.10339999996,
+      "readMs": 726.9983000000684,
+      "warnings": 0,
+      "errors": 0,
+      "diskLineTypes": {
+        "ai-title": 4384,
+        "api-request": 16990,
+        "api-request-blob": 9393,
+        "api-request-route": 2016,
+        "api-request-shape": 602,
+        "assistant": 39960,
+        "atis-latch": 4559,
+        "attachment": 14768,
+        "cost-state": 119,
+        "data-flow-incomplete": 1,
+        "data-flow-records": 17168,
+        "derived-from": 122,
+        "file-history-delta": 825,
+        "file-history-snapshot": 359,
+        "last-prompt": 4559,
+        "mode": 4673,
+        "permission-mode": 351,
+        "pr-link": 11,
+        "queue-operation": 2099,
+        "session-owner": 4674,
+        "system": 1548,
+        "tools-used": 1083,
+        "user": 28773
+      },
+      "notConvertedByType": {
+        "ai-title": 4384,
+        "api-request": 16990,
+        "api-request-blob": 9393,
+        "api-request-route": 2016,
+        "api-request-shape": 602,
+        "atis-latch": 4559,
+        "attachment": 14768,
+        "cost-state": 119,
+        "data-flow-incomplete": 1,
+        "data-flow-records": 17168,
+        "derived-from": 122,
+        "file-history-delta": 825,
+        "file-history-snapshot": 359,
+        "last-prompt": 4559,
+        "mode": 4673,
+        "permission-mode": 351,
+        "pr-link": 11,
+        "queue-operation": 2099,
+        "session-owner": 4674,
+        "tools-used": 1083
+      },
+      "fedByTypeSubtype": {
+        "assistant": 39960,
+        "system/away_summary": 45,
+        "system/compact_boundary": 8,
+        "system/informational": 12,
+        "system/local_command": 116,
+        "system/stop_hook_summary": 751,
+        "system/turn_duration": 616,
+        "user": 28773
+      },
+      "eventsByType": {
+        "assistant_text": 3268,
+        "lane_opened": 453,
+        "system": 3325,
+        "thinking": 10486,
+        "tool_result": 26204,
+        "tool_use": 26206,
+        "user_message": 792
+      },
+      "lanesByStatus": {
+        "running": 580
+      },
+      "malformedByClass": {},
+      "noRouteByType": {},
+      "distributions": {
+        "transcriptBytes": {
+          "min": 6759,
+          "p50": 2160837,
+          "p90": 3212731,
+          "p99": 5924741,
+          "max": 6017599
+        },
+        "eventsStored": {
+          "min": 3,
+          "p50": 483,
+          "p90": 988,
+          "p99": 2853,
+          "max": 3053
+        },
+        "calfLanesOpened": {
+          "min": 0,
+          "p50": 2,
+          "p90": 9,
+          "p99": 21,
+          "max": 27
+        },
+        "malformed": {
+          "min": 0,
+          "p50": 0,
+          "p90": 0,
+          "p99": 0,
+          "max": 0
+        },
+        "writeMs": {
+          "min": 0.5214000000123633,
+          "p50": 51.75230000011652,
+          "p90": 107.96240000002945,
+          "p99": 236.3183000001227,
+          "max": 262.9640999999283
+        },
+        "firstPageMs": {
+          "min": 0.21050000000104774,
+          "p50": 4.399499999999534,
+          "p90": 8.203699999998207,
+          "p99": 11.40729999999894,
+          "max": 12.689899999997579
+        },
+        "readMs": {
+          "min": 0.09610000000247965,
+          "p50": 4.491299999997864,
+          "p90": 11.33469999999943,
+          "p99": 24.540899999999965,
+          "max": 26.3679000000011
+        },
+        "replayMs": {
+          "min": 0.5901999999987311,
+          "p50": 54.53179999999702,
+          "p90": 115.06239999999889,
+          "p99": 251.54070000000138,
+          "max": 279.1398999999983
+        },
+        "dbBytes": {
+          "min": 86016,
+          "p50": 1015808,
+          "p90": 1818624,
+          "p99": 4907008,
+          "max": 5328896
+        },
+        "largestLaneEvents": {
+          "min": 3,
+          "p50": 265,
+          "p90": 449,
+          "p99": 608,
+          "max": 625
+        }
+      }
+    },
+    "E": {
+      "sessions": 187,
+      "sessionErrors": 0,
+      "errorClasses": {},
+      "transcriptBytes": 408836618,
+      "subagentFiles": 719,
+      "subagentFilesUnlinked": 0,
+      "subagentBytes": 615249919,
+      "diskLines": 222573,
+      "unparseableLines": 0,
+      "syntheticUserLines": 2472,
+      "eventsStored": 99403,
+      "calfLanesOpened": 719,
+      "dbBytes": 209301504,
+      "writeMs": 11240.501599999181,
+      "replayMs": 12043.668499999992,
+      "firstPageMs": 837.4866999999649,
+      "readMs": 1055.6982999998654,
+      "warnings": 0,
+      "errors": 0,
+      "diskLineTypes": {
+        "ai-title": 6262,
+        "api-request": 24358,
+        "api-request-blob": 11722,
+        "api-request-route": 2958,
+        "api-request-shape": 940,
+        "assistant": 56384,
+        "atis-latch": 6473,
+        "attachment": 20388,
+        "cost-state": 183,
+        "data-flow-incomplete": 3,
+        "data-flow-records": 23876,
+        "derived-from": 185,
+        "file-history-delta": 1290,
+        "file-history-snapshot": 513,
+        "last-prompt": 6478,
+        "mode": 6648,
+        "permission-mode": 163,
+        "pr-link": 72,
+        "queue-operation": 3230,
+        "session-owner": 6649,
+        "system": 2070,
+        "tools-used": 1498,
+        "user": 40230
+      },
+      "notConvertedByType": {
+        "ai-title": 6262,
+        "api-request": 24358,
+        "api-request-blob": 11722,
+        "api-request-route": 2958,
+        "api-request-shape": 940,
+        "atis-latch": 6473,
+        "attachment": 20388,
+        "cost-state": 183,
+        "data-flow-incomplete": 3,
+        "data-flow-records": 23876,
+        "derived-from": 185,
+        "file-history-delta": 1290,
+        "file-history-snapshot": 513,
+        "last-prompt": 6478,
+        "mode": 6648,
+        "permission-mode": 163,
+        "pr-link": 72,
+        "queue-operation": 3230,
+        "session-owner": 6649,
+        "tools-used": 1498
+      },
+      "fedByTypeSubtype": {
+        "assistant": 56384,
+        "system/away_summary": 66,
+        "system/compact_boundary": 22,
+        "system/informational": 17,
+        "system/local_command": 175,
+        "system/stop_hook_summary": 972,
+        "system/turn_duration": 818,
+        "user": 40230
+      },
+      "eventsByType": {
+        "assistant_text": 4478,
+        "lane_opened": 719,
+        "system": 4542,
+        "thinking": 15361,
+        "tool_result": 36544,
+        "tool_use": 36545,
+        "user_message": 1214
+      },
+      "lanesByStatus": {
+        "running": 906
+      },
+      "malformedByClass": {},
+      "noRouteByType": {},
+      "distributions": {
+        "transcriptBytes": {
+          "min": 6791,
+          "p50": 2056980,
+          "p90": 2990873,
+          "p99": 10213768,
+          "max": 10990735
+        },
+        "eventsStored": {
+          "min": 3,
+          "p50": 382,
+          "p90": 1052,
+          "p99": 3225,
+          "max": 7051
+        },
+        "calfLanesOpened": {
+          "min": 0,
+          "p50": 2,
+          "p90": 11,
+          "p99": 27,
+          "max": 57
+        },
+        "malformed": {
+          "min": 0,
+          "p50": 0,
+          "p90": 0,
+          "p99": 0,
+          "max": 0
+        },
+        "writeMs": {
+          "min": 0.23079999999026768,
+          "p50": 40.374699999723816,
+          "p90": 128.2198000002827,
+          "p99": 351.9591999999757,
+          "max": 1112.2592000000004
+        },
+        "firstPageMs": {
+          "min": 0.111799999998766,
+          "p50": 3.989799999995739,
+          "p90": 8.044500000003609,
+          "p99": 14.231900000006135,
+          "max": 45.471099999995204
+        },
+        "readMs": {
+          "min": 0.051500000001396984,
+          "p50": 3.6667000000015832,
+          "p90": 10.232499999998254,
+          "p99": 33.17729999999574,
+          "max": 99.63999999999942
+        },
+        "replayMs": {
+          "min": 0.25910000001022127,
+          "p50": 42.88420000000042,
+          "p90": 137.7546000000002,
+          "p99": 376.2149999999965,
+          "max": 1205.0213000000003
+        },
+        "dbBytes": {
+          "min": 86016,
+          "p50": 880640,
+          "p90": 1974272,
+          "p99": 5230592,
+          "max": 12038144
+        },
+        "largestLaneEvents": {
+          "min": 3,
+          "p50": 220,
+          "p90": 397,
+          "p99": 990,
+          "max": 990
+        }
+      }
+    },
+    "F": {
+      "sessions": 31,
+      "sessionErrors": 0,
+      "errorClasses": {},
+      "transcriptBytes": 65648195,
+      "subagentFiles": 107,
+      "subagentFilesUnlinked": 0,
+      "subagentBytes": 96231689,
+      "diskLines": 33958,
+      "unparseableLines": 0,
+      "syntheticUserLines": 391,
+      "eventsStored": 14894,
+      "calfLanesOpened": 107,
+      "dbBytes": 34320384,
+      "writeMs": 1346.1190999990358,
+      "replayMs": 1423.6564000000362,
+      "firstPageMs": 92.87499999995634,
+      "readMs": 123.01729999994859,
+      "warnings": 0,
+      "errors": 0,
+      "diskLineTypes": {
+        "ai-title": 954,
+        "api-request": 2998,
+        "api-request-blob": 1927,
+        "api-request-route": 419,
+        "api-request-shape": 154,
+        "assistant": 8224,
+        "atis-latch": 992,
+        "attachment": 3730,
+        "call-started": 756,
+        "cost-state": 28,
+        "data-flow-records": 3070,
+        "derived-from": 29,
+        "file-history-delta": 147,
+        "file-history-snapshot": 100,
+        "last-prompt": 991,
+        "mode": 1015,
+        "permission-mode": 88,
+        "pr-link": 36,
+        "queue-operation": 490,
+        "session-owner": 1015,
+        "system": 390,
+        "tools-used": 232,
+        "user": 6173
+      },
+      "notConvertedByType": {
+        "ai-title": 954,
+        "api-request": 2998,
+        "api-request-blob": 1927,
+        "api-request-route": 419,
+        "api-request-shape": 154,
+        "atis-latch": 992,
+        "attachment": 3730,
+        "call-started": 756,
+        "cost-state": 28,
+        "data-flow-records": 3070,
+        "derived-from": 29,
+        "file-history-delta": 147,
+        "file-history-snapshot": 100,
+        "last-prompt": 991,
+        "mode": 1015,
+        "permission-mode": 88,
+        "pr-link": 36,
+        "queue-operation": 490,
+        "session-owner": 1015,
+        "tools-used": 232
+      },
+      "fedByTypeSubtype": {
+        "assistant": 8224,
+        "system/away_summary": 23,
+        "system/compact_boundary": 5,
+        "system/informational": 2,
+        "system/local_command": 25,
+        "system/stop_hook_summary": 179,
+        "system/turn_duration": 156,
+        "user": 6173
+      },
+      "eventsByType": {
+        "assistant_text": 824,
+        "lane_opened": 107,
+        "system": 781,
+        "thinking": 1823,
+        "tool_result": 5577,
+        "tool_use": 5577,
+        "user_message": 205
+      },
+      "lanesByStatus": {
+        "running": 138
+      },
+      "malformedByClass": {},
+      "noRouteByType": {},
+      "distributions": {
+        "transcriptBytes": {
+          "min": 6771,
+          "p50": 1967753,
+          "p90": 5149944,
+          "p99": 5951452,
+          "max": 5951452
+        },
+        "eventsStored": {
+          "min": 3,
+          "p50": 330,
+          "p90": 954,
+          "p99": 2576,
+          "max": 2576
+        },
+        "calfLanesOpened": {
+          "min": 0,
+          "p50": 1,
+          "p90": 10,
+          "p99": 24,
+          "max": 24
+        },
+        "malformed": {
+          "min": 0,
+          "p50": 0,
+          "p90": 0,
+          "p99": 0,
+          "max": 0
+        },
+        "writeMs": {
+          "min": 0.1941999999980908,
+          "p50": 28.138299999729497,
+          "p90": 77.13759999997274,
+          "p99": 314.12919999957376,
+          "max": 314.12919999957376
+        },
+        "firstPageMs": {
+          "min": 0.11229999999341089,
+          "p50": 2.5549000000028173,
+          "p90": 6.867199999993318,
+          "p99": 11.550799999997253,
+          "max": 11.550799999997253
+        },
+        "readMs": {
+          "min": 0.055999999996856786,
+          "p50": 2.1662000000069384,
+          "p90": 8.981999999989057,
+          "p99": 25.51009999999951,
+          "max": 25.51009999999951
+        },
+        "replayMs": {
+          "min": 0.22430000000167638,
+          "p50": 29.8182000000088,
+          "p90": 81.35529999999562,
+          "p99": 329.2204999999958,
+          "max": 329.2204999999958
+        },
+        "dbBytes": {
+          "min": 86016,
+          "p50": 802816,
+          "p90": 2068480,
+          "p99": 5611520,
+          "max": 5611520
+        },
+        "largestLaneEvents": {
+          "min": 3,
+          "p50": 234,
+          "p90": 445,
+          "p99": 672,
+          "max": 672
+        }
+      }
+    }
+  },
+  "totals": {
+    "sessions": 491,
+    "sessionErrors": 0,
+    "errorClasses": {},
+    "transcriptBytes": 1080592231,
+    "subagentFiles": 1876,
+    "subagentFilesUnlinked": 0,
+    "subagentBytes": 1630470451,
+    "diskLines": 604470,
+    "unparseableLines": 0,
+    "syntheticUserLines": 6835,
+    "eventsStored": 268967,
+    "calfLanesOpened": 1876,
+    "dbBytes": 568324096,
+    "writeMs": 27215.293299999656,
+    "replayMs": 29061.831700000046,
+    "firstPageMs": 2075.4017999998696,
+    "readMs": 2620.7105999998867,
+    "warnings": 0,
+    "errors": 0,
+    "diskLineTypes": {
+      "ai-title": 16717,
+      "api-request": 63181,
+      "api-request-blob": 33669,
+      "api-request-route": 8334,
+      "api-request-shape": 2538,
+      "assistant": 151407,
+      "atis-latch": 17297,
+      "attachment": 57895,
+      "call-started": 2378,
+      "cost-state": 470,
+      "data-flow-incomplete": 4,
+      "data-flow-records": 63346,
+      "derived-from": 484,
+      "file-history-delta": 3194,
+      "file-history-snapshot": 1425,
+      "last-prompt": 17304,
+      "mode": 17746,
+      "permission-mode": 758,
+      "pr-link": 123,
+      "queue-operation": 8683,
+      "session-owner": 17749,
+      "system": 5949,
+      "tools-used": 4084,
+      "user": 109735
+    },
+    "notConvertedByType": {
+      "ai-title": 16717,
+      "api-request": 63181,
+      "api-request-blob": 33669,
+      "api-request-route": 8334,
+      "api-request-shape": 2538,
+      "atis-latch": 17297,
+      "attachment": 57895,
+      "call-started": 2378,
+      "cost-state": 470,
+      "data-flow-incomplete": 4,
+      "data-flow-records": 63346,
+      "derived-from": 484,
+      "file-history-delta": 3194,
+      "file-history-snapshot": 1425,
+      "last-prompt": 17304,
+      "mode": 17746,
+      "permission-mode": 758,
+      "pr-link": 123,
+      "queue-operation": 8683,
+      "session-owner": 17749,
+      "tools-used": 4084
+    },
+    "fedByTypeSubtype": {
+      "assistant": 151407,
+      "system/away_summary": 198,
+      "system/compact_boundary": 52,
+      "system/informational": 47,
+      "system/local_command": 453,
+      "system/stop_hook_summary": 2816,
+      "system/turn_duration": 2383,
+      "user": 109735
+    },
+    "eventsByType": {
+      "assistant_text": 12188,
+      "lane_opened": 1876,
+      "system": 12784,
+      "thinking": 39540,
+      "tool_result": 99674,
+      "tool_use": 99679,
+      "user_message": 3226
+    },
+    "lanesByStatus": {
+      "running": 2367
+    },
+    "malformedByClass": {},
+    "noRouteByType": {},
+    "distributions": {
+      "transcriptBytes": {
+        "min": 6759,
+        "p50": 2066461,
+        "p90": 3296483,
+        "p99": 8864384,
+        "max": 10990735
+      },
+      "eventsStored": {
+        "min": 3,
+        "p50": 415,
+        "p90": 1045,
+        "p99": 3225,
+        "max": 7051
+      },
+      "calfLanesOpened": {
+        "min": 0,
+        "p50": 2,
+        "p90": 10,
+        "p99": 25,
+        "max": 57
+      },
+      "malformed": {
+        "min": 0,
+        "p50": 0,
+        "p90": 0,
+        "p99": 0,
+        "max": 0
+      },
+      "writeMs": {
+        "min": 0.1941999999980908,
+        "p50": 40.112099999976635,
+        "p90": 116.28120000001945,
+        "p99": 316.074599999979,
+        "max": 1112.2592000000004
+      },
+      "firstPageMs": {
+        "min": 0.111799999998766,
+        "p50": 3.8092999999971653,
+        "p90": 7.9680999999982305,
+        "p99": 13.540099999998347,
+        "max": 45.471099999995204
+      },
+      "readMs": {
+        "min": 0.051500000001396984,
+        "p50": 3.661600000006729,
+        "p90": 10.479400000003807,
+        "p99": 26.3679000000011,
+        "max": 99.63999999999942
+      },
+      "replayMs": {
+        "min": 0.22430000000167638,
+        "p50": 42.86120000000119,
+        "p90": 125.32229999999981,
+        "p99": 338.06979999999976,
+        "max": 1205.0213000000003
+      },
+      "dbBytes": {
+        "min": 86016,
+        "p50": 921600,
+        "p90": 1990656,
+        "p99": 5611520,
+        "max": 12038144
+      },
+      "largestLaneEvents": {
+        "min": 3,
+        "p50": 248,
+        "p90": 421,
+        "p99": 864,
+        "max": 1010
+      }
+    }
+  },
+  "top": {
+    "transcriptBytes": [
+      {
+        "session": "E#1",
+        "value": 10990735
+      },
+      {
+        "session": "E#2",
+        "value": 10213768
+      },
+      {
+        "session": "E#3",
+        "value": 9921143
+      },
+      {
+        "session": "B#1",
+        "value": 9287320
+      },
+      {
+        "session": "B#2",
+        "value": 8864384
+      }
+    ],
+    "eventsStored": [
+      {
+        "session": "E#1",
+        "value": 7051
+      },
+      {
+        "session": "A#1",
+        "value": 5884
+      },
+      {
+        "session": "C#1",
+        "value": 3785
+      },
+      {
+        "session": "B#3",
+        "value": 3629
+      },
+      {
+        "session": "E#4",
+        "value": 3225
+      }
+    ],
+    "calfLanesOpened": [
+      {
+        "session": "E#1",
+        "value": 57
+      },
+      {
+        "session": "B#3",
+        "value": 29
+      },
+      {
+        "session": "D#1",
+        "value": 27
+      },
+      {
+        "session": "E#4",
+        "value": 27
+      },
+      {
+        "session": "B#11",
+        "value": 25
+      }
+    ],
+    "malformed": [
+      {
+        "session": "A#1",
+        "value": 0
+      },
+      {
+        "session": "A#2",
+        "value": 0
+      },
+      {
+        "session": "A#3",
+        "value": 0
+      },
+      {
+        "session": "A#4",
+        "value": 0
+      },
+      {
+        "session": "A#5",
+        "value": 0
+      }
+    ],
+    "writeMs": [
+      {
+        "session": "E#1",
+        "value": 1112.2592000000004
+      },
+      {
+        "session": "A#1",
+        "value": 502.377899999993
+      },
+      {
+        "session": "E#13",
+        "value": 351.9591999999757
+      },
+      {
+        "session": "E#4",
+        "value": 325.28659999999945
+      },
+      {
+        "session": "B#3",
+        "value": 316.074599999979
+      }
+    ],
+    "firstPageMs": [
+      {
+        "session": "E#1",
+        "value": 45.471099999995204
+      },
+      {
+        "session": "E#5",
+        "value": 14.231900000006135
+      },
+      {
+        "session": "E#8",
+        "value": 14.146200000002864
+      },
+      {
+        "session": "E#13",
+        "value": 14.127099999997881
+      },
+      {
+        "session": "E#2",
+        "value": 13.540099999998347
+      }
+    ],
+    "readMs": [
+      {
+        "session": "E#1",
+        "value": 99.63999999999942
+      },
+      {
+        "session": "A#1",
+        "value": 47.38580000000002
+      },
+      {
+        "session": "E#13",
+        "value": 33.17729999999574
+      },
+      {
+        "session": "E#3",
+        "value": 31.13640000000305
+      },
+      {
+        "session": "D#5",
+        "value": 26.3679000000011
+      }
+    ],
+    "replayMs": [
+      {
+        "session": "E#1",
+        "value": 1205.0213000000003
+      },
+      {
+        "session": "A#1",
+        "value": 546.6498
+      },
+      {
+        "session": "E#13",
+        "value": 376.2149999999965
+      },
+      {
+        "session": "E#4",
+        "value": 344.12399999999616
+      },
+      {
+        "session": "B#3",
+        "value": 338.06979999999976
+      }
+    ],
+    "dbBytes": [
+      {
+        "session": "E#1",
+        "value": 12038144
+      },
+      {
+        "session": "A#1",
+        "value": 9789440
+      },
+      {
+        "session": "B#3",
+        "value": 6733824
+      },
+      {
+        "session": "C#1",
+        "value": 6623232
+      },
+      {
+        "session": "F#5",
+        "value": 5611520
+      }
+    ],
+    "largestLaneEvents": [
+      {
+        "session": "A#1",
+        "value": 1010
+      },
+      {
+        "session": "E#1",
+        "value": 990
+      },
+      {
+        "session": "E#2",
+        "value": 990
+      },
+      {
+        "session": "E#3",
+        "value": 867
+      },
+      {
+        "session": "B#1",
+        "value": 864
+      }
+    ],
+    "noRoute": [
+      {
+        "session": "A#1",
+        "value": 0
+      },
+      {
+        "session": "A#2",
+        "value": 0
+      },
+      {
+        "session": "A#3",
+        "value": 0
+      },
+      {
+        "session": "A#4",
+        "value": 0
+      },
+      {
+        "session": "A#5",
+        "value": 0
+      }
+    ]
+  },
+  "profiles": {
+    "A#1": {
+      "transcriptBytes": 8164531,
+      "subagentFiles": 23,
+      "subagentFilesUnlinked": 0,
+      "subagentBytes": 38081646,
+      "diskLines": 10427,
+      "unparseableLines": 0,
+      "syntheticUserLines": 86,
+      "eventsStored": 5884,
+      "largestCalfLaneEvents": 976,
+      "calfLanesOpened": 23,
+      "firstPageEvents": 500,
+      "eventsReadAll": 5884,
+      "readPages": 12,
+      "podEventPushes": 5861,
+      "podEventsPushed": 5884,
+      "writeMs": 502.377899999993,
+      "replayMs": 546.6498,
+      "firstPageMs": 12.753500000000031,
+      "readMs": 47.38580000000002,
+      "dbBytes": 9789440,
+      "warnings": 0,
+      "errors": 0,
+      "eventsByType": {
+        "assistant_text": 195,
+        "lane_opened": 23,
+        "system": 160,
+        "thinking": 505,
+        "tool_result": 2488,
+        "tool_use": 2488,
+        "user_message": 25
+      },
+      "matriarchEventsByType": {
+        "assistant_text": 83,
+        "system": 120,
+        "thinking": 89,
+        "tool_result": 358,
+        "tool_use": 358,
+        "user_message": 2
+      },
+      "largestCalfLaneEventsByType": {
+        "assistant_text": 14,
+        "lane_opened": 1,
+        "system": 6,
+        "thinking": 48,
+        "tool_result": 453,
+        "tool_use": 453,
+        "user_message": 1
+      },
+      "lanesByStatus": {
+        "running": 24
+      },
+      "malformedByClass": {},
+      "noRouteByType": {}
+    },
+    "A#2": {
+      "transcriptBytes": 3086431,
+      "subagentFiles": 5,
+      "subagentFilesUnlinked": 0,
+      "subagentBytes": 3612903,
+      "diskLines": 1348,
+      "unparseableLines": 0,
+      "syntheticUserLines": 16,
+      "eventsStored": 563,
+      "largestCalfLaneEvents": 198,
+      "calfLanesOpened": 5,
+      "firstPageEvents": 500,
+      "eventsReadAll": 563,
+      "readPages": 2,
+      "podEventPushes": 558,
+      "podEventsPushed": 563,
+      "writeMs": 61.33669999999893,
+      "replayMs": 67.09840000000008,
+      "firstPageMs": 6.608200000000124,
+      "readMs": 6.56230000000005,
+      "dbBytes": 1728512,
+      "warnings": 0,
+      "errors": 0,
+      "eventsByType": {
+        "assistant_text": 31,
+        "lane_opened": 5,
+        "system": 22,
+        "thinking": 84,
+        "tool_result": 207,
+        "tool_use": 207,
+        "user_message": 7
+      },
+      "matriarchEventsByType": {
+        "assistant_text": 17,
+        "system": 16,
+        "thinking": 36,
+        "tool_result": 118,
+        "tool_use": 118,
+        "user_message": 2
+      },
+      "largestCalfLaneEventsByType": {
+        "assistant_text": 11,
+        "lane_opened": 1,
+        "system": 1,
+        "thinking": 40,
+        "tool_result": 72,
+        "tool_use": 72,
+        "user_message": 1
+      },
+      "lanesByStatus": {
+        "running": 6
+      },
+      "malformedByClass": {},
+      "noRouteByType": {}
+    },
+    "A#3": {
+      "transcriptBytes": 2735351,
+      "subagentFiles": 2,
+      "subagentFilesUnlinked": 0,
+      "subagentBytes": 902953,
+      "diskLines": 745,
+      "unparseableLines": 0,
+      "syntheticUserLines": 13,
+      "eventsStored": 263,
+      "largestCalfLaneEvents": 25,
+      "calfLanesOpened": 2,
+      "firstPageEvents": 263,
+      "eventsReadAll": 263,
+      "readPages": 1,
+      "podEventPushes": 261,
+      "podEventsPushed": 263,
+      "writeMs": 29.968899999997802,
+      "replayMs": 32.46469999999999,
+      "firstPageMs": 5.554100000000062,
+      "readMs": 5.371399999999994,
+      "dbBytes": 1052672,
+      "warnings": 0,
+      "errors": 0,
+      "eventsByType": {
+        "assistant_text": 19,
+        "lane_opened": 2,
+        "system": 27,
+        "thinking": 39,
+        "tool_result": 85,
+        "tool_use": 85,
+        "user_message": 6
+      },
+      "matriarchEventsByType": {
+        "assistant_text": 19,
+        "system": 25,
+        "thinking": 34,
+        "tool_result": 73,
+        "tool_use": 73,
+        "user_message": 4
+      },
+      "largestCalfLaneEventsByType": {
+        "lane_opened": 1,
+        "system": 1,
+        "thinking": 4,
+        "tool_result": 9,
+        "tool_use": 9,
+        "user_message": 1
+      },
+      "lanesByStatus": {
+        "running": 3
+      },
+      "malformedByClass": {},
+      "noRouteByType": {}
+    },
+    "A#4": {
+      "transcriptBytes": 2394006,
+      "subagentFiles": 2,
+      "subagentFilesUnlinked": 0,
+      "subagentBytes": 1979994,
+      "diskLines": 1268,
+      "unparseableLines": 0,
+      "syntheticUserLines": 11,
+      "eventsStored": 554,
+      "largestCalfLaneEvents": 206,
+      "calfLanesOpened": 2,
+      "firstPageEvents": 500,
+      "eventsReadAll": 554,
+      "readPages": 2,
+      "podEventPushes": 552,
+      "podEventsPushed": 554,
+      "writeMs": 48.964699999999084,
+      "replayMs": 52.36929999999984,
+      "firstPageMs": 2.945500000000038,
+      "readMs": 2.9990000000000236,
+      "dbBytes": 1060864,
+      "warnings": 0,
+      "errors": 0,
+      "eventsByType": {
+        "assistant_text": 22,
+        "lane_opened": 2,
+        "system": 17,
+        "thinking": 87,
+        "tool_result": 211,
+        "tool_use": 211,
+        "user_message": 4
+      },
+      "matriarchEventsByType": {
+        "assistant_text": 21,
+        "system": 15,
+        "thinking": 46,
+        "tool_result": 127,
+        "tool_use": 127,
+        "user_message": 2
+      },
+      "largestCalfLaneEventsByType": {
+        "assistant_text": 1,
+        "lane_opened": 1,
+        "system": 1,
+        "thinking": 40,
+        "tool_result": 81,
+        "tool_use": 81,
+        "user_message": 1
+      },
+      "lanesByStatus": {
+        "running": 3
+      },
+      "malformedByClass": {},
+      "noRouteByType": {}
+    },
+    "A#5": {
+      "transcriptBytes": 2159088,
+      "subagentFiles": 2,
+      "subagentFilesUnlinked": 0,
+      "subagentBytes": 1567193,
+      "diskLines": 1005,
+      "unparseableLines": 0,
+      "syntheticUserLines": 12,
+      "eventsStored": 389,
+      "largestCalfLaneEvents": 75,
+      "calfLanesOpened": 2,
+      "firstPageEvents": 389,
+      "eventsReadAll": 389,
+      "readPages": 1,
+      "podEventPushes": 387,
+      "podEventsPushed": 389,
+      "writeMs": 39.95720000000051,
+      "replayMs": 43.31470000000013,
+      "firstPageMs": 4.057600000000093,
+      "readMs": 2.942500000000109,
+      "dbBytes": 897024,
+      "warnings": 0,
+      "errors": 0,
+      "eventsByType": {
+        "assistant_text": 27,
+        "lane_opened": 2,
+        "system": 18,
+        "thinking": 60,
+        "tool_result": 139,
+        "tool_use": 139,
+        "user_message": 4
+      },
+      "matriarchEventsByType": {
+        "assistant_text": 25,
+        "system": 15,
+        "thinking": 45,
+        "tool_result": 107,
+        "tool_use": 107,
+        "user_message": 2
+      },
+      "largestCalfLaneEventsByType": {
+        "assistant_text": 1,
+        "lane_opened": 1,
+        "system": 1,
+        "thinking": 13,
+        "tool_result": 29,
+        "tool_use": 29,
+        "user_message": 1
+      },
+      "lanesByStatus": {
+        "running": 3
+      },
+      "malformedByClass": {},
+      "noRouteByType": {}
+    },
+    "B#1": {
+      "transcriptBytes": 9287320,
+      "subagentFiles": 14,
+      "subagentFilesUnlinked": 0,
+      "subagentBytes": 12298283,
+      "diskLines": 4240,
+      "unparseableLines": 0,
+      "syntheticUserLines": 43,
+      "eventsStored": 1859,
+      "largestCalfLaneEvents": 166,
+      "calfLanesOpened": 14,
+      "firstPageEvents": 500,
+      "eventsReadAll": 1859,
+      "readPages": 4,
+      "podEventPushes": 1845,
+      "podEventsPushed": 1859,
+      "writeMs": 158.26899999999887,
+      "replayMs": 168.67889999999989,
+      "firstPageMs": 6.945299999999861,
+      "readMs": 23.99369999999999,
+      "dbBytes": 3772416,
+      "warnings": 0,
+      "errors": 0,
+      "eventsByType": {
+        "assistant_text": 91,
+        "lane_opened": 14,
+        "system": 85,
+        "thinking": 251,
+        "tool_result": 700,
+        "tool_use": 700,
+        "user_message": 18
+      },
+      "matriarchEventsByType": {
+        "assistant_text": 59,
+        "system": 71,
+        "thinking": 92,
+        "tool_result": 319,
+        "tool_use": 319,
+        "user_message": 4
+      },
+      "largestCalfLaneEventsByType": {
+        "assistant_text": 10,
+        "lane_opened": 1,
+        "system": 1,
+        "thinking": 27,
+        "tool_result": 63,
+        "tool_use": 63,
+        "user_message": 1
+      },
+      "lanesByStatus": {
+        "running": 15
+      },
+      "malformedByClass": {},
+      "noRouteByType": {}
+    },
+    "B#2": {
+      "transcriptBytes": 8864384,
+      "subagentFiles": 10,
+      "subagentFilesUnlinked": 0,
+      "subagentBytes": 8714153,
+      "diskLines": 2614,
+      "unparseableLines": 0,
+      "syntheticUserLines": 34,
+      "eventsStored": 1105,
+      "largestCalfLaneEvents": 121,
+      "calfLanesOpened": 10,
+      "firstPageEvents": 500,
+      "eventsReadAll": 1105,
+      "readPages": 3,
+      "podEventPushes": 1095,
+      "podEventsPushed": 1105,
+      "writeMs": 102.12359999999762,
+      "replayMs": 107.90090000000009,
+      "firstPageMs": 6.8817000000003645,
+      "readMs": 17.46419999999989,
+      "dbBytes": 3432448,
+      "warnings": 0,
+      "errors": 0,
+      "eventsByType": {
+        "assistant_text": 39,
+        "lane_opened": 10,
+        "system": 61,
+        "thinking": 79,
+        "tool_result": 452,
+        "tool_use": 452,
+        "user_message": 12
+      },
+      "matriarchEventsByType": {
+        "assistant_text": 36,
+        "system": 50,
+        "thinking": 37,
+        "tool_result": 211,
+        "tool_use": 211,
+        "user_message": 2
+      },
+      "largestCalfLaneEventsByType": {
+        "lane_opened": 1,
+        "system": 1,
+        "thinking": 8,
+        "tool_result": 55,
+        "tool_use": 55,
+        "user_message": 1
+      },
+      "lanesByStatus": {
+        "running": 11
+      },
+      "malformedByClass": {},
+      "noRouteByType": {}
+    },
+    "B#3": {
+      "transcriptBytes": 6849011,
+      "subagentFiles": 29,
+      "subagentFilesUnlinked": 0,
+      "subagentBytes": 28742338,
+      "diskLines": 7629,
+      "unparseableLines": 0,
+      "syntheticUserLines": 65,
+      "eventsStored": 3629,
+      "largestCalfLaneEvents": 371,
+      "calfLanesOpened": 29,
+      "firstPageEvents": 500,
+      "eventsReadAll": 3629,
+      "readPages": 8,
+      "podEventPushes": 3600,
+      "podEventsPushed": 3629,
+      "writeMs": 316.074599999979,
+      "replayMs": 338.06979999999976,
+      "firstPageMs": 9.302799999999934,
+      "readMs": 21.446600000000217,
+      "dbBytes": 6733824,
+      "warnings": 0,
+      "errors": 0,
+      "eventsByType": {
+        "assistant_text": 170,
+        "lane_opened": 29,
+        "system": 125,
+        "thinking": 498,
+        "tool_result": 1387,
+        "tool_use": 1387,
+        "user_message": 33
+      },
+      "matriarchEventsByType": {
+        "assistant_text": 36,
+        "system": 97,
+        "thinking": 67,
+        "tool_result": 181,
+        "tool_use": 181,
+        "user_message": 5
+      },
+      "largestCalfLaneEventsByType": {
+        "assistant_text": 8,
+        "lane_opened": 1,
+        "system": 1,
+        "thinking": 42,
+        "tool_result": 159,
+        "tool_use": 159,
+        "user_message": 1
+      },
+      "lanesByStatus": {
+        "running": 30
+      },
+      "malformedByClass": {},
+      "noRouteByType": {}
+    },
+    "B#11": {
+      "transcriptBytes": 3812952,
+      "subagentFiles": 25,
+      "subagentFilesUnlinked": 0,
+      "subagentBytes": 25478995,
+      "diskLines": 4812,
+      "unparseableLines": 0,
+      "syntheticUserLines": 58,
+      "eventsStored": 2227,
+      "largestCalfLaneEvents": 207,
+      "calfLanesOpened": 25,
+      "firstPageEvents": 500,
+      "eventsReadAll": 2227,
+      "readPages": 5,
+      "podEventPushes": 2202,
+      "podEventsPushed": 2227,
+      "writeMs": 193.5412999999744,
+      "replayMs": 206.0604000000003,
+      "firstPageMs": 9.526499999999942,
+      "readMs": 17.23790000000008,
+      "dbBytes": 5316608,
+      "warnings": 0,
+      "errors": 0,
+      "eventsByType": {
+        "assistant_text": 64,
+        "lane_opened": 25,
+        "system": 101,
+        "thinking": 424,
+        "tool_result": 789,
+        "tool_use": 789,
+        "user_message": 35
+      },
+      "matriarchEventsByType": {
+        "assistant_text": 25,
+        "system": 64,
+        "thinking": 33,
+        "tool_result": 124,
+        "tool_use": 124,
+        "user_message": 10
+      },
+      "largestCalfLaneEventsByType": {
+        "assistant_text": 2,
+        "lane_opened": 1,
+        "system": 1,
+        "thinking": 58,
+        "tool_result": 72,
+        "tool_use": 72,
+        "user_message": 1
+      },
+      "lanesByStatus": {
+        "running": 26
+      },
+      "malformedByClass": {},
+      "noRouteByType": {}
+    },
+    "C#1": {
+      "transcriptBytes": 4046430,
+      "subagentFiles": 19,
+      "subagentFilesUnlinked": 0,
+      "subagentBytes": 28124175,
+      "diskLines": 6895,
+      "unparseableLines": 0,
+      "syntheticUserLines": 48,
+      "eventsStored": 3785,
+      "largestCalfLaneEvents": 586,
+      "calfLanesOpened": 19,
+      "firstPageEvents": 500,
+      "eventsReadAll": 3785,
+      "readPages": 8,
+      "podEventPushes": 3766,
+      "podEventsPushed": 3785,
+      "writeMs": 310.13339999988966,
+      "replayMs": 328.01610000000073,
+      "firstPageMs": 10.566999999999098,
+      "readMs": 21.51209999999992,
+      "dbBytes": 6623232,
+      "warnings": 0,
+      "errors": 0,
+      "eventsByType": {
+        "assistant_text": 129,
+        "lane_opened": 19,
+        "system": 90,
+        "thinking": 451,
+        "tool_result": 1537,
+        "tool_use": 1537,
+        "user_message": 22
+      },
+      "matriarchEventsByType": {
+        "assistant_text": 48,
+        "system": 69,
+        "thinking": 51,
+        "tool_result": 187,
+        "tool_use": 187,
+        "user_message": 3
+      },
+      "largestCalfLaneEventsByType": {
+        "assistant_text": 8,
+        "lane_opened": 1,
+        "system": 1,
+        "thinking": 87,
+        "tool_result": 244,
+        "tool_use": 244,
+        "user_message": 1
+      },
+      "lanesByStatus": {
+        "running": 20
+      },
+      "malformedByClass": {},
+      "noRouteByType": {}
+    },
+    "D#1": {
+      "transcriptBytes": 6017599,
+      "subagentFiles": 27,
+      "subagentFilesUnlinked": 0,
+      "subagentBytes": 22643107,
+      "diskLines": 6362,
+      "unparseableLines": 0,
+      "syntheticUserLines": 64,
+      "eventsStored": 3053,
+      "largestCalfLaneEvents": 229,
+      "calfLanesOpened": 27,
+      "firstPageEvents": 500,
+      "eventsReadAll": 3053,
+      "readPages": 7,
+      "podEventPushes": 3026,
+      "podEventsPushed": 3053,
+      "writeMs": 262.9640999999283,
+      "replayMs": 279.1398999999983,
+      "firstPageMs": 8.249700000000303,
+      "readMs": 19.585800000000745,
+      "dbBytes": 4870144,
+      "warnings": 0,
+      "errors": 0,
+      "eventsByType": {
+        "assistant_text": 128,
+        "lane_opened": 27,
+        "system": 123,
+        "thinking": 379,
+        "tool_result": 1183,
+        "tool_use": 1183,
+        "user_message": 30
+      },
+      "matriarchEventsByType": {
+        "assistant_text": 33,
+        "system": 94,
+        "thinking": 53,
+        "tool_result": 221,
+        "tool_use": 221,
+        "user_message": 3
+      },
+      "largestCalfLaneEventsByType": {
+        "assistant_text": 7,
+        "lane_opened": 1,
+        "system": 1,
+        "thinking": 39,
+        "tool_result": 90,
+        "tool_use": 90,
+        "user_message": 1
+      },
+      "lanesByStatus": {
+        "running": 28
+      },
+      "malformedByClass": {},
+      "noRouteByType": {}
+    },
+    "D#5": {
+      "transcriptBytes": 5258959,
+      "subagentFiles": 20,
+      "subagentFilesUnlinked": 0,
+      "subagentBytes": 20351350,
+      "diskLines": 5493,
+      "unparseableLines": 0,
+      "syntheticUserLines": 50,
+      "eventsStored": 2584,
+      "largestCalfLaneEvents": 301,
+      "calfLanesOpened": 20,
+      "firstPageEvents": 500,
+      "eventsReadAll": 2584,
+      "readPages": 6,
+      "podEventPushes": 2564,
+      "podEventsPushed": 2584,
+      "writeMs": 222.28079999993133,
+      "replayMs": 236.93020000000251,
+      "firstPageMs": 8.995999999999185,
+      "readMs": 26.3679000000011,
+      "dbBytes": 4878336,
+      "warnings": 0,
+      "errors": 0,
+      "eventsByType": {
+        "assistant_text": 146,
+        "lane_opened": 20,
+        "system": 96,
+        "thinking": 380,
+        "tool_result": 959,
+        "tool_use": 959,
+        "user_message": 24
+      },
+      "matriarchEventsByType": {
+        "assistant_text": 43,
+        "system": 74,
+        "thinking": 50,
+        "tool_result": 140,
+        "tool_use": 140,
+        "user_message": 4
+      },
+      "largestCalfLaneEventsByType": {
+        "assistant_text": 7,
+        "lane_opened": 1,
+        "system": 1,
+        "thinking": 45,
+        "tool_result": 123,
+        "tool_use": 123,
+        "user_message": 1
+      },
+      "lanesByStatus": {
+        "running": 21
+      },
+      "malformedByClass": {},
+      "noRouteByType": {}
+    },
+    "E#1": {
+      "transcriptBytes": 10990735,
+      "subagentFiles": 57,
+      "subagentFilesUnlinked": 0,
+      "subagentBytes": 59129668,
+      "diskLines": 13045,
+      "unparseableLines": 0,
+      "syntheticUserLines": 110,
+      "eventsStored": 7051,
+      "largestCalfLaneEvents": 332,
+      "calfLanesOpened": 57,
+      "firstPageEvents": 500,
+      "eventsReadAll": 7051,
+      "readPages": 15,
+      "podEventPushes": 6994,
+      "podEventsPushed": 7051,
+      "writeMs": 1112.2592000000004,
+      "replayMs": 1205.0213000000003,
+      "firstPageMs": 45.471099999995204,
+      "readMs": 99.63999999999942,
+      "dbBytes": 12038144,
+      "warnings": 0,
+      "errors": 0,
+      "eventsByType": {
+        "assistant_text": 201,
+        "lane_opened": 57,
+        "system": 168,
+        "thinking": 922,
+        "tool_result": 2814,
+        "tool_use": 2814,
+        "user_message": 75
+      },
+      "matriarchEventsByType": {
+        "assistant_text": 42,
+        "system": 95,
+        "thinking": 103,
+        "tool_result": 366,
+        "tool_use": 366,
+        "user_message": 18
+      },
+      "largestCalfLaneEventsByType": {
+        "assistant_text": 7,
+        "lane_opened": 1,
+        "system": 2,
+        "thinking": 41,
+        "tool_result": 140,
+        "tool_use": 140,
+        "user_message": 1
+      },
+      "lanesByStatus": {
+        "running": 58
+      },
+      "malformedByClass": {},
+      "noRouteByType": {}
+    },
+    "E#2": {
+      "transcriptBytes": 10213768,
+      "subagentFiles": 16,
+      "subagentFilesUnlinked": 0,
+      "subagentBytes": 10133627,
+      "diskLines": 4513,
+      "unparseableLines": 0,
+      "syntheticUserLines": 46,
+      "eventsStored": 1936,
+      "largestCalfLaneEvents": 181,
+      "calfLanesOpened": 16,
+      "firstPageEvents": 500,
+      "eventsReadAll": 1936,
+      "readPages": 4,
+      "podEventPushes": 1920,
+      "podEventsPushed": 1936,
+      "writeMs": 292.3005999999077,
+      "replayMs": 315.7353000000003,
+      "firstPageMs": 13.540099999998347,
+      "readMs": 24.75920000000042,
+      "dbBytes": 3043328,
+      "warnings": 0,
+      "errors": 0,
+      "eventsByType": {
+        "assistant_text": 102,
+        "lane_opened": 16,
+        "system": 92,
+        "thinking": 296,
+        "tool_result": 703,
+        "tool_use": 703,
+        "user_message": 24
+      },
+      "matriarchEventsByType": {
+        "assistant_text": 72,
+        "system": 77,
+        "thinking": 152,
+        "tool_result": 340,
+        "tool_use": 340,
+        "user_message": 9
+      },
+      "largestCalfLaneEventsByType": {
+        "assistant_text": 2,
+        "lane_opened": 1,
+        "system": 1,
+        "thinking": 34,
+        "tool_result": 71,
+        "tool_use": 71,
+        "user_message": 1
+      },
+      "lanesByStatus": {
+        "running": 17
+      },
+      "malformedByClass": {},
+      "noRouteByType": {}
+    },
+    "E#3": {
+      "transcriptBytes": 9921143,
+      "subagentFiles": 16,
+      "subagentFilesUnlinked": 0,
+      "subagentBytes": 12358758,
+      "diskLines": 4799,
+      "unparseableLines": 0,
+      "syntheticUserLines": 51,
+      "eventsStored": 2011,
+      "largestCalfLaneEvents": 193,
+      "calfLanesOpened": 16,
+      "firstPageEvents": 500,
+      "eventsReadAll": 2011,
+      "readPages": 5,
+      "podEventPushes": 1995,
+      "podEventsPushed": 2011,
+      "writeMs": 253.29470000002038,
+      "replayMs": 270.6970999999976,
+      "firstPageMs": 12.192799999997078,
+      "readMs": 31.13640000000305,
+      "dbBytes": 3801088,
+      "warnings": 0,
+      "errors": 0,
+      "eventsByType": {
+        "assistant_text": 73,
+        "lane_opened": 16,
+        "system": 103,
+        "thinking": 333,
+        "tool_result": 730,
+        "tool_use": 730,
+        "user_message": 26
+      },
+      "matriarchEventsByType": {
+        "assistant_text": 63,
+        "system": 86,
+        "thinking": 118,
+        "tool_result": 295,
+        "tool_use": 295,
+        "user_message": 10
+      },
+      "largestCalfLaneEventsByType": {
+        "assistant_text": 8,
+        "lane_opened": 1,
+        "system": 1,
+        "thinking": 36,
+        "tool_result": 73,
+        "tool_use": 73,
+        "user_message": 1
+      },
+      "lanesByStatus": {
+        "running": 17
+      },
+      "malformedByClass": {},
+      "noRouteByType": {}
+    },
+    "E#4": {
+      "transcriptBytes": 6420086,
+      "subagentFiles": 27,
+      "subagentFilesUnlinked": 0,
+      "subagentBytes": 24843676,
+      "diskLines": 6330,
+      "unparseableLines": 0,
+      "syntheticUserLines": 55,
+      "eventsStored": 3225,
+      "largestCalfLaneEvents": 254,
+      "calfLanesOpened": 27,
+      "firstPageEvents": 500,
+      "eventsReadAll": 3225,
+      "readPages": 7,
+      "podEventPushes": 3198,
+      "podEventsPushed": 3225,
+      "writeMs": 325.28659999999945,
+      "replayMs": 344.12399999999616,
+      "firstPageMs": 12.170599999997648,
+      "readMs": 26.208599999998114,
+      "dbBytes": 5230592,
+      "warnings": 0,
+      "errors": 0,
+      "eventsByType": {
+        "assistant_text": 168,
+        "lane_opened": 27,
+        "system": 95,
+        "thinking": 424,
+        "tool_result": 1240,
+        "tool_use": 1240,
+        "user_message": 31
+      },
+      "matriarchEventsByType": {
+        "assistant_text": 47,
+        "system": 66,
+        "thinking": 89,
+        "tool_result": 202,
+        "tool_use": 202,
+        "user_message": 4
+      },
+      "largestCalfLaneEventsByType": {
+        "assistant_text": 8,
+        "lane_opened": 1,
+        "system": 1,
+        "thinking": 21,
+        "tool_result": 111,
+        "tool_use": 111,
+        "user_message": 1
+      },
+      "lanesByStatus": {
+        "running": 28
+      },
+      "malformedByClass": {},
+      "noRouteByType": {}
+    },
+    "E#5": {
+      "transcriptBytes": 6206650,
+      "subagentFiles": 21,
+      "subagentFilesUnlinked": 0,
+      "subagentBytes": 20263141,
+      "diskLines": 5744,
+      "unparseableLines": 0,
+      "syntheticUserLines": 50,
+      "eventsStored": 2715,
+      "largestCalfLaneEvents": 360,
+      "calfLanesOpened": 21,
+      "firstPageEvents": 500,
+      "eventsReadAll": 2715,
+      "readPages": 6,
+      "podEventPushes": 2694,
+      "podEventsPushed": 2715,
+      "writeMs": 300.29860000014014,
+      "replayMs": 320.16330000000016,
+      "firstPageMs": 14.231900000006135,
+      "readMs": 22.842799999998533,
+      "dbBytes": 4587520,
+      "warnings": 0,
+      "errors": 0,
+      "eventsByType": {
+        "assistant_text": 104,
+        "lane_opened": 21,
+        "system": 95,
+        "thinking": 422,
+        "tool_result": 1025,
+        "tool_use": 1025,
+        "user_message": 23
+      },
+      "matriarchEventsByType": {
+        "assistant_text": 50,
+        "system": 74,
+        "thinking": 88,
+        "tool_result": 213,
+        "tool_use": 213,
+        "user_message": 2
+      },
+      "largestCalfLaneEventsByType": {
+        "assistant_text": 19,
+        "lane_opened": 1,
+        "system": 1,
+        "thinking": 40,
+        "tool_result": 149,
+        "tool_use": 149,
+        "user_message": 1
+      },
+      "lanesByStatus": {
+        "running": 22
+      },
+      "malformedByClass": {},
+      "noRouteByType": {}
+    },
+    "E#8": {
+      "transcriptBytes": 5332082,
+      "subagentFiles": 13,
+      "subagentFilesUnlinked": 0,
+      "subagentBytes": 9552702,
+      "diskLines": 2500,
+      "unparseableLines": 0,
+      "syntheticUserLines": 39,
+      "eventsStored": 1045,
+      "largestCalfLaneEvents": 80,
+      "calfLanesOpened": 13,
+      "firstPageEvents": 500,
+      "eventsReadAll": 1045,
+      "readPages": 3,
+      "podEventPushes": 1032,
+      "podEventsPushed": 1045,
+      "writeMs": 140.2480999997424,
+      "replayMs": 150.19840000000113,
+      "firstPageMs": 14.146200000002864,
+      "readMs": 12.56600000000617,
+      "dbBytes": 2871296,
+      "warnings": 0,
+      "errors": 0,
+      "eventsByType": {
+        "assistant_text": 56,
+        "lane_opened": 13,
+        "system": 83,
+        "thinking": 155,
+        "tool_result": 357,
+        "tool_use": 357,
+        "user_message": 24
+      },
+      "matriarchEventsByType": {
+        "assistant_text": 53,
+        "system": 71,
+        "thinking": 74,
+        "tool_result": 170,
+        "tool_use": 170,
+        "user_message": 12
+      },
+      "largestCalfLaneEventsByType": {
+        "lane_opened": 1,
+        "system": 1,
+        "thinking": 15,
+        "tool_result": 31,
+        "tool_use": 31,
+        "user_message": 1
+      },
+      "lanesByStatus": {
+        "running": 14
+      },
+      "malformedByClass": {},
+      "noRouteByType": {}
+    },
+    "E#13": {
+      "transcriptBytes": 3420790,
+      "subagentFiles": 21,
+      "subagentFilesUnlinked": 0,
+      "subagentBytes": 23230072,
+      "diskLines": 5291,
+      "unparseableLines": 0,
+      "syntheticUserLines": 40,
+      "eventsStored": 2977,
+      "largestCalfLaneEvents": 348,
+      "calfLanesOpened": 21,
+      "firstPageEvents": 500,
+      "eventsReadAll": 2977,
+      "readPages": 6,
+      "podEventPushes": 2956,
+      "podEventsPushed": 2977,
+      "writeMs": 351.9591999999757,
+      "replayMs": 376.2149999999965,
+      "firstPageMs": 14.127099999997881,
+      "readMs": 33.17729999999574,
+      "dbBytes": 4993024,
+      "warnings": 0,
+      "errors": 0,
+      "eventsByType": {
+        "assistant_text": 136,
+        "lane_opened": 21,
+        "system": 68,
+        "thinking": 317,
+        "tool_result": 1205,
+        "tool_use": 1205,
+        "user_message": 25
+      },
+      "matriarchEventsByType": {
+        "assistant_text": 35,
+        "system": 45,
+        "thinking": 47,
+        "tool_result": 82,
+        "tool_use": 82,
+        "user_message": 4
+      },
+      "largestCalfLaneEventsByType": {
+        "assistant_text": 5,
+        "lane_opened": 1,
+        "system": 1,
+        "thinking": 30,
+        "tool_result": 155,
+        "tool_use": 155,
+        "user_message": 1
+      },
+      "lanesByStatus": {
+        "running": 22
+      },
+      "malformedByClass": {},
+      "noRouteByType": {}
+    },
+    "F#1": {
+      "transcriptBytes": 5951452,
+      "subagentFiles": 10,
+      "subagentFilesUnlinked": 0,
+      "subagentBytes": 5952431,
+      "diskLines": 2470,
+      "unparseableLines": 0,
+      "syntheticUserLines": 31,
+      "eventsStored": 954,
+      "largestCalfLaneEvents": 42,
+      "calfLanesOpened": 10,
+      "firstPageEvents": 500,
+      "eventsReadAll": 954,
+      "readPages": 2,
+      "podEventPushes": 944,
+      "podEventsPushed": 954,
+      "writeMs": 77.13759999997274,
+      "replayMs": 81.35529999999562,
+      "firstPageMs": 4.488899999996647,
+      "readMs": 8.981999999989057,
+      "dbBytes": 2068480,
+      "warnings": 0,
+      "errors": 0,
+      "eventsByType": {
+        "assistant_text": 72,
+        "lane_opened": 10,
+        "system": 84,
+        "thinking": 105,
+        "tool_result": 330,
+        "tool_use": 330,
+        "user_message": 23
+      },
+      "matriarchEventsByType": {
+        "assistant_text": 70,
+        "system": 74,
+        "thinking": 75,
+        "tool_result": 220,
+        "tool_use": 220,
+        "user_message": 13
+      },
+      "largestCalfLaneEventsByType": {
+        "assistant_text": 2,
+        "lane_opened": 1,
+        "system": 1,
+        "thinking": 3,
+        "tool_result": 17,
+        "tool_use": 17,
+        "user_message": 1
+      },
+      "lanesByStatus": {
+        "running": 11
+      },
+      "malformedByClass": {},
+      "noRouteByType": {}
+    },
+    "F#5": {
+      "transcriptBytes": 3997789,
+      "subagentFiles": 15,
+      "subagentFilesUnlinked": 0,
+      "subagentBytes": 19734138,
+      "diskLines": 3859,
+      "unparseableLines": 0,
+      "syntheticUserLines": 37,
+      "eventsStored": 1965,
+      "largestCalfLaneEvents": 352,
+      "calfLanesOpened": 15,
+      "firstPageEvents": 500,
+      "eventsReadAll": 1965,
+      "readPages": 4,
+      "podEventPushes": 1950,
+      "podEventsPushed": 1965,
+      "writeMs": 199.8093000000663,
+      "replayMs": 211.3515999999945,
+      "firstPageMs": 11.550799999997253,
+      "readMs": 25.51009999999951,
+      "dbBytes": 5611520,
+      "warnings": 0,
+      "errors": 0,
+      "eventsByType": {
+        "assistant_text": 74,
+        "lane_opened": 15,
+        "system": 69,
+        "thinking": 196,
+        "tool_result": 796,
+        "tool_use": 796,
+        "user_message": 19
+      },
+      "matriarchEventsByType": {
+        "assistant_text": 44,
+        "system": 52,
+        "thinking": 53,
+        "tool_result": 204,
+        "tool_use": 204,
+        "user_message": 4
+      },
+      "largestCalfLaneEventsByType": {
+        "assistant_text": 10,
+        "lane_opened": 1,
+        "system": 2,
+        "thinking": 20,
+        "tool_result": 159,
+        "tool_use": 159,
+        "user_message": 1
+      },
+      "lanesByStatus": {
+        "running": 16
+      },
+      "malformedByClass": {},
+      "noRouteByType": {}
+    }
+  }
+}

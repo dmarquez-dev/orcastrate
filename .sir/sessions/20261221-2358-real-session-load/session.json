@@ -1,0 +1,49 @@
+{
+  "id": "20261221-2358-real-session-load",
+  "name": "real-session-load",
+  "scope": "standard",
+  "branchType": "docs",
+  "integration": "pr",
+  "status": "WRAPPED",
+  "started": "2026-12-21T23:58:45Z",
+  "ended": "2026-12-22T02:24:09Z",
+  "brief": "Before the user moves their daily Claude Code work into Orcastrate, measure how the app would cope with real sessions. A throwaway harness under probe/ replays the on-disk transcripts of six of the user's projects, labelled A to F, through the shipped LaneRouter and SQLite event store offline, spending no tokens. For every session it records events stored, Calf lanes opened, malformed events, message types with no route, store write and read time, and database size. The transcript renderer, which has no virtualization, is judged by reading its code. A findings doc under docs/ says what holds and what breaks, with each defect or risk proposed as a backlog row with a check command. No application code changes. The GitHub repository is public, so committed files carry totals and labels only: no transcript text, no session ids, no project names, and no paths under the user's Claude projects folder.",
+  "parent": null,
+  "children": [],
+  "runs": [
+    {
+      "cc": "c635e59f-fd4a-45f0-ae51-7685bf69692d",
+      "phase": "discuss",
+      "sir": "1.0.62",
+      "started": "2026-12-21T23:58:45Z",
+      "ended": "2026-12-22T00:05:21Z",
+      "outcome": "complete"
+    },
+    {
+      "cc": "7e3dbbb6-ac34-447f-8874-2d2e2463a58f",
+      "phase": "spec",
+      "sir": "1.0.62",
+      "started": "2026-12-22T00:06:19Z",
+      "ended": "2026-12-22T00:37:19Z",
+      "outcome": "complete"
+    },
+    {
+      "cc": "62a04ed6-3a44-47e9-a638-be1df8126ef1",
+      "phase": "implement",
+      "sir": "1.0.62",
+      "started": "2026-12-22T00:40:14Z",
+      "ended": "2026-12-22T01:45:57Z",
+      "outcome": "complete"
+    },
+    {
+      "cc": "09782117-7b1b-450c-bcb2-f453121ca067",
+      "phase": "review",
+      "sir": "1.0.62",
+      "started": "2026-12-22T01:52:35Z",
+      "ended": "2026-12-22T02:24:09Z",
+      "outcome": "complete"
+    }
+  ],
+  "metrics": { "userInteractions": 4, "escalationsRaised": 2, "reviewRounds": 3 },
+  "pushed": true
+}
