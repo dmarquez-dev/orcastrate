@@ -832,6 +832,98 @@ describe('tool_use_summary', () => {
   });
 });
 
+describe('stream_event', () => {
+  // Shaped as the SDK's `SDKPartialAssistantMessage`: every field it declares.
+  const DELTA = {
+    type: 'content_block_delta',
+    index: 0,
+    delta: { type: 'text_delta', text: 'Hel' },
+  };
+
+  function streamEventFor(parentToolUseId: string | null): Record<string, unknown> {
+    return {
+      type: 'stream_event',
+      event: DELTA,
+      parent_tool_use_id: parentToolUseId,
+      uuid: 'stream-uuid-1',
+      session_id: 'session-1',
+      ttft_ms: 412,
+    };
+  }
+
+  const LIFECYCLE = new Set(['malformed', 'lane_opened', 'lane_closed']);
+
+  it('is one Matriarch system event, not malformed', () => {
+    const router = makeRouter();
+    const events = router.ingest(streamEventFor(null));
+    expect(events).toHaveLength(1);
+    const [event] = events;
+    expect(event?.type).toBe('system');
+    expect(event?.laneId).toBe(MATRIARCH);
+    expect(event?.payload.type).toBe('system');
+    expect((event?.payload as { subtype: string }).subtype).toBe('stream_event');
+    expect(events.filter((e) => LIFECYCLE.has(e.payload.type))).toEqual([]);
+    expect((event?.payload as { data: unknown }).data).toMatchObject({
+      event: DELTA,
+      ttft_ms: 412,
+    });
+  });
+
+  it('whose parent is an Agent-opened lane stays on the Matriarch and leaves lanes() alone', () => {
+    const router = makeRouter();
+    const DISPATCH = 'toolu_agent_dispatch_stream';
+    const opened = router.ingest({
+      type: 'assistant',
+      parent_tool_use_id: null,
+      message: {
+        role: 'assistant',
+        content: [
+          {
+            type: 'tool_use',
+            id: DISPATCH,
+            name: 'Agent',
+            input: { subagent_type: 'general-purpose', description: 'a calf' },
+          },
+        ],
+      },
+    });
+    expect(openedLanes(opened)).toHaveLength(1);
+    const before = JSON.stringify(router.lanes());
+
+    const events = router.ingest(streamEventFor(DISPATCH));
+    expect(events).toHaveLength(1);
+    expect(events[0]?.laneId).toBe(MATRIARCH);
+    expect((events[0]?.payload as { subtype: string }).subtype).toBe('stream_event');
+    expect(events.filter((e) => LIFECYCLE.has(e.payload.type))).toEqual([]);
+    expect(JSON.stringify(router.lanes())).toBe(before);
+  });
+});
+
+describe('prompt_suggestion', () => {
+  const LIFECYCLE = new Set(['malformed', 'lane_opened', 'lane_closed']);
+
+  it('is one Matriarch system event, not malformed', () => {
+    const router = makeRouter();
+    // Shaped as the SDK's `SDKPromptSuggestionMessage`: every field it declares.
+    const events = router.ingest({
+      type: 'prompt_suggestion',
+      suggestion: 'Now run the tests',
+      uuid: 'suggestion-uuid-1',
+      session_id: 'session-1',
+    });
+    expect(events).toHaveLength(1);
+    const [event] = events;
+    expect(event?.type).toBe('system');
+    expect(event?.laneId).toBe(MATRIARCH);
+    expect(event?.payload.type).toBe('system');
+    expect((event?.payload as { subtype: string }).subtype).toBe('prompt_suggestion');
+    expect(events.filter((e) => LIFECYCLE.has(e.payload.type))).toEqual([]);
+    expect((event?.payload as { data: unknown }).data).toMatchObject({
+      suggestion: 'Now run the tests',
+    });
+  });
+});
+
 describe('conversation boundaries: /clear and /compact', () => {
   // Shaped as the SDK's `SDKConversationResetMessage`, emitted on /clear.
   const RESET =
@@ -1305,6 +1397,38 @@ describe('a CLI message cannot pose as the startup-reconciliation notice', () =>
     );
     expect(data).not.toHaveProperty('subtypeMarker');
     expect(data).toMatchObject({ summary: 'Ran one command' });
+  });
+
+  it('stream_event: the stored data carries no subtypeMarker', () => {
+    const router = makeRouter();
+    const event = { type: 'message_stop' };
+    const data = onlySystemData(
+      router.ingest({
+        type: 'stream_event',
+        event,
+        parent_tool_use_id: null,
+        uuid: 'stream-uuid-2',
+        session_id: 'session-2',
+        subtypeMarker: MARKER,
+      }),
+    );
+    expect(data).not.toHaveProperty('subtypeMarker');
+    expect(data).toMatchObject({ event });
+  });
+
+  it('prompt_suggestion: the stored data carries no subtypeMarker', () => {
+    const router = makeRouter();
+    const data = onlySystemData(
+      router.ingest({
+        type: 'prompt_suggestion',
+        suggestion: 'Commit the change',
+        uuid: 'suggestion-uuid-2',
+        session_id: 'session-2',
+        subtypeMarker: MARKER,
+      }),
+    );
+    expect(data).not.toHaveProperty('subtypeMarker');
+    expect(data).toMatchObject({ suggestion: 'Commit the change' });
   });
 
   it("conversation_reset: the router's cleared marker replaces a CLI subtypeMarker", () => {
