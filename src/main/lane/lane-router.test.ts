@@ -771,6 +771,67 @@ describe('tool_progress heartbeats', () => {
   });
 });
 
+describe('tool_use_summary', () => {
+  // Shaped as the SDK's `SDKToolUseSummaryMessage`: every field it declares.
+  function summaryFor(precedingToolUseIds: string[]): Record<string, unknown> {
+    return {
+      type: 'tool_use_summary',
+      summary: 'Read two files and ran the tests',
+      preceding_tool_use_ids: precedingToolUseIds,
+      uuid: 'summary-uuid-1',
+      session_id: 'session-1',
+    };
+  }
+
+  const LIFECYCLE = new Set(['malformed', 'lane_opened', 'lane_closed']);
+
+  it('is one Matriarch system event, not malformed', () => {
+    const router = makeRouter();
+    const message = summaryFor(['toolu_a', 'toolu_b']);
+    const events = router.ingest(message);
+    expect(events).toHaveLength(1);
+    const [event] = events;
+    expect(event?.type).toBe('system');
+    expect(event?.laneId).toBe(MATRIARCH);
+    expect(event?.payload.type).toBe('system');
+    expect((event?.payload as { subtype: string }).subtype).toBe('tool_use_summary');
+    expect(events.filter((e) => LIFECYCLE.has(e.payload.type))).toEqual([]);
+    expect((event?.payload as { data: unknown }).data).toMatchObject({
+      summary: 'Read two files and ran the tests',
+      preceding_tool_use_ids: ['toolu_a', 'toolu_b'],
+    });
+  });
+
+  it('naming an Agent-opened lane among its preceding ids stays on the Matriarch and leaves lanes() alone', () => {
+    const router = makeRouter();
+    const DISPATCH = 'toolu_agent_dispatch_summary';
+    const opened = router.ingest({
+      type: 'assistant',
+      parent_tool_use_id: null,
+      message: {
+        role: 'assistant',
+        content: [
+          {
+            type: 'tool_use',
+            id: DISPATCH,
+            name: 'Agent',
+            input: { subagent_type: 'general-purpose', description: 'a calf' },
+          },
+        ],
+      },
+    });
+    expect(openedLanes(opened)).toHaveLength(1);
+    const before = JSON.stringify(router.lanes());
+
+    const events = router.ingest(summaryFor([DISPATCH]));
+    expect(events).toHaveLength(1);
+    expect(events[0]?.laneId).toBe(MATRIARCH);
+    expect((events[0]?.payload as { subtype: string }).subtype).toBe('tool_use_summary');
+    expect(events.filter((e) => LIFECYCLE.has(e.payload.type))).toEqual([]);
+    expect(JSON.stringify(router.lanes())).toBe(before);
+  });
+});
+
 describe('conversation boundaries: /clear and /compact', () => {
   // Shaped as the SDK's `SDKConversationResetMessage`, emitted on /clear.
   const RESET =
@@ -1228,6 +1289,22 @@ describe('a CLI message cannot pose as the startup-reconciliation notice', () =>
     );
     expect(data).not.toHaveProperty('subtypeMarker');
     expect(data).toMatchObject({ tool_name: 'Bash', elapsed_time_seconds: 30 });
+  });
+
+  it('tool_use_summary: the stored data carries no subtypeMarker', () => {
+    const router = makeRouter();
+    const data = onlySystemData(
+      router.ingest({
+        type: 'tool_use_summary',
+        summary: 'Ran one command',
+        preceding_tool_use_ids: ['toolu_y'],
+        uuid: 'summary-uuid-2',
+        session_id: 'session-2',
+        subtypeMarker: MARKER,
+      }),
+    );
+    expect(data).not.toHaveProperty('subtypeMarker');
+    expect(data).toMatchObject({ summary: 'Ran one command' });
   });
 
   it("conversation_reset: the router's cleared marker replaces a CLI subtypeMarker", () => {
