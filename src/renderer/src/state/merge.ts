@@ -3,20 +3,20 @@
  * `TranscriptView.events` is strictly ascending by `seq`, holds no duplicate
  * `seq`, and never drops an event.
  *
- * WHY A MERGE AND NOT AN APPEND: backfill pages walk forward from seq 1 while
- * live `podEvent` pushes arrive at the head of the stream. A live event with
- * seq 42 can land minutes before the backfill page that also contains seq 42.
- * Appending would produce a duplicate; replacing would drop the live tail.
+ * WHY A MERGE AND NOT AN APPEND: backfill pages arrive newest first — the
+ * activation read is the newest page and each later page is the one just
+ * below what is loaded — while live `podEvent` pushes arrive at the head of
+ * the stream. Each page is ascending, but it lands AHEAD of the events already
+ * present, and a live event with seq 42 can land while the newest page, which
+ * also contains seq 42, is still in flight. Appending would put an older page
+ * after newer events and produce a duplicate; replacing would drop the live
+ * tail.
  *
- * ON APPEND-STABILITY: the frozen contract asks for both strict `seq` order
- * and index stability. When a backfill page delivers seqs BELOW what is
- * already present, the two cannot both hold — an event cannot stay at index 0
- * once thirty-nine older events are known to precede it. Strict ordering wins,
- * because it is the guarantee the contract states first and the one the
- * transcript is unreadable without. Object identity IS preserved: on a
- * duplicate `seq` the already-present object is kept, so React keys and memo
- * identities survive the merge, and a merge that changes nothing returns the
- * very same array.
+ * NO INDEX STABILITY: an older page puts events ahead of every event already
+ * present, so positions shift on each page and strict `seq` order is the
+ * guarantee kept. Object identity IS preserved: on a duplicate `seq` the
+ * already-present object is kept, so React keys and memo identities survive
+ * the merge, and a merge that changes nothing returns the very same array.
  */
 
 import type { NormalizedEvent } from '@shared/contracts/events';

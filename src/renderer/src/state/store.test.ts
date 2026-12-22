@@ -16,6 +16,7 @@ import type { Lane, NormalizedEvent, Pod } from '@shared/contracts/events';
 import type {
   IpcError,
   IpcResult,
+  ReadEventsRequest,
   ReadEventsResponse,
   SlashCommandInfo,
 } from '@shared/contracts/ipc';
@@ -35,6 +36,7 @@ import {
 
 import { PanelStateStore } from './panel-store';
 import {
+  DEFAULT_BACKFILL_PAGE_SIZE,
   newRuntime,
   NO_SLASH_COMMANDS,
   WorkspaceStateStore,
@@ -603,9 +605,10 @@ describe('subscription lifecycle (criterion 5)', () => {
 
 describe('transcript merge through the store (criterion 6)', () => {
   it('interleaves a live push with the backfill page that later covers it', async () => {
+    // Newest page first, as the backfill asks for them.
     const pages: ReadEventsResponse[] = [
-      { events: range(1, 50), hasMore: true },
-      { events: range(51, 100), hasMore: false },
+      { events: range(51, 100), hasMore: true },
+      { events: range(1, 50), hasMore: false },
     ];
     let read = 0;
     const api = stubOrcastrateApi({
@@ -658,26 +661,60 @@ describe('transcript merge through the store (criterion 6)', () => {
 // Criterion 7 — backfill paging
 // ---------------------------------------------------------------------------
 
-describe('backfill paging (criterion 7)', () => {
-  it('pages forward by afterSeq and stops only on hasMore === false', async () => {
-    const requests: number[] = [];
-    const pages: ReadEventsResponse[] = [
-      { events: range(1, 10), hasMore: true },
-      { events: range(11, 14), hasMore: true }, // SHORT page, still not the end
-      { events: [], hasMore: false },
-    ];
-    let read = 0;
-    const api = stubOrcastrateApi({
-      events: {
-        read: async (req): Promise<IpcResult<ReadEventsResponse>> => {
-          requests.push(req.afterSeq ?? 0);
-          const page = pages[read] ?? { events: [], hasMore: false };
-          read += 1;
-          return { ok: true, value: page };
-        },
+/**
+ * A stub `events.read` that records every request and answers `pages` in
+ * order, then empty pages. The request is recorded as the very object the
+ * store sent, so `toStrictEqual` sees a key present with the value
+ * `undefined` as the defect it is.
+ */
+function pagedApi(pages: readonly ReadEventsResponse[]): {
+  api: StubOrcastrateApi;
+  requests: ReadEventsRequest[];
+} {
+  const requests: ReadEventsRequest[] = [];
+  const api = stubOrcastrateApi({
+    events: {
+      read: async (req): Promise<IpcResult<ReadEventsResponse>> => {
+        const page = pages[requests.length] ?? { events: [], hasMore: false };
+        requests.push(req);
+        return { ok: true, value: page };
       },
-    });
+    },
+  });
+  return { api, requests };
+}
+
+describe('backfill paging (criterion 7)', () => {
+  it('starts with no cursor: a fresh runtime has backfill.cursorSeq null', () => {
+    expect(newRuntime('idle', null).backfill.cursorSeq).toBeNull();
+  });
+
+  it('activation reads the newest page: the first request is exactly podId, the page size, fromLatestClear and fromNewest', async () => {
+    const { api, requests } = pagedApi([]);
     const store = makeStore(api);
+
+    store.actions.setActivePod(POD);
+    await flush();
+
+    expect(requests).toHaveLength(1);
+    // STRICT: a cursor key carried with the value `undefined` fails here, so
+    // the activation read names neither bound.
+    expect(requests[0]).toStrictEqual({
+      podId: POD,
+      limit: DEFAULT_BACKFILL_PAGE_SIZE,
+      fromLatestClear: true,
+      fromNewest: true,
+    });
+    expect(runtimeOf(store).backfill.pageSize).toBe(DEFAULT_BACKFILL_PAGE_SIZE);
+  });
+
+  it('pages backward by beforeSeq from the newest page, takes a short page as not the end, and stops only on hasMore === false', async () => {
+    const { api, requests } = pagedApi([
+      { events: range(11, 20), hasMore: true },
+      { events: range(4, 10), hasMore: true }, // SHORT page, still not the end
+      { events: range(1, 3), hasMore: false },
+    ]);
+    const store = makeStore(api, 10);
 
     await store.actions.loadMoreEvents(POD);
     await store.actions.loadMoreEvents(POD);
@@ -685,44 +722,87 @@ describe('backfill paging (criterion 7)', () => {
     // Exhausted: this one must not issue a fourth read.
     const afterExhaustion = await store.actions.loadMoreEvents(POD);
 
-    expect(requests).toEqual([0, 10, 14]);
+    const newest = { podId: POD, limit: 10, fromLatestClear: true, fromNewest: true };
+    expect(requests[0]).toStrictEqual(newest);
+    expect(requests[1]).toStrictEqual({ ...newest, beforeSeq: 11 });
+    expect(requests[2]).toStrictEqual({ ...newest, beforeSeq: 4 });
+    expect(requests).toHaveLength(3);
     expect(afterExhaustion.ok).toBe(true);
     expect(runtimeOf(store).backfill.hasMore).toBe(false);
-    expect(runtimeOf(store).backfill.cursorSeq).toBe(14);
-    expect(runtimeOf(store).transcripts['lane-matriarch']?.events).toHaveLength(14);
+    expect(runtimeOf(store).backfill.cursorSeq).toBe(1);
+    expect(runtimeOf(store).transcripts['lane-matriarch']?.events.map((e) => e.seq)).toEqual(
+      range(1, 20).map((e) => e.seq),
+    );
   });
 
-  it('asks main to start at the latest /clear on every page: fromLatestClear is true on the first and the second', async () => {
-    const pages: ReadEventsResponse[] = [
-      { events: range(1, 5), hasMore: true },
-      { events: range(6, 8), hasMore: false },
-    ];
-    const requests: Parameters<StubOrcastrateApi['events']['read']>[0][] = [];
-    let read = 0;
+  it('merges a live push that lands while the newest page is in flight, each seq once, and the push does not move the cursor', async () => {
+    const gate = deferred<void>();
+    let reads = 0;
+    const api = stubOrcastrateApi({
+      events: {
+        read: async (): Promise<IpcResult<ReadEventsResponse>> => {
+          reads += 1;
+          await gate.promise;
+          return { ok: true, value: { events: range(11, 20), hasMore: true } };
+        },
+      },
+    });
+    const store = makeStore(api, 10);
+    store.start();
+
+    const pending = store.actions.loadMoreEvents(POD);
+    await flush();
+    // The read is open: issued, and not yet answered.
+    expect(reads).toBe(1);
+    expect(runtimeOf(store).backfill.phase).toBe('loading');
+
+    api.emit.podEvent({ podId: POD, events: [ev(20), ev(21)] });
+    gate.resolve();
+    expect((await pending).ok).toBe(true);
+
+    // 20 arrived twice (push and page) and lands once; 21 arrived only by
+    // push and survives the page.
+    expect(runtimeOf(store).transcripts['lane-matriarch']?.events.map((e) => e.seq)).toEqual(
+      range(11, 21).map((e) => e.seq),
+    );
+    // The lowest seq the PAGE returned, not anything the push carried.
+    expect(runtimeOf(store).backfill.cursorSeq).toBe(11);
+    store.stop();
+  });
+
+  it('a call after a failed later page re-issues the identical request, beforeSeq included', async () => {
+    const requests: ReadEventsRequest[] = [];
+    let failing = false;
     const api = stubOrcastrateApi({
       events: {
         read: async (req): Promise<IpcResult<ReadEventsResponse>> => {
           requests.push(req);
-          const page = pages[read] ?? { events: [], hasMore: false };
-          read += 1;
-          return { ok: true, value: page };
+          if (failing) return { ok: false, error: ipcError('IO', 'database locked') };
+          return requests.length === 1
+            ? { ok: true, value: { events: range(11, 20), hasMore: true } }
+            : { ok: true, value: { events: range(1, 10), hasMore: false } };
         },
       },
     });
-    const store = makeStore(api);
+    const store = makeStore(api, 10);
 
-    await store.actions.loadMoreEvents(POD);
-    await store.actions.loadMoreEvents(POD);
+    expect((await store.actions.loadMoreEvents(POD)).ok).toBe(true);
+    failing = true;
+    expect((await store.actions.loadMoreEvents(POD)).ok).toBe(false);
+    expect(runtimeOf(store).backfill.phase).toBe('error');
+    failing = false;
+    expect((await store.actions.loadMoreEvents(POD)).ok).toBe(true);
 
-    expect(requests).toHaveLength(2);
-    const [first, second] = requests;
-    if (first === undefined || second === undefined) throw new Error('expected two events.read requests');
-    expect(first.afterSeq).toBe(0);
-    expect(first.fromLatestClear).toBe(true);
-    // Page two pages forward from the cursor; the flag still rides along, and
-    // main ignores it there because `afterSeq > 0`.
-    expect(second.afterSeq).toBe(5);
-    expect(second.fromLatestClear).toBe(true);
+    expect(requests).toHaveLength(3);
+    const [, failed, retried] = requests;
+    expect(failed).toStrictEqual({
+      podId: POD,
+      limit: 10,
+      fromLatestClear: true,
+      fromNewest: true,
+      beforeSeq: 11,
+    });
+    expect(retried).toStrictEqual(failed);
   });
 
   it('asks for the configured pageSize verbatim, even above 5000, and a shorter page is not the end', async () => {
@@ -734,7 +814,8 @@ describe('backfill paging (criterion 7)', () => {
           limits.push(req.limit);
           read += 1;
           // Main clamped to 5000, so the page is far shorter than requested.
-          return { ok: true, value: { events: range(read, read), hasMore: read < 2 } };
+          // Newest first: seq 2, then seq 1.
+          return { ok: true, value: { events: range(3 - read, 3 - read), hasMore: read < 2 } };
         },
       },
     });

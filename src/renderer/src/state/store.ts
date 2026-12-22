@@ -28,6 +28,7 @@ import type {
   NormalizedEvent,
   Pod,
   PodId,
+  Seq,
   Timestamp,
 } from '@shared/contracts/events';
 import type {
@@ -46,6 +47,7 @@ import type {
   PodEventPush,
   PodPermissionModePush,
   PodStatusPush,
+  ReadEventsRequest,
   SlashCommandInfo,
   Unsubscribe,
   UpdatePodRequest,
@@ -199,7 +201,7 @@ export function newRuntime(
     backfill: {
       phase,
       error,
-      cursorSeq: 0,
+      cursorSeq: null,
       hasMore: false,
       pageSize,
     },
@@ -1082,10 +1084,23 @@ export class WorkspaceStateStore {
       // --- Events ---------------------------------------------------------
 
       /**
-       * Pages FORWARD by `afterSeq` and stops on `hasMore === false`, never on
-       * a short page — main clamps `limit`, so a page shorter than `pageSize`
-       * proves nothing about exhaustion. Concurrent calls coalesce into the
-       * one in-flight request. Every read carries `fromLatestClear: true`.
+       * Pages BACKWARD from the newest event. Every read carries
+       * `fromLatestClear: true` and `fromNewest: true`, and none carries
+       * `afterSeq`. The first read for a Pod is the activation read: it names
+       * no `beforeSeq` key at all, so main answers the newest page above the
+       * Pod's latest `/clear` boundary. Each later read carries `beforeSeq`
+       * equal to the lowest seq any successful page has returned, so it asks
+       * for the page just below what is loaded; a live push never moves that
+       * cursor.
+       *
+       * Stops on `hasMore === false`, never on a short page — main clamps
+       * `limit`, so a page shorter than `pageSize` proves nothing about
+       * exhaustion. A failed read leaves the cursor where it was, so the next
+       * call re-issues the identical request. Concurrent calls coalesce into
+       * the one in-flight request. Pages are ascending and go through
+       * `applyEvents`, the merge live pushes take, so an older page lands
+       * ahead of what is loaded and a push that raced it is neither dropped
+       * nor repeated.
        */
       async loadMoreEvents(podId: PodId): Promise<ActionResult<void>> {
         const api = store.api;
@@ -1103,20 +1118,22 @@ export class WorkspaceStateStore {
           return { ok: true, value: undefined };
         }
 
-        const afterSeq = backfill?.cursorSeq ?? 0;
+        const cursor = backfill?.cursorSeq ?? null;
         const limit = backfill?.pageSize ?? store.pageSize;
+        // `fromLatestClear` floors every page at the Pod's latest `/clear`
+        // boundary, so backward paging ends there. The activation read names
+        // no `beforeSeq` KEY, not one set to `undefined`.
+        const request: ReadEventsRequest =
+          cursor === null
+            ? { podId, limit, fromLatestClear: true, fromNewest: true }
+            : { podId, limit, fromLatestClear: true, fromNewest: true, beforeSeq: cursor };
 
         const promise = (async (): Promise<ActionResult<void>> => {
           store.patchRuntime(podId, (runtime) => ({
             ...runtime,
             backfill: { ...runtime.backfill, phase: 'loading', error: null },
           }));
-          // `fromLatestClear` starts the first page at the Pod's latest `/clear`
-          // boundary; main ignores it once `afterSeq > 0`, so it rides on
-          // every page.
-          const result = await safeInvoke(() =>
-            api.events.read({ podId, afterSeq, limit, fromLatestClear: true }),
-          );
+          const result = await safeInvoke(() => api.events.read(request));
           if (!result.ok) {
             store.patchRuntime(podId, (runtime) => ({
               ...runtime,
@@ -1126,14 +1143,14 @@ export class WorkspaceStateStore {
           }
           const page = result.value;
           store.applyEvents(podId, page.events, false);
-          const highest = page.events.reduce((max, event) => Math.max(max, event.seq), afterSeq);
+          const lowest = lowestSeq(cursor, page.events);
           store.patchRuntime(podId, (runtime) => ({
             ...runtime,
             backfill: {
               ...runtime.backfill,
               phase: 'ready',
               error: null,
-              cursorSeq: highest,
+              cursorSeq: lowest,
               hasMore: page.hasMore,
             },
           }));
@@ -1318,6 +1335,21 @@ export class WorkspaceStateStore {
 
 function isoNow(): Timestamp {
   return new Date().toISOString();
+}
+
+/**
+ * The backfill cursor after a page: the lowest seq across the cursor the read
+ * was sent with and every event the page returned. An empty page leaves the
+ * cursor where it was, `null` included, because only a returned event can
+ * name the next page's `beforeSeq`. Read over the whole page rather than its
+ * first element, so no index is taken and an empty page needs no branch.
+ */
+function lowestSeq(cursor: Seq | null, events: readonly NormalizedEvent[]): Seq | null {
+  let lowest = cursor;
+  for (const event of events) {
+    if (lowest === null || event.seq < lowest) lowest = event.seq;
+  }
+  return lowest;
 }
 
 /**

@@ -145,6 +145,17 @@ const PROBE_ROOT = `${ROOT}/probe`;
  * correctly, and would keep passing through any change to what main actually
  * writes. So this suite drives the real `PodManager` over a real store too.
  *
+ * `newest-events-first.e2e.test.ts` is here because backward backfill is a
+ * DISAGREEMENT waiting to happen between two hands: the renderer picks the
+ * cursor it sends as `beforeSeq` (the lowest seq any page returned), and main
+ * decides what that bound means (exclusive, cut from the newest end, floored at
+ * the latest `/clear` boundary, `hasMore` reporting older rows). An off-by-one
+ * on either side skips or repeats a row. A stub `events.read` written beside
+ * the assertion answers what its author believes the bound means, so it agrees
+ * with the renderer by construction and cannot stage that disagreement; the
+ * suite answers from the real `PodManager.readEvents`, through main's own
+ * request validator, over a real store.
+ *
  * THEY ARE NAMED HERE RATHER THAN TOLERATED SILENTLY, which is the whole point
  * of this rule. Before it existed the ban on reaching main was STATED in
  * `transcript/startup-reconciliation.test.tsx` and enforced nowhere: the
@@ -160,6 +171,7 @@ const PROBE_ROOT = `${ROOT}/probe`;
  * silently-tolerated state described in the paragraph above, restored.
  */
 const MAIN_REACHING_FILES: readonly string[] = [
+  'src/renderer/src/__tests__/newest-events-first.e2e.test.ts',
   'src/renderer/src/__tests__/pod-stop.e2e.test.tsx',
   'src/renderer/src/__tests__/relaunch.e2e.test.tsx',
 ];
