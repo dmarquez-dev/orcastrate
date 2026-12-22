@@ -1,0 +1,62 @@
+{
+  "id": "20261222-2219-route-tool-use-summary",
+  "name": "route-tool-use-summary",
+  "scope": "small",
+  "branchType": "fix",
+  "status": "WRAPPED",
+  "started": "2026-12-22T22:19:14Z",
+  "ended": "2026-12-22T22:35:54Z",
+  "integration": "pr",
+  "pushed": true,
+  "criteria": [
+    "C1: The `switch (type)` in `LaneRouter.route` (`src/main/lane/lane-router.ts`) has a `case 'tool_use_summary'` that pushes exactly one event and returns: on `this.matriarchLaneId`, event type `system`, payload `{ type: 'system', subtype: 'tool_use_summary', data: cliData(parsed) }`, raw the message as received, the shape the `tool_progress` case pushes. It opens, closes, registers or materializes no lane, whatever `preceding_tool_use_ids` names. `grep -c \"case 'tool_use_summary'\" src/main/lane/lane-router.ts` prints 1 (it printed 0 at base 274b302).",
+    "C2: The comment above that switch names `tool_use_summary` among the routed plumbing types (one Matriarch `system` event that never opens, closes, registers or materializes a lane) and no longer among the unrouted ones, and still names `stream_event` and `prompt_suggestion` as the SDK top-level types not routed there. The new `case` carries a short comment naming the SDK's `SDKToolUseSummaryMessage`, as the `tool_progress` case names `SDKToolProgressMessage`. No line the change adds cites a session id, a task id or a `.sir/` path: `git diff 274b302 -- src/main/lane | grep '^+' | grep -cE '[.]sir/|2026[0-9]{4}-[0-9]{4}'` prints 0.",
+    "C3: `src/main/lane/lane-router.test.ts` gains a `describe('tool_use_summary', ...)` block, placed after the `tool_progress heartbeats` block, with (a) a test that ingests a message carrying every field of the SDK's `SDKToolUseSummaryMessage` (`type`, `summary`, `preceding_tool_use_ids`, `uuid`, `session_id`) and asserts exactly one event, of type `system`, on the Matriarch lane, payload subtype `tool_use_summary`, `payload.data` matching `summary` and `preceding_tool_use_ids`, and no `malformed`, `lane_opened` or `lane_closed` event; and (b) a test in which `preceding_tool_use_ids` names the dispatch `tool_use` id of an Agent-opened lane, asserting the event is still on the Matriarch lane and `JSON.stringify(router.lanes())` is unchanged by the ingest.",
+    "C4: The `describe('a CLI message cannot pose as the startup-reconciliation notice', ...)` block gains `tool_use_summary: the stored data carries no subtypeMarker`, beside the `tool_progress` test of the same name, using `onlySystemData`, asserting `data` has no `subtypeMarker` and still carries `summary`.",
+    "C5: Each new test is shown able to fail. Red step: with the new `case` absent, C3(a), C3(b) and C4 each fail (the message falls to `default` and is stored as `malformed`); the implementer quotes each failing test's name and its first failing assertion. Injected defect for C4: replacing `cliData(parsed)` with `parsed` in the new case only fails C4 on its `subtypeMarker` assertion while C3(a) and C3(b) pass; the injection is reverted and the revert read back before any full-suite run. While an injection is in place only the scoped command `npm --prefix C:/Users/dmarq/Development/Repos/orcastrate exec -- vitest run src/main/lane/lane-router.test.ts` runs.",
+    "C6: After the change, `npm --prefix C:/Users/dmarq/Development/Repos/orcastrate test` passes in full, reporting its file and test counts against the implementer's own pre-change run of the same command, and `npm --prefix C:/Users/dmarq/Development/Repos/orcastrate run typecheck` exits 0.",
+    "C7: The diff against 274b302 touches only `src/main/lane/lane-router.ts` and `src/main/lane/lane-router.test.ts`, and nothing in `lane-router.ts` outside the new `case` and the comment above the switch changes."
+  ],
+  "escalations": [
+    {
+      "id": "E1",
+      "question": "How should a routed tool_use_summary appear in the transcript?",
+      "reason": "ambiguous",
+      "resolved": true,
+      "answer": "Plumbing: one Matriarch system event with subtype tool_use_summary, hidden by default and shown under the plumbing toggle, as tool_progress is (answered at Gate 1).",
+      "options": [
+        {
+          "summary": "Plumbing: one Matriarch system event (subtype tool_use_summary), hidden by default and shown under the plumbing toggle, as tool_progress is",
+          "rationale": "Ends the red Unparseable row with a change confined to the router; matches how every other routed SDK side-channel message is stored",
+          "evidence": {
+            "kind": "repo",
+            "sources": [
+              "src/main/lane/lane-router.ts:305",
+              "src/renderer/src/transcript/transcript-filter.ts:59"
+            ]
+          }
+        },
+        {
+          "summary": "Conversation: a visible row showing the summary text",
+          "rationale": "Shows the CLI's one-line summary of the preceding tool calls by default, but needs a new event or row kind in the renderer, which makes it Standard work",
+          "evidence": {
+            "kind": "judgment"
+          }
+        }
+      ]
+    }
+  ],
+  "parent": null,
+  "children": [],
+  "runs": [
+    {
+      "cc": "ee63d601-de10-4e81-bbbf-e0b7b342ea06",
+      "phase": "small",
+      "sir": "1.0.62",
+      "started": "2026-12-22T22:19:14Z",
+      "ended": "2026-12-22T22:35:54Z",
+      "outcome": "complete"
+    }
+  ],
+  "metrics": { "userInteractions": 2, "escalationsRaised": 1, "reviewRounds": 0 }
+}
