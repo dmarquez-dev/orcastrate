@@ -12,6 +12,7 @@ import {
   makeEvent,
   makeLane,
   makeView,
+  stubRowDerivedScrollGeometry,
   stubScrollGeometry,
 } from './test-fixtures';
 
@@ -46,6 +47,15 @@ function props(overrides: Partial<TranscriptPaneProps> = {}): TranscriptPaneProp
     permissionSlot: null,
     ...overrides,
   };
+}
+
+/** One `assistant_text` event per seq in `from..to`, inclusive, ascending. */
+function textEvents(from: number, to: number): NormalizedEvent[] {
+  const events: NormalizedEvent[] = [];
+  for (let seq = from; seq <= to; seq += 1) {
+    events.push(makeEvent(seq, { type: 'assistant_text', text: `event ${seq}` }));
+  }
+  return events;
 }
 
 // ---------------------------------------------------------------------------
@@ -245,6 +255,35 @@ describe('TranscriptPane — backfill affordance (AC6)', () => {
     expect(screen.getByTestId('transcript-load-more')).toBeTruthy();
   });
 
+  it('renders the control before the first event, above the oldest loaded one', () => {
+    render(<TranscriptPane {...props({ hasMore: true, view: makeView(textEvents(11, 20)) })} />);
+    const button = screen.getByTestId('transcript-load-more');
+    const rows = screen.getAllByTestId(/^transcript-event:/);
+    const firstRow = rows.at(0);
+    if (firstRow === undefined) throw new Error('no transcript-event row rendered');
+    expect(firstRow.getAttribute('data-testid')).toBe('transcript-event:11');
+
+    expect(button.compareDocumentPosition(firstRow) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+  });
+
+  it('renders the control before the empty-state line when the lane has no rendered events', () => {
+    render(<TranscriptPane {...props({ hasMore: true, view: makeView([]) })} />);
+    const button = screen.getByTestId('transcript-load-more');
+    const empty = screen.getByText('No events in this lane yet.');
+
+    expect(button.compareDocumentPosition(empty) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+  });
+
+  it("is a button named 'Load earlier events' when hasMore is true", () => {
+    render(<TranscriptPane {...props({ hasMore: true, view: makeView(textEvents(11, 20)) })} />);
+    const button = screen.getByRole('button', { name: 'Load earlier events' });
+    expect(button.getAttribute('data-testid')).toBe('transcript-load-more');
+  });
+
   it('surfaces a real transcript error, distinct from a short page', () => {
     render(
       <TranscriptPane
@@ -254,6 +293,135 @@ describe('TranscriptPane — backfill affordance (AC6)', () => {
       />,
     );
     expect(screen.getByRole('alert').textContent).toContain('read failed');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Load earlier events — the reader keeps their place
+// ---------------------------------------------------------------------------
+
+describe('TranscriptPane — Load earlier events keeps the reader in place', () => {
+  const ROW = 50;
+  const VIEWPORT = 100;
+
+  /**
+   * Mount with `events`, then give the scroll container geometry whose
+   * `scrollHeight` is the rendered event rows times `ROW`, read live — so the
+   * height a prepend inserts comes from what the pane rendered, never from the
+   * test.
+   */
+  function mountWithRowGeometry(events: NormalizedEvent[]) {
+    const utils = render(
+      <TranscriptPane {...props({ hasMore: true, view: makeView(events) })} />,
+    );
+    const el = screen.getByTestId('transcript-scroll-primary');
+    stubRowDerivedScrollGeometry(el, { rowHeight: ROW, clientHeight: VIEWPORT });
+    // The geometry follows the content: this is what makes the assertions
+    // below about the PANE's arithmetic rather than the test's.
+    expect(el.scrollHeight).toBe(events.length * ROW);
+    return { ...utils, el };
+  }
+
+  it('grows scrollTop by exactly the height of the prepended rows for a reader who is not pinned', () => {
+    const { el, rerender } = mountWithRowGeometry(textEvents(11, 20));
+    el.scrollTop = 200; // reading in the middle: 500 - 200 - 100 = 200 from the bottom
+    fireEvent.scroll(el);
+    const before = el.scrollTop;
+
+    rerender(<TranscriptPane {...props({ hasMore: true, view: makeView(textEvents(1, 20)) })} />);
+
+    expect(el.scrollHeight).toBe(20 * ROW);
+    expect(el.scrollTop - before).toBe(10 * ROW);
+  });
+
+  it('leaves scrollTop unchanged when an event is appended for a reader who is not pinned', () => {
+    const { el, rerender } = mountWithRowGeometry(textEvents(11, 20));
+    el.scrollTop = 200;
+    fireEvent.scroll(el);
+
+    rerender(<TranscriptPane {...props({ hasMore: true, view: makeView(textEvents(11, 21)) })} />);
+
+    expect(el.scrollHeight).toBe(11 * ROW);
+    expect(el.scrollTop).toBe(200);
+  });
+
+  it('keeps a pinned reader at the bottom when older events are prepended', () => {
+    const { el, rerender } = mountWithRowGeometry(textEvents(11, 20));
+    el.scrollTop = 10 * ROW - VIEWPORT; // pinned: nothing left below the viewport
+    fireEvent.scroll(el);
+
+    rerender(<TranscriptPane {...props({ hasMore: true, view: makeView(textEvents(1, 20)) })} />);
+
+    expect(el.scrollHeight).toBe(20 * ROW);
+    expect(el.scrollTop).toBe(el.scrollHeight);
+  });
+
+  it('makes no prepend adjustment when the pane switches to a lane whose events start lower', () => {
+    const { el, rerender } = mountWithRowGeometry(textEvents(11, 20));
+    el.scrollTop = 200;
+    fireEvent.scroll(el);
+
+    rerender(
+      <TranscriptPane
+        {...props({
+          hasMore: true,
+          lane: makeCalf('lane-calf-1'),
+          view: makeView(textEvents(1, 20), { laneId: 'lane-calf-1' }),
+        })}
+      />,
+    );
+
+    expect(el.scrollHeight).toBe(20 * ROW);
+    expect(el.scrollTop).toBe(200);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Load earlier events — focus
+// ---------------------------------------------------------------------------
+
+describe('TranscriptPane — Load earlier events and focus', () => {
+  it('moves focus to the scroll container when the focused control stops rendering', () => {
+    const { rerender } = render(
+      <TranscriptPane {...props({ hasMore: true, view: makeView(textEvents(11, 20)) })} />,
+    );
+    const button = screen.getByRole('button', { name: 'Load earlier events' });
+    button.focus();
+    expect(document.activeElement).toBe(button);
+
+    // The last page came back: older events, and nothing further to load.
+    rerender(<TranscriptPane {...props({ hasMore: false, view: makeView(textEvents(1, 20)) })} />);
+
+    expect(screen.queryByTestId('transcript-load-more')).toBeNull();
+    expect(document.activeElement).toBe(screen.getByTestId('transcript-scroll-primary'));
+  });
+
+  it('leaves focus where it is when the control stops rendering while something else holds it', () => {
+    const { rerender } = render(
+      <TranscriptPane {...props({ hasMore: true, view: makeView(textEvents(11, 20)) })} />,
+    );
+    const heading = screen.getByRole('heading', { name: 'Matriarch' });
+    heading.focus();
+    expect(document.activeElement).toBe(heading);
+
+    rerender(<TranscriptPane {...props({ hasMore: false, view: makeView(textEvents(1, 20)) })} />);
+
+    expect(screen.queryByTestId('transcript-load-more')).toBeNull();
+    expect(document.activeElement).toBe(heading);
+  });
+
+  it('keeps focus on the same control element across a page that leaves hasMore true', () => {
+    const { rerender } = render(
+      <TranscriptPane {...props({ hasMore: true, view: makeView(textEvents(11, 20)) })} />,
+    );
+    const button = screen.getByRole('button', { name: 'Load earlier events' });
+    button.focus();
+    expect(document.activeElement).toBe(button);
+
+    rerender(<TranscriptPane {...props({ hasMore: true, view: makeView(textEvents(1, 20)) })} />);
+
+    expect(document.activeElement).toBe(button);
+    expect(screen.getByTestId('transcript-load-more')).toBe(button);
   });
 });
 

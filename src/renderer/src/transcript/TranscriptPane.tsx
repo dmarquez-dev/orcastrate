@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
-import type { Lane, Seq, ToolUseId } from '@shared/contracts/events';
+import type { Lane, LaneId, Seq, ToolUseId } from '@shared/contracts/events';
 
 import {
   PANE_TEST_IDS,
@@ -40,6 +40,15 @@ const BOTTOM_EPSILON_PX = 24;
  * "at bottom" fact lives in a ref, not in state, because it is an input to an
  * effect and not something the render output depends on — storing it in state
  * would re-render the whole pane on every scroll frame.
+ *
+ * Older events arrive ABOVE the reader (Load earlier events). A render of the
+ * same lane whose lowest rendered `seq` is lower than the lowest one rendered
+ * before is a prepend, and for a reader who is not at the bottom it must not
+ * move what they are reading: `scrollTop` grows by exactly the height the
+ * render inserted above the event that was first, so that event stays where it
+ * was in the viewport. A reader who IS at the bottom stays there, exactly as for
+ * an append — stick-to-bottom wins. A lane switch is never a prepend, and the
+ * adjustment never moves focus.
  *
  * The pane renders `permissionSlot` (T7's cards) inside its own scroll
  * container, at the end of the event stream. It renders nothing about the
@@ -151,19 +160,87 @@ export function TranscriptPane({
     return byId;
   }, [view.events]);
 
+  /**
+   * What the scroll container looked like as of the last commit or scroll
+   * event: the lane it showed, the lowest `seq` it rendered (null when it
+   * rendered no event), and its `scrollHeight`. The prepend adjustment below is
+   * the difference between this and the commit that follows it.
+   */
+  const lastLayoutRef = useRef<{ laneId: LaneId | null; lowestSeq: Seq | null; scrollHeight: number }>({
+    laneId,
+    lowestSeq: null,
+    scrollHeight: 0,
+  });
+
   const handleScroll = useCallback(() => {
     const el = scrollRef.current;
     if (el === null) return;
     atBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight <= BOTTOM_EPSILON_PX;
+    lastLayoutRef.current = { ...lastLayoutRef.current, scrollHeight: el.scrollHeight };
   }, []);
 
   // Appended events land at the bottom. Follow them only for a reader who is
-  // already there.
+  // already there. Prepended (older) events land at the top: a reader who is at
+  // the bottom still follows the bottom, and one who is not keeps the event
+  // they were looking at in place — `scrollTop` grows by the height inserted
+  // above it. Events render in ascending `seq` order, so the first rendered
+  // event carries the lowest `seq`.
   useLayoutEffect(() => {
     const el = scrollRef.current;
-    if (el === null || !atBottomRef.current) return;
-    el.scrollTop = el.scrollHeight;
+    if (el === null) return;
+    if (atBottomRef.current) {
+      el.scrollTop = el.scrollHeight;
+      return;
+    }
+    const previous = lastLayoutRef.current;
+    const first = events.at(0);
+    const isPrepend =
+      previous.laneId === laneId &&
+      previous.lowestSeq !== null &&
+      first !== undefined &&
+      first.seq < previous.lowestSeq;
+    if (isPrepend) el.scrollTop += el.scrollHeight - previous.scrollHeight;
   }, [events, laneId]);
+
+  // Record the layout this commit produced, on EVERY commit and after the
+  // adjustment above has read the previous one, so that height a render added
+  // below the events (the working indicator, a permission card) is never
+  // mistaken for height a later prepend inserted above them.
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    const first = events.at(0);
+    lastLayoutRef.current = {
+      laneId,
+      lowestSeq: first === undefined ? null : first.seq,
+      scrollHeight: el === null ? 0 : el.scrollHeight,
+    };
+  });
+
+  /**
+   * FOCUS WHEN LOAD EARLIER GOES AWAY. While `hasMore` stays true the button is
+   * the same element, so focus simply stays on it. When it stops rendering
+   * while it holds focus, the browser would drop focus to `document.body`; the
+   * scroll container (the `role="log"` region, already `tabIndex={0}`) takes it
+   * instead, without scrolling. When focus is anywhere else, nothing moves.
+   *
+   * The check runs in the callback ref's detach, which React makes BEFORE it
+   * removes the node from the document — the last moment the button can still
+   * be seen holding focus. The move itself waits for the layout effect.
+   */
+  const loadEarlierRef = useRef<HTMLButtonElement | null>(null);
+  const loadEarlierHeldFocusRef = useRef(false);
+  const attachLoadEarlier = useCallback((node: HTMLButtonElement | null) => {
+    const detached = loadEarlierRef.current;
+    loadEarlierRef.current = node;
+    if (node === null && detached !== null && detached.ownerDocument.activeElement === detached) {
+      loadEarlierHeldFocusRef.current = true;
+    }
+  }, []);
+  useLayoutEffect(() => {
+    if (!loadEarlierHeldFocusRef.current) return;
+    loadEarlierHeldFocusRef.current = false;
+    scrollRef.current?.focus({ preventScroll: true });
+  });
 
   // A pane that swaps to a different lane has changed what is on screen, so
   // focus moves — predictably, to the pane's own heading — rather than being
@@ -255,6 +332,27 @@ export function TranscriptPane({
         aria-relevant="additions"
         aria-label={`${title} events`}
       >
+        {/*
+          Backfill: Load earlier events. It renders ABOVE the events (and above
+          the empty-state line when nothing is rendered), because what it loads
+          is older than the oldest event on screen. `hasMore === false` alone
+          hides it — a page that came back shorter than requested is NOT an
+          error and produces no message here. No `key`: it must stay the same
+          element from one page to the next, so a keyboard reader can press it
+          again without re-finding it.
+        */}
+        {hasMore ? (
+          <button
+            type="button"
+            ref={attachLoadEarlier}
+            className={styles.loadMore}
+            data-testid={TEST_IDS.transcriptLoadMore}
+            onClick={onLoadMore}
+          >
+            Load earlier events
+          </button>
+        ) : null}
+
         {events.length === 0 && view.phase !== 'loading' ? (
           <p className={styles.paneStatus}>
             {lane === null
@@ -289,10 +387,10 @@ export function TranscriptPane({
         )}
 
         {/*
-          THE WORKING INDICATOR: the next sibling of the events, before
-          Load-more and the permission slot, so it reads as under the lane's
-          latest message. ABSENT, not hidden, unless this pane shows a lane and
-          that lane is working; `working` arrives as a prop and is never read
+          THE WORKING INDICATOR: the next sibling of the events, before the
+          permission slot, so it reads as under the lane's latest message.
+          ABSENT, not hidden, unless this pane shows a lane and that lane is
+          working; `working` arrives as a prop and is never read
           from anywhere else. The marks are decoration and hidden from
           assistive technology; the sentence beside them is what is announced.
           It takes no focus.
@@ -306,22 +404,6 @@ export function TranscriptPane({
             </span>
             <span className={styles.srOnly}>{`${title} is working`}</span>
           </div>
-        ) : null}
-
-        {/*
-          Backfill. Hidden entirely when `hasMore` is false — and a page that
-          came back shorter than requested is NOT an error and produces no
-          message here. Exhaustion is `hasMore === false`, nothing else.
-        */}
-        {hasMore ? (
-          <button
-            type="button"
-            className={styles.loadMore}
-            data-testid={TEST_IDS.transcriptLoadMore}
-            onClick={onLoadMore}
-          >
-            Load more events
-          </button>
         ) : null}
 
         {/* T7's permission cards: inside this scroll container, at the end of
