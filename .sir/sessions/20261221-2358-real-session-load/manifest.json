@@ -1,0 +1,120 @@
+{
+  "session": "20261221-2358-real-session-load",
+  "track": "standard",
+  "baseBranch": "main",
+  "createdAt": "2026-12-22T00:32:26Z",
+  "contracts": [
+    "contracts/corpus-config.md",
+    "contracts/replay-semantics.md",
+    "contracts/harness-cli.md",
+    "contracts/session-record.md",
+    "contracts/evidence.md",
+    "contracts/renderer-cost-model.md"
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Replay harness: transcript conversion, shipped-pipeline replay, self-check and leak scan under probe/session-load",
+      "agent": "sir-backend-engineer",
+      "domain": "backend",
+      "owns": [
+        "probe/session-load/harness/**",
+        "probe/session-load/fixtures/**",
+        "probe/session-load/README.md"
+      ],
+      "dependsOn": [],
+      "acceptance": [
+        "C1 (D1). `node <W>/probe/session-load/harness/cli.mjs selfcheck --out <out>` (with `<W>` the worktree root in C:/ form and `<out>` a fresh directory in the runner's own scratch directory) exits 0 and prints one `<measure> expected=<v> observed=<v> ok` line for every measure listed in C2, per contracts/harness-cli.md `selfcheck`.",
+        "C2 (D1, D3). The fixture under `probe/session-load/fixtures/` holds one label `A` (relative folder path in `fixtures/corpus-config.json`) with one top-level transcript `fixture-session.jsonl` whose lines are, in this order with strictly increasing `timestamp`s: one `queue-operation` line; one `user` line whose string content contains `SESSION-LOAD-FIXTURE-SENTINEL`; one `user` line with `isMeta: true` and string content; one `assistant` line with a single `thinking` block; one `assistant` line with a single `tool_use` block named `Agent` with id `toolu_fixture_agent`; one `attachment` line; one `user` line with a single `tool_result` block for `toolu_fixture_agent`; one `system` line with subtype `turn_duration`; and a final line that is truncated JSON. Its folder `fixture-session/subagents/` holds `agent-fixture.jsonl` (one `user` line with string content, then one `assistant` line with one `text` block, both timestamped between the `Agent` line and the `attachment` line) and `agent-fixture.meta.json` whose `toolUseId` is `toolu_fixture_agent`. `selfcheck` asserts exactly these values, which the architect measured by driving the shipped PodManager/PodRunner/store over this fixture: eventsStored 10; eventsByType user_message 2, assistant_text 1, thinking 1, tool_use 1, tool_result 1, lane_opened 1, system 2, malformed 1; matriarchEventsByType user_message 1, thinking 1, tool_use 1, tool_result 1, system 2, malformed 1; largestCalfLaneEvents 3 (lane_opened 1, user_message 1, assistant_text 1); calfLanesOpened 1; lanesByStatus running 2; notConvertedByType queue-operation 1, attachment 1; fedByTypeSubtype user 4, assistant 3, system/turn_duration 1, <unparseable> 1; unparseableLines 1; syntheticUserLines 1; malformedByClass unparseable-line 1; noRouteByType empty; subagentFiles 1; subagentFilesUnlinked 0; diskLines 11; firstPageEvents 10; eventsReadAll 10; readPages 1; warnings 1; errors 0. No fixture file holds text copied from a real transcript.",
+        "C3 (D3, test discipline: Coverage, 'a test is shown able to fail'). The self-check catches a subagent conversion that loses its parent link, shown by an injected defect: make the one site in `probe/session-load/harness/` that assigns `parent_tool_use_id` from a meta file's `toolUseId` assign `null` instead (name its file and line), run `selfcheck`, and observe exit 1 with a MISMATCH line for the Calf lane's events (expected 3, observed 1 measured by the architect under this injection). Revert, read the site back, rerun `selfcheck` and observe exit 0. Report the injection window.",
+        "C4 (D3, test discipline: Coverage). The self-check catches a conversion that feeds on-disk line types with no SDK counterpart, shown by an injected defect: make the conversion feed `attachment` lines as messages (name the file and line), run `selfcheck`, and observe exit 1 with a MISMATCH on the malformed count (expected 1, observed 2 measured by the architect under this injection, the extra row classed `no-route:attachment`). Revert, read the site back, rerun `selfcheck` and observe exit 0. Report the injection window.",
+        "C5 (D3, second instrument). After C1's run, `node -e 'const D=require(process.argv[1]);const d=new D(process.argv[2],{readonly:true});console.log(d.prepare(`select count(*) n from events`).get().n, d.prepare(`select count(*) n from lanes where kind=?`).get(`calf`).n)' <W>/../../node_modules/better-sqlite3 <out>/db/A/fixture-session.db` prints `10 1` (the architect ran this literal command on a prototype database built from the same fixture and it printed `10 1`).",
+        "C6 (D1). Every `.ts` file under `probe/session-load/harness/` that reaches the app does so by importing the shipped modules: `src/main/store`, `src/main/pod-manager` and `src/main/pod` are each imported by at least one file there (show the import lines), and `grep -rlE 'CREATE TABLE|class LaneRouterImpl' <W>/probe/session-load` lists no file. Control that must fire: the same grep over `<W>/src/main` lists 2 files (measured at 92435e9).",
+        "C7 (D2). `grep -rnE 'defaultSdkBridge|createPodRunner\\(|@anthropic-ai/claude-agent-sdk|node:child_process|node:https?|node:net|fetch\\(' <W>/probe/session-load` prints no line; the scan covers `README.md` and the fixtures too, so none of them spells these tokens. Control that must fire: `grep -cE` with the same pattern on `<W>/probe/run-probe.ts` prints 4 (measured at 92435e9).",
+        "C8 (D2). `node --permission '--allow-fs-read=*' --allow-fs-write=<out> --allow-addons <W>/probe/session-load/harness/cli.mjs selfcheck --out <out>` (no `--allow-child-process`) exits 0, so the self-check writes nothing from JavaScript outside `<out>` and starts no child process (contracts/harness-cli.md).",
+        "C9 (D2, instrument control for C8). The same command with `--allow-fs-write=` naming a different existing directory that does not contain `<out>` exits non-zero and its output contains `ERR_ACCESS_DENIED`, showing the permission flag constrains the harness.",
+        "C10 (D1, D10, backend discipline: Configuration, 'a missing or malformed value fails startup'). `replay --config <bad> --out <out>` with a config whose `labels` has a key `G` exits 2, prints one stderr line naming `G`, and creates no `run.json` under `<out>`; the same holds for a `--config` path that does not exist. Each case is one run, both reported.",
+        "C11 (D10, backend discipline: Logging, 'never log ... an entire request body'). The captured stdout and stderr of C1's run contain `SESSION-LOAD-FIXTURE-SENTINEL` 0 times (`grep -c` over the captured file), while `grep -a -c SESSION-LOAD-FIXTURE-SENTINEL <out>/db/A/fixture-session.db*` reports at least 1 for at least one of the listed files (positive control: the text did flow through the pipeline into the store).",
+        "C12 (D5, backend discipline: Error handling, 'never swallow an error'). A failure confined to one session is recorded and does not stop the run, shown by an injected defect: make the per-session replay throw for the fixture session (name the file and line), run `selfcheck`, and observe that `<out>/sessions.jsonl` still holds a record for `A#1` with a non-null `error` that is an error class (no message text), that `run.json` reports `sessionErrors.A` 1, and that `selfcheck` exits 1. Revert, read back, rerun `selfcheck`, exit 0. Report the injection window.",
+        "C13 (D5). `node <W>/probe/session-load/harness/cli.mjs replay --config <config> --out <out2> --limit 1` with `<config>` the private corpus config handed at dispatch exits 0; `<out2>/sessions.jsonl` holds exactly one record per configured label with keys `<label>#1`; every record has `error: null` or the report names each errored key with its error class; and stdout prints keys only (no path, no session id).",
+        "C14 (D10). `node <W>/probe/session-load/harness/cli.mjs leak-scan --config <config> <W>/probe/session-load` exits 0 and prints `hits=0`; so every `uuid`, `sessionId` and other id in the fixture is a synthetic value that is not UUID-shaped (as in the architect's prototype fixture, where the UUID regex matched 0 lines).",
+        "C15 (D10, instrument control for C14). `leak-scan --config <config> <file>` over a file in the runner's scratch directory that holds one UUID-shaped string and one `denylist` entry of `<config>` exits 1, reports `uuid=1 denylist=1` for that file, and prints neither matched string.",
+        "C16 (D1, D4). `probe/session-load/README.md` gives the `replay`, `selfcheck` and `leak-scan` command lines of contracts/harness-cli.md, states that the directory is throwaway as `probe/README.md` states for its own files, and states where the corpus config and output directory must live (outside the repository).",
+        "C17 (D4). `probe/session-load/README.md` states the subagent feed choice of contracts/replay-semantics.md section 3 and its four numbered consequences for the Calf-lane measures, in its own words.",
+        "C18 (D12). `npm --prefix <W> run typecheck` exits 0 with the new `.ts` files present (they are inside `tsconfig.node.json`'s `probe/**/*` include).",
+        "C19 (D12, preserved: probe files are not tests). `npm --prefix <W> test` passes with 226 test files and 3747 tests, the figures the orchestrator measured at 92435e9 before this task: a probe file picked up by vitest would change them. Run it only with no injection in place."
+      ]
+    },
+    {
+      "id": "T2",
+      "title": "Run the harness over the six-label corpus and commit the labels-only evidence file",
+      "agent": "sir-backend-engineer",
+      "domain": "backend",
+      "owns": [
+        "probe/session-load/summarize.ts",
+        "docs/real-session-load/evidence.json"
+      ],
+      "dependsOn": ["T1"],
+      "acceptance": [
+        "C1 (D5, D2). `node --permission '--allow-fs-read=*' --allow-fs-write=<out> --allow-addons <W>/probe/session-load/harness/cli.mjs replay --config <config> --out <out>` (with `<config>` the private corpus config handed at dispatch and `<out>` a fresh directory in the runner's own scratch directory) exits 0. Its wall time is reported.",
+        "C2 (D5). `<out>/run.json` lists exactly the labels A, B, C, D, E and F, and for each label `transcriptsReplayed` equals `transcriptsFound`.",
+        "C3 (D5, independent census). For each label, `transcriptsFound` lies between two counts `find <folder> -maxdepth 1 -name '*.jsonl' | wc -l` taken over the folder `<config>` maps that label to, one immediately before and one immediately after the C1 run, both quoted in the report by label; and the six `transcriptsFound` sum to at least 487 (the architect's count over the same six folders during this session's spec phase).",
+        "C4 (D4, D5, independent census). For each label, `subagentFilesFound` lies between two counts `find <folder> -path '*/subagents/*.jsonl' | wc -l` taken immediately before and after the C1 run, quoted by label; and the six sum to at least 1847 (the architect's count during the spec phase).",
+        "C5 (D5). Every line of `<out>/sessions.jsonl` has `error: null`, or the report lists each errored session by key and error class and the evidence file's `errorClasses` carries the same counts.",
+        "C6 (D6). `node <W>/probe/session-load/summarize.ts --in <out>/sessions.jsonl --run <out>/run.json --out <W>/docs/real-session-load/evidence.json` exits 0 and the file it writes matches contracts/evidence.md: `schemaVersion` 1, `labels` with keys A to F, `totals`, `top` with an entry for each of the eleven top measures holding at most 5 rows each, and `profiles` holding every key that appears in `top` and every `<label>#1`.",
+        "C7 (D6, cross-check). `totals.sessions` in the evidence file equals the line count of `<out>/sessions.jsonl` (`wc -l`), and equals the sum of the six `labels.<L>.sessions`.",
+        "C8 (D6, D10). Every session identifier in the evidence file matches `^[A-F]#[1-9][0-9]*$`, and no key named `sessionFile`, `sessionId` or `key` appears in it (checked with a `node -e` walk of the parsed JSON, command and output in the report).",
+        "C9 (D10). `node <W>/probe/session-load/harness/cli.mjs leak-scan --config <config> <W>/docs/real-session-load/evidence.json <W>/probe/session-load/summarize.ts` exits 0 and prints `hits=0`. Control that must fire: the same scan over a scratch copy of the evidence file with one UUID-shaped string inserted into one value exits 1 and reports `uuid=1`.",
+        "C10 (D5, D6, reviewer-reproduced). The reviewer runs `node <W>/probe/session-load/harness/cli.mjs replay --config <config> --out <reviewer out> --limit 1` and, for each label L, compares the `L#1` record's eventsStored, eventsByType, calfLanesOpened and malformedByClass with `profiles['L#1']` in the evidence file: they are equal, or that record's `transcriptBytes` differs from the profile's (the transcript changed after T2's run, which the reviewer reports).",
+        "C11 (D12). `npm --prefix <W> run typecheck` exits 0 with `summarize.ts` present.",
+        "C12 (D12, preserved). `npm --prefix <W> test` passes with 226 test files and 3747 tests (orchestrator-measured at 92435e9)."
+      ]
+    },
+    {
+      "id": "T3",
+      "title": "Renderer cost model for the transcript pane, from code alone",
+      "agent": "sir-frontend-engineer",
+      "domain": "frontend",
+      "owns": [
+        "docs/real-session-load/renderer-cost-model.md"
+      ],
+      "dependsOn": [],
+      "acceptance": [
+        "C1 (D8). `docs/real-session-load/renderer-cost-model.md` has the per-event-type table of contracts/renderer-cost-model.md item 1 with exactly one row for each of the 12 `EventType` members (`sed -n 247,259p <W>/src/shared/contracts/events.ts | grep -c \"^  | '\"` prints 12 at 92435e9), and every row has all six columns filled.",
+        "C2 (D8). Every `elements` figure in the table cites the `file:line` range of the JSX it was counted from, and the reviewer re-counts at least three rows of different event types from those lines and gets the same figures.",
+        "C3 (D8). The `default filter` and `full filter` columns agree with `CONVERSATION`, `DIAGNOSTIC`, `PLUMBING`, `DEFAULT_TRANSCRIPT_FILTER` and `filterTranscriptEvents` in `src/renderer/src/transcript/transcript-filter.ts`, each cited by `file:line`, including any per-event exception that function applies.",
+        "C4 (D8). The doc gives the pane formula of contracts/renderer-cost-model.md item 2 in terms of the per-type counts a profile supplies (`matriarchEventsByType`, `largestCalfLaneEventsByType`), citing `TranscriptPane` and each helper it calls by symbol and `file:line`.",
+        "C5 (D8). The doc states the update cost of one `podEvent` push for a pane holding n events, per contracts/renderer-cost-model.md item 3, citing the renderer state store's apply path (`applyEvents` in `src/renderer/src/state/store.ts`) and the pane by symbol and `file:line`, and says what `memo` on `TranscriptEventItem` (`TranscriptEventItem.tsx:342` at 92435e9) does and does not save.",
+        "C6 (D8). The doc states that `src/renderer/src/transcript/` has no virtualization, with the command `grep -rnE '[Vv]irtual|[Ww]indowing|react-window|react-virtuoso' <W>/src/renderer/src/transcript | wc -l` and its output 0 (measured at 92435e9 by the orchestrator; no `-i`, which Git Bash's grep can abort on), and that command's positive control `echo react-window | grep -cE '[Vv]irtual|[Ww]indowing|react-window|react-virtuoso'` printing 1.",
+        "C7 (D10). The doc contains no figure measured from the corpus, no name of the five other projects (naming Orcastrate, the app it describes, is expected) and no path outside the repository: it is written from code alone (the reviewer reads it in full).",
+        "C8 (lesson 23). If the harness refuses the Write of the doc, the implementer writes the same text to a `.txt` file in its scratch directory, reports that path with its `sha256sum`, and the orchestrator copies it to `docs/real-session-load/renderer-cost-model.md` with the user's approval and matches the sha256; the criteria above are judged on the file at its repository path either way."
+      ]
+    },
+    {
+      "id": "T4",
+      "title": "Findings: what holds and what breaks, SDK types against routes, renderer load, proposed backlog rows",
+      "agent": "sir-architect",
+      "domain": "architecture",
+      "owns": [
+        "docs/real-session-load/findings.md"
+      ],
+      "dependsOn": ["T2", "T3"],
+      "acceptance": [
+        "C1 (D9). `docs/real-session-load/findings.md` has sections titled `What holds`, `What breaks`, `Method and caveats`, `SDK message types against routes`, `Renderer load` and `Proposed backlog rows`.",
+        "C2 (D9, D5, D6). Every figure in `What holds` and `What breaks` cites the JSON path in `docs/real-session-load/evidence.json` it comes from (e.g. `totals.eventsStored`, `profiles['A#1'].readMs`), and the reviewer checks every cited figure against that path with a `node -e` read of the file.",
+        "C3 (D7, lesson 44). The `SDK message types against routes` section has a table with exactly one row for each of the 39 members of the `SDKMessage` union in `<W>/../../node_modules/@anthropic-ai/claude-agent-sdk/sdk.d.ts` (the installed SDK, 0.3.235) (`grep -m1 '^export declare type SDKMessage =' <sdk.d.ts> | tr '|' '\\n' | wc -l` prints 39, measured during the spec phase), giving each member's `type` and, for `system` members, its `subtype`.",
+        "C4 (D7). The same table says, for each row, which `case` of `LaneRouter.route` (`src/main/lane/lane-router.ts`) or which `routeSystem` branch handles it, or that it falls to `default` (stored as `malformed`); it names `stream_event`, `tool_use_summary` and `prompt_suggestion` as the top-level types with no case, matching `sed -n '285,365p' <W>/src/main/lane/lane-router.ts | grep -c \"case '\"` printing 8 against 11 distinct top-level `type` values (both measured during the spec phase).",
+        "C5 (D7). The same table has a column giving, per row, whether and how often the corpus fed that type or subtype (`totals.fedByTypeSubtype` in the evidence file, cited), and the section lists the on-disk line types the conversion did not feed with their totals (`totals.notConvertedByType`).",
+        "C6 (D8). The `Renderer load` section applies `docs/real-session-load/renderer-cost-model.md` to at least the top 3 sessions of `top.largestLaneEvents`, giving for each the estimated transcript rows and DOM elements under the default filter and under the full filter, both at activation (the first page only, `firstPageEvents`, since `setActivePod` reads one page of at most 500 events) and after every page is loaded (`eventsReadAll`), with the arithmetic shown from the cited profile counts.",
+        "C7 (D4). `Method and caveats` states the subagent feed choice and its four consequences for the Calf-lane figures (contracts/replay-semantics.md section 3), and the conversion choices a reader needs to weigh the figures: user `isMeta`/`isCompactSummary` fed as `isSynthetic` (rung: judgment), system subtypes fed without renaming, no synthesized `result` or `task_*` messages, non-SDK line types dropped, and the machine the timings were taken on (`machine` in the evidence file).",
+        "C8 (D9). Every defect or risk in `What breaks` has a row in `Proposed backlog rows` in the `.sir/backlog.md` line form (`<date> 20261221-2358-real-session-load <one-sentence action>`), and each row carries a runnable check command whose output at authorship is quoted beside it, with the commit or date it was run at.",
+        "C9 (D10). `node <W>/probe/session-load/harness/cli.mjs leak-scan --config <config> <W>/docs/real-session-load` exits 0 and prints `hits=0`, with `<config>` the private corpus config handed at dispatch.",
+        "C10 (D10). No sentence of `findings.md` says or implies which label is this repository (the reviewer reads it in full; supporting instrument `grep -nE '[Tt]his repo|[Oo]wn repo|[Oo]rcastrate.s own' <W>/docs/real-session-load/findings.md` (no `-i`, per Git Bash's grep) prints no line that ties a label to the repository).",
+        "C11 (D11, reviewer and orchestrator run the git half; implementers refuse git, lesson 50). `MSYS_NO_PATHCONV=1 git -C <W in C:/ form> diff --stat main...HEAD -- src tests` prints nothing at the task's commit, and `git -C <W> status --porcelain -- src tests` prints nothing.",
+        "C12 (D12). `npm --prefix <W> run typecheck` exits 0 at the tip.",
+        "C13 (D12, preserved). `npm --prefix <W> test` passes at the tip with 226 test files and 3747 tests (orchestrator-measured at 92435e9).",
+        "C14 (lesson 23). If the harness refuses the Write of `findings.md`, the implementer writes the same text to a `.txt` file in its scratch directory, reports that path with its `sha256sum`, and the orchestrator copies it into place with the user's approval and matches the sha256; the criteria above are judged on the file at its repository path either way."
+      ]
+    }
+  ]
+}

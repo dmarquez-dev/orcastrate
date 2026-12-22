@@ -1,0 +1,71 @@
+{
+  "session": "20261221-2358-real-session-load",
+  "updatedAt": "2026-12-22T02:19:04Z",
+  "worktree": "/c/Users/dmarq/Development/Repos/orcastrate/.claude-worktrees/20261221-2358-real-session-load",
+  "branch": "docs/real-session-load",
+  "verification": [
+    {
+      "command": "npm --prefix <worktree> run typecheck",
+      "runnable": true,
+      "probe": "typecheck:node and typecheck:web each ran tsc --noEmit with no diagnostics, exit=0"
+    },
+    {
+      "command": "npm --prefix <worktree> test",
+      "runnable": true,
+      "probe": "Test Files  226 passed (226) / Tests  3747 passed (3747); output piped to tail, so the RUN line and npm's own exit status were not captured (the pipeline exited 0)"
+    }
+  ],
+  "tasks": [
+    { "id": "T1", "status": "done", "revisionRounds": 2, "startRef": "92435e946cf2ed46961a54d2be577083a586e888", "model": "opus", "commit": "9061a7004ef70b148ff843189b3ccc2bdfbd5a59" },
+    { "id": "T2", "status": "done", "revisionRounds": 0, "startRef": "dc49ad7fb81110710d0e604918b9ac07464b5c17", "model": "opus", "commit": "8e2155c05bf51be1d6f01cab46e2de9449f1c37b" },
+    { "id": "T3", "status": "done", "revisionRounds": 1, "startRef": "92435e946cf2ed46961a54d2be577083a586e888", "model": "opus", "commit": "410d6b99ed8a2c33aab96df276de861e749ed241" },
+    { "id": "T4", "status": "done", "revisionRounds": 0, "startRef": "8e2155c05bf51be1d6f01cab46e2de9449f1c37b", "model": "opus", "commit": "4973226b653b2353dae3573c058ae4036c14b1d8" }
+  ],
+  "escalations": [
+    {
+      "id": "E1",
+      "question": "The GitHub repository is public: how much of the findings about the user's six projects may be committed?",
+      "reason": "ambiguous",
+      "resolved": true,
+      "answer": "Option 1 (Gate 1, 2026-12-22): commit a findings doc with totals only, the six projects labelled A to F, and no transcript text. Open at Gate 2: how the session record is scrubbed before the records commit, and where the label-to-folder mapping is kept outside the commit.",
+      "options": [
+        {
+          "summary": "Commit a findings doc with totals only, projects labelled A to F, no transcript text",
+          "rationale": "Readable by the user and future sessions, and nothing about the other projects' content is published.",
+          "evidence": { "kind": "repo", "sources": ["gh repo view --json visibility printed PUBLIC"] }
+        },
+        {
+          "summary": "Commit a findings doc that names the six projects, totals only",
+          "rationale": "Publishes project names beside their session counts and sizes.",
+          "evidence": { "kind": "judgment" }
+        },
+        {
+          "summary": "Keep the findings outside the repo and commit only the backlog rows",
+          "rationale": "Nothing about the corpus is committed beyond the rows.",
+          "evidence": { "kind": "judgment" }
+        }
+      ]
+    },
+    {
+      "id": "E2",
+      "taskId": "T4",
+      "question": "The harness refused T4's Write of docs/real-session-load/findings.md (\"Subagents should return findings as text, not write report files\"); may the orchestrator copy the implementer's scratch text (486 lines, sha256 82d491c4…f2dc, leak-scan hits=0) into place, per T4 C14?",
+      "reason": "external-contract",
+      "resolved": true,
+      "answer": "Copy it in (2026-12-22). Copied to docs/real-session-load/findings.md; sha256 82d491c4702e342239cd8f32d897410a0cec95a014fec0f1a53a384953c6f2dc matched the scratch text; leak-scan over docs/real-session-load printed files=3 hits=0.",
+      "options": [
+        {
+          "summary": "Copy the scratch text to docs/real-session-load/findings.md and match its sha256",
+          "rationale": "T4 C14 and lesson 23 plan exactly this route; the text passed leak-scan (hits=0) and has all six required sections.",
+          "evidence": { "kind": "repo", "sources": [".sir/lessons.md", ".sir/sessions/20261221-2358-real-session-load/manifest.json"] }
+        },
+        {
+          "summary": "Do not copy; hold T4 and the session at implement",
+          "rationale": "Leaves the findings doc unwritten; D9 cannot be met.",
+          "evidence": { "kind": "judgment" }
+        }
+      ]
+    }
+  ],
+  "metrics": { "userInteractions": 4, "escalationsRaised": 2, "reviewRounds": 3 }
+}
