@@ -1,0 +1,69 @@
+{
+  "id": "20261222-2241-tool-result-push-memo",
+  "name": "tool-result-push-memo",
+  "scope": "small",
+  "branchType": "test",
+  "status": "WRAPPED",
+  "started": "2026-12-22T22:41:29Z",
+  "ended": "2026-12-22T22:58:46Z",
+  "integration": "pr",
+  "pushed": true,
+  "criteria": [
+    "C1: A new file `src/renderer/src/__tests__/tool-result-push-memo.e2e.test.tsx` (`// @vitest-environment jsdom`) mounts the whole workspace through `mountWorkspace` from `./harness`, as `jump-to-lane-identity.e2e.test.tsx` does, and wraps `toolResultCharCount` in a pass-through spy through `vi.mock` of `../transcript/tool-summary` (via `importOriginal`; the spy calls the real function and returns its result, so every rendered label is unchanged). Its stub feeds one lane whose loaded events put at least two `tool_result` rows on screen under the default filter, at least one of them with non-string content (the `JSON.stringify` branch of `toolResultCharCount`), each with its `tool_use` loaded.",
+    "C2: A test reads the spy's call count once those rows are on screen and `flushPendingWork()` has run, then pushes one non-`tool_result` event to the same lane through `api.emit.podEvent` inside `act`, waits for that event's text to appear in the same pane (which shows the pane re-rendered with the push), and asserts the call count is unchanged. Its title claims no more than that: a push re-runs no already-rendered `tool_result` row's payload work.",
+    "C3: Positive control for the counter: a test pushes one new `tool_result` event to the same lane, waits for its row, and asserts the call count rose. It asserts a rise (greater than before), not an exact delta, because the harness mounts under StrictMode (`AppRoot`, `src/renderer/src/__tests__/harness.tsx:66`), which may invoke a new row's render twice.",
+    "C4: The test passes at base, so it is shown able to fail by two injected defects, each applied alone, each failing C2's unchanged-count assertion (the implementer quotes that assertion's line and the before and after counts printed) while C3 still passes, and each reverted, with the revert confirmed by `cmp` against a scratch copy of the file taken before the injection: (a) at `src/renderer/src/transcript/TranscriptEventItem.tsx:342`, `export const TranscriptEventItem = memo(TranscriptEventItemImpl);` becomes `export const TranscriptEventItem = TranscriptEventItemImpl;`; (b) at `src/renderer/src/transcript/TranscriptPane.tsx:383`, `onJumpToLane={onJumpToLane}` becomes `onJumpToLane={(laneId) => onJumpToLane(laneId)}`. While an injection is in place only the scoped command `npm --prefix C:/Users/dmarq/Development/Repos/orcastrate exec -- vitest run src/renderer/src/__tests__/tool-result-push-memo.e2e.test.tsx` runs.",
+    "C5: After the change, the scoped command in C4 passes; `npm --prefix C:/Users/dmarq/Development/Repos/orcastrate test` passes in full, reporting its file and test counts against the implementer's own pre-change run of the same command (one more file expected); and `npm --prefix C:/Users/dmarq/Development/Repos/orcastrate run typecheck` exits 0.",
+    "C6: The implementer's diff against f0effdb is the one new test file: no file under `src` changes, the two injected files included. Its comments state what the test checks in their own words: `grep -cE '[.]sir/|2026[0-9]{4}-[0-9]{4}' src/renderer/src/__tests__/tool-result-push-memo.e2e.test.tsx` prints 0, and the file cites no pull request number.",
+    "C7 (orchestrator, at Gate 3): the `.sir/backlog.md` row opening `Memoize the per-row payload work in TranscriptEventItem` is removed as done by #56 and pinned by this test, with no row added for the dispatch-card re-render, per E1: `grep -c 'Memoize the per-row payload work' .sir/backlog.md` prints 0 (it printed 1 at f0effdb)."
+  ],
+  "escalations": [
+    {
+      "id": "E1",
+      "question": "The backlog row asks for useMemo inside TranscriptEventItem, but the row is already memo-wrapped (TranscriptEventItem.tsx:342) and since #56 a live push keeps all four of its props (event identity kept by mergeEvents, resultToolName a string, dispatchLanes undefined off dispatch rows, onJumpToLane stable). What should this session do with the row?",
+      "reason": "ambiguous",
+      "resolved": true,
+      "answer": "Pin and close: a test that a live push re-runs no already-rendered row's tool_result payload work, the backlog row removed as done by #56, no source change; the per-push dispatch-card re-render stays as is with no backlog row (answered at Gate 1).",
+      "options": [
+        {
+          "summary": "Pin and close: a test that a live push re-runs no already-rendered row's tool_result payload work; remove the row; no source change",
+          "rationale": "useMemo inside a memo-wrapped row saves only re-renders that a push no longer causes, and cannot save mount work",
+          "evidence": {
+            "kind": "repo",
+            "sources": [
+              "src/renderer/src/transcript/TranscriptEventItem.tsx:342",
+              "src/renderer/src/transcript/TranscriptPane.tsx:375-383",
+              "src/renderer/src/state/merge.ts:17-19"
+            ]
+          }
+        },
+        {
+          "summary": "Pin, and also keep each dispatch row's lanes array stable across a push, so a push re-renders no existing row at all",
+          "rationale": "Closes the one per-push row re-render left (dispatch cards get a fresh lanes array whenever events change); adds a cache to dispatchLanesBySeq, a perf change",
+          "evidence": {
+            "kind": "repo",
+            "sources": ["src/renderer/src/transcript/TranscriptPane.tsx:132-143"]
+          }
+        },
+        {
+          "summary": "Do as the row says: useMemo the payload work inside the row, plus the same test",
+          "rationale": "Matches the row's wording; saves work only when a tool_result row re-renders because its call loaded later",
+          "evidence": { "kind": "judgment" }
+        }
+      ]
+    }
+  ],
+  "parent": null,
+  "children": [],
+  "runs": [
+    {
+      "cc": "a77ac5e6-7490-44af-b3f2-ca7c031c3abd",
+      "phase": "small",
+      "sir": "1.0.62",
+      "started": "2026-12-22T22:41:29Z",
+      "ended": "2026-12-22T22:58:46Z",
+      "outcome": "complete"
+    }
+  ],
+  "metrics": { "userInteractions": 2, "escalationsRaised": 1, "reviewRounds": 0 }
+}
