@@ -1,0 +1,89 @@
+{
+  "id": "20261222-2302-route-stream-event-suggestion",
+  "name": "route-stream-event-suggestion",
+  "scope": "small",
+  "branchType": "fix",
+  "status": "WRAPPED",
+  "started": "2026-12-22T23:02:03Z",
+  "ended": "2026-12-22T23:33:13Z",
+  "integration": "pr",
+  "pushed": true,
+  "criteria": [
+    "C1: The `switch (type)` in `LaneRouter.route` (`src/main/lane/lane-router.ts`) has a `case 'stream_event'` and a `case 'prompt_suggestion'`, each pushing exactly one event and returning: on `this.matriarchLaneId`, event type `system`, payload `{ type: 'system', subtype: '<the type>', data: cliData(parsed) }`, raw the message as received, the shape the `tool_use_summary` case pushes. Neither opens, closes, registers or materializes a lane, whatever `stream_event`'s `parent_tool_use_id` names. `grep -cE \"case '(stream_event|prompt_suggestion)'\" src/main/lane/lane-router.ts` prints 2 (it printed 0 at base 0db41a1).",
+    "C2: The comment above that switch names `stream_event` and `prompt_suggestion` among the routed plumbing types (one Matriarch `system` event that never opens, closes, registers or materializes a lane) and no longer says any top-level type of the SDK's `SDKMessage` union is unrouted; if it says every top-level type now has a case, that is true of the installed `node_modules/@anthropic-ai/claude-agent-sdk/sdk.d.ts` (its `SDKMessage` union's members carry 11 distinct `type` literals, measured this session). Each new `case` carries a short comment naming its SDK type, `SDKPartialAssistantMessage` and `SDKPromptSuggestionMessage`, as the `tool_progress` case names `SDKToolProgressMessage`. No line the change adds cites a session id, a task id or a `.sir/` path: `git diff 0db41a1 -- src/main/lane | grep '^+' | grep -cE '[.]sir/|2026[0-9]{4}-[0-9]{4}'` prints 0.",
+    "C3: `src/main/lane/lane-router.test.ts` gains a `describe('stream_event', ...)` block placed after the `tool_use_summary` block, with (a) a test that ingests a message carrying every field of the SDK's `SDKPartialAssistantMessage` (`type`, `event` (a streaming event object such as a `content_block_delta`), `parent_tool_use_id: null`, `uuid`, `session_id`, `ttft_ms`) and asserts exactly one event, of type `system`, on the Matriarch lane, payload subtype `stream_event`, `payload.data` matching `event` and `ttft_ms`, and no `malformed`, `lane_opened` or `lane_closed` event; and (b) a test in which `parent_tool_use_id` names the dispatch `tool_use` id of an Agent-opened lane, asserting the event is still on the Matriarch lane, its subtype is `stream_event`, no lifecycle event is pushed, and `JSON.stringify(router.lanes())` is unchanged by the ingest.",
+    "C4: A `describe('prompt_suggestion', ...)` block placed after the `stream_event` block has a test that ingests a message carrying every field of the SDK's `SDKPromptSuggestionMessage` (`type`, `suggestion`, `uuid`, `session_id`) and asserts exactly one event, of type `system`, on the Matriarch lane, payload subtype `prompt_suggestion`, `payload.data` matching `suggestion`, and no `malformed`, `lane_opened` or `lane_closed` event.",
+    "C5: The `describe('a CLI message cannot pose as the startup-reconciliation notice', ...)` block gains `stream_event: the stored data carries no subtypeMarker` and `prompt_suggestion: the stored data carries no subtypeMarker`, after the `tool_use_summary` test of the same name, each using `onlySystemData` and asserting `data` has no `subtypeMarker` and still carries `event` (respectively `suggestion`).",
+    "C6: Each new test is shown able to fail. Red step: with both new `case`s absent, every new test from C3, C4 and C5 fails (the message falls to `default` and is stored as `malformed`); the implementer quotes each failing test's name and its first failing assertion. Because a `malformed` event already lands on the Matriarch and opens nothing, the red step cannot redden C3(b)'s lane and `lanes()` assertions, so two injected defects in the `stream_event` case only, each applied alone: (i) pushing on `this.resolveLaneId(readParentToolUseId(parsed))` in place of `this.matriarchLaneId` fails C3(b) on its `laneId` assertion while C3(a) passes; (ii) keeping the push as written but first running `const owner = this.resolveLaneId(readParentToolUseId(parsed)); if (owner !== this.matriarchLaneId) this.states.delete(owner);` fails C3(b) on its `lanes()` assertion only. And (iii) replacing `cliData(parsed)` with `parsed` in one new case at a time fails only that type's C5 test, on its `subtypeMarker` assertion, while its C3 or C4 tests pass. For each injection the failing assertion's line is quoted, the injection is reverted and the revert read back before any full-suite run. While an injection is in place only the scoped command `npm --prefix C:/Users/dmarq/Development/Repos/orcastrate exec -- vitest run src/main/lane/lane-router.test.ts` runs.",
+    "C7: After the change, `npm --prefix C:/Users/dmarq/Development/Repos/orcastrate test` passes in full, reporting its file and test counts against the implementer's own pre-change run of the same command, and `npm --prefix C:/Users/dmarq/Development/Repos/orcastrate run typecheck` exits 0.",
+    "C8: The diff against 0db41a1 touches only `src/main/lane/lane-router.ts` and `src/main/lane/lane-router.test.ts`, and nothing in `lane-router.ts` outside the two new `case`s and the comment above the switch changes."
+  ],
+  "escalations": [
+    {
+      "id": "E1",
+      "question": "How should a routed stream_event (one partial-message streaming event, sent only when a Pod sets includePartialMessages) be stored?",
+      "reason": "ambiguous",
+      "resolved": true,
+      "answer": "Plumbing: one Matriarch system event with subtype stream_event per message, hidden by default and shown under the plumbing toggle, as tool_progress is (answered at Gate 1).",
+      "options": [
+        {
+          "summary": "Plumbing: one Matriarch system event (subtype stream_event) per message, hidden by default and shown under the plumbing toggle, as tool_progress is",
+          "rationale": "Keeps the router's rule that no message is dropped and matches every other routed side-channel type; nothing sets includePartialMessages today, so the row volume a streamed turn would add is a question for whoever turns the option on",
+          "evidence": {
+            "kind": "repo",
+            "sources": [
+              "src/main/lane/lane-router.ts:306",
+              "src/main/lane/lane-router.ts:399"
+            ]
+          }
+        },
+        {
+          "summary": "Drop: the route pushes no event for stream_event",
+          "rationale": "A streamed turn sends one event per delta and the complete assistant message follows anyway, so storing them would add many rows per turn once the option is on; but it would be the first message type the router discards on purpose, and its raw is lost",
+          "evidence": {
+            "kind": "judgment"
+          }
+        }
+      ]
+    },
+    {
+      "id": "E2",
+      "question": "How should a routed prompt_suggestion (a suggested next prompt, sent only when a Pod sets promptSuggestions) appear?",
+      "reason": "ambiguous",
+      "resolved": true,
+      "answer": "Plumbing: one Matriarch system event with subtype prompt_suggestion, hidden by default and shown under the plumbing toggle, as tool_use_summary is (answered at Gate 1).",
+      "options": [
+        {
+          "summary": "Plumbing: one Matriarch system event (subtype prompt_suggestion), hidden by default and shown under the plumbing toggle, as tool_use_summary is",
+          "rationale": "Ends the malformed fallback with a change confined to the router, the same answer 20261222-2219-route-tool-use-summary's E1 gave for tool_use_summary",
+          "evidence": {
+            "kind": "repo",
+            "sources": [
+              "src/main/lane/lane-router.ts:319"
+            ]
+          }
+        },
+        {
+          "summary": "Visible: show the suggestion to the user, for example in the composer",
+          "rationale": "Makes the suggestion useful, but needs a renderer surface and the option set on a Pod, which makes it Standard feature work",
+          "evidence": {
+            "kind": "judgment"
+          }
+        }
+      ]
+    }
+  ],
+  "parent": null,
+  "children": [],
+  "runs": [
+    {
+      "cc": "3000e389-5ed1-436d-b060-495338d28ac2",
+      "phase": "small",
+      "sir": "1.0.62",
+      "started": "2026-12-22T23:02:03Z",
+      "ended": "2026-12-22T23:33:13Z",
+      "outcome": "complete"
+    }
+  ],
+  "metrics": { "userInteractions": 2, "escalationsRaised": 2, "reviewRounds": 0 }
+}

@@ -272,15 +272,14 @@ class LaneRouterImpl implements LaneRouter {
     }
 
     // These cases are the types the router has a route for, not the CLI's whole
-    // vocabulary. `rate_limit_event`, `tool_progress`, `tool_use_summary` and
-    // `conversation_reset` are plumbing: one `system` event on the Matriarch
-    // lane, never opening, closing, registering or materializing a lane
-    // (`conversation_reset`'s event carries the cleared conversation-boundary
-    // marker). `auth_status` is routed the
-    // same way, except that one carrying a non-empty string `error` is a
-    // diagnostic: one `error` event on the Matriarch lane instead. Of the
-    // top-level types the SDK's `SDKMessage` union declares, `stream_event`
-    // and `prompt_suggestion` are not routed here.
+    // vocabulary. `rate_limit_event`, `tool_progress`, `tool_use_summary`,
+    // `stream_event`, `prompt_suggestion` and `conversation_reset` are
+    // plumbing: one `system` event on the Matriarch lane, never opening,
+    // closing, registering or materializing a lane (`conversation_reset`'s
+    // event carries the cleared conversation-boundary marker). `auth_status` is
+    // routed the same way, except that one carrying a non-empty string `error`
+    // is a diagnostic: one `error` event on the Matriarch lane instead. Every
+    // top-level `type` the SDK's `SDKMessage` union declares has a case here.
     // A type that reaches `default` is reported as malformed because nothing
     // routes it, which does not make it corrupt.
     switch (type) {
@@ -325,6 +324,31 @@ class LaneRouterImpl implements LaneRouter {
           this.event(this.matriarchLaneId, 'system', {
             type: 'system',
             subtype: 'tool_use_summary',
+            data: cliData(parsed),
+          }, parsed),
+        );
+        return;
+      case 'stream_event':
+        // The SDK's `SDKPartialAssistantMessage`: one streaming event of an
+        // assistant message still being generated. Plumbing on the Matriarch
+        // lane, like `tool_progress`. It never opens, closes, registers or
+        // materializes a lane, whatever its `parent_tool_use_id`.
+        out.push(
+          this.event(this.matriarchLaneId, 'system', {
+            type: 'system',
+            subtype: 'stream_event',
+            data: cliData(parsed),
+          }, parsed),
+        );
+        return;
+      case 'prompt_suggestion':
+        // The SDK's `SDKPromptSuggestionMessage`: a predicted next user prompt.
+        // Plumbing on the Matriarch lane, like `tool_progress`. It never opens,
+        // closes, registers or materializes a lane.
+        out.push(
+          this.event(this.matriarchLaneId, 'system', {
+            type: 'system',
+            subtype: 'prompt_suggestion',
             data: cliData(parsed),
           }, parsed),
         );
