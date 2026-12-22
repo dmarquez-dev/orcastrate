@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
 
 import type { LaneId, PodId } from '@shared/contracts/events';
 import type { PanelKey } from './contracts/renderer-panels';
@@ -129,6 +129,21 @@ function Workspace(): JSX.Element {
     latestDrafts.current.set(draftPodId, draftText);
   }, [draftPodId, draftText]);
 
+  // ONE JUMP-TO-LANE CALLBACK, KEPT ACROSS RENDERS, for both panes. Every event
+  // row receives it, and the rows are memoized, so a callback rebuilt on each
+  // store commit or clock tick would re-render every row on every push. It
+  // changes only when the active Pod does (`actions` is the store's own, stable
+  // object), so a click always reaches the Pod on screen. With no Pod active no
+  // pane is rendered, and the callback does nothing.
+  const jumpPodId = session?.podId;
+  const jumpToLane = useCallback(
+    (laneId: LaneId): void => {
+      if (jumpPodId === undefined) return;
+      actions.jumpToLane(jumpPodId, laneId);
+    },
+    [actions, jumpPodId],
+  );
+
   const podBar = (
     <PodsChrome
       dialogOpen={newPodOpen}
@@ -214,9 +229,6 @@ function Workspace(): JSX.Element {
 
     const respond = (req: PermissionRespondArgs): void => {
       void actions.respondToPermission(req);
-    };
-    const jumpToLane = (laneId: LaneId): void => {
-      actions.jumpToLane(podId, laneId);
     };
 
     // THE RAIL'S CALLBACKS (`contracts/lane-pin-removal.ts` section 1, item 4).

@@ -1,0 +1,32 @@
+{
+  "id": "20261222-2120-jump-to-lane-identity",
+  "name": "jump-to-lane-identity",
+  "scope": "small",
+  "branchType": "perf",
+  "status": "WRAPPED",
+  "started": "2026-12-22T21:20:04Z",
+  "ended": "2026-12-22T21:45:09Z",
+  "integration": "pr",
+  "pushed": true,
+  "criteria": [
+    "C1: In `src/renderer/src/App.tsx` the `onJumpToLane` both `TranscriptPane`s receive is one function made by a single `useCallback` called unconditionally, above the `if (empty === undefined && routingMode !== null && session !== undefined)` block, whose dependency list is exactly the workspace `actions` and the active session's Pod id; its body calls `actions.jumpToLane(<that Pod id>, laneId)` and does nothing when no Pod is active. The per-render `const jumpToLane = (laneId: LaneId): void => {` arrow inside that block is gone. Check: `grep -c useCallback src/renderer/src/App.tsx` prints 2 (the react import line and the one call; it prints 0 at 65eca3f).",
+    "C2: A new test file `src/renderer/src/__tests__/jump-to-lane-identity.e2e.test.tsx` mounts the whole workspace through `mountWorkspace` in `src/renderer/src/__tests__/harness.tsx`, records each `onJumpToLane` the primary `TranscriptPane` is rendered with (for example by a `vi.mock` of the pane module that records props and renders the real pane), delivers a live `api.emit.podEvent` push to the active Pod's primary lane, waits until the pushed event is on screen, and asserts with `toBe` that the recorded callback after the push is the one recorded before it. The same test asserts the pane was rendered again after the push (a positive control, so the identity assertion is not vacuous).",
+    "C3: C2's identity assertion is shown able to fail by an injected defect: the callback made a plain per-render arrow again (no `useCallback`) fails C2's test on its `toBe` identity assertion while the positive control still passes; the implementer runs the injection, quotes the failing assertion line, and reverts it, and the file reads back as before.",
+    "C4: In the same new file, a test through the whole workspace in `'lanes'` routing mode renders a dispatch card for a Calf lane in the primary pane, clicks that card's lane button, and asserts that lane opens in the follower (split) pane. Shown able to fail by a red step or by an injected defect (the behaviour exists at base, so a red step may not be possible): an injection that stops the callback calling `actions.jumpToLane` fails it.",
+    "C5: In the same new file, a test switches the active Pod to a second Pod that has its own dispatch card and Calf lane, clicks that card's lane button, and asserts the lane opens in the newly active Pod's follower pane. Shown able to fail by an injected defect that drops the Pod id from the `useCallback` dependency list, where the failing assertion is the post-switch follower-pane assertion (quote its line).",
+    "C6: No file other than `src/renderer/src/App.tsx` and the new test file changes. No added or changed line cites a session id, a task id or a `.sir/` path (`grep -cE \"[.]sir/|2026122[0-9]-\"` over each file's added lines prints 0). `npm run typecheck` exits 0, and the full suite `npm test`, run from the repository root, passes with the new tests counted."
+  ],
+  "parent": null,
+  "children": [],
+  "runs": [
+    {
+      "cc": "7863afc7-d038-40b9-84f1-e7a3508b1586",
+      "phase": "small",
+      "sir": "1.0.62",
+      "started": "2026-12-22T21:20:04Z",
+      "ended": "2026-12-22T21:45:09Z",
+      "outcome": "complete"
+    }
+  ],
+  "metrics": { "userInteractions": 2, "escalationsRaised": 0, "reviewRounds": 0 }
+}
