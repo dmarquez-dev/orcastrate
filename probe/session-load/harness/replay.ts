@@ -8,8 +8,11 @@
  *
  * so `LaneRouter.ingest` is reached through PodManager's own `onMessage` ->
  * `#persist`, and every lane row is written by PodManager's own code. The only
- * thing this file supplies is the SDK boundary: a bridge whose stream yields
- * the converted transcript and which never reaches the SDK.
+ * thing this file supplies is the SDK boundary: a bridge, in place of the
+ * shipped SDK bridge (`src/main/pod/sdk-bridge.ts`), whose stream yields the
+ * converted transcript and which calls no SDK function, so the SDK's `query`
+ * is never invoked. The Agent SDK package is still loaded: `src/main/pod`
+ * imports the shipped SDK bridge, which imports it.
  *
  * Nothing printed here names a path, a session id or transcript text: stdout
  * carries session keys and numbers only. The private details go to files

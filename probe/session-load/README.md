@@ -11,18 +11,31 @@ not this code.
 ## What it does
 
 `harness/cli.mjs` replays on-disk `.jsonl` session transcripts through the
-app's own code, offline. Each top-level transcript becomes one Pod in its own
-SQLite database, driven exactly as the app assembles it: `openEventStore` from
-`src/main/store`, `PodManager` from `src/main/pod-manager` (with its
-`ROUTING_MODE` and `createPushes`), and a `PodRunner` built by
-`createPodRunnerWith` from `src/main/pod` over a harness bridge. That bridge is
-the only thing the harness supplies: its stream yields the converted transcript
-lines, and it never reaches the Agent SDK. So routing, lane rows and event
-storage all happen in the shipped code, and the harness copies none of it.
+app's own code, without running a live session. Each top-level transcript
+becomes one Pod in its own SQLite database, driven exactly as the app
+assembles it: `openEventStore` from `src/main/store`, `PodManager` from
+`src/main/pod-manager` (with its `ROUTING_MODE` and `createPushes`), and a
+`PodRunner` built by `createPodRunnerWith` from `src/main/pod` over a harness
+bridge. That bridge is the only thing the harness supplies: it takes the place
+of the shipped SDK bridge (`src/main/pod/sdk-bridge.ts`), its stream yields
+the converted transcript lines, and it calls no Agent SDK function, so the
+SDK's `query` is never invoked. So routing, lane rows and event storage all
+happen in the shipped code, and the harness copies none of it.
 
-No prompt is sent, no token is spent, no child process is started and no
-network module is imported. Transcripts and meta files are opened read-only,
-and every file the harness writes is under its `--out` directory.
+Loading that shipped pipeline still loads the Agent SDK package, and with it
+Node's network and child-process modules: `src/main/pod` imports the shipped
+SDK bridge, which imports the Agent SDK package, whatever the harness's own
+imports are. The harness calls none of them. No SDK function is called, no
+prompt is sent and no token is spent. No child process is started, and the
+`node --permission` form under Commands below enforces that.
+
+Transcripts and meta files are opened read-only, and every file the harness
+writes is under its `--out` directory. The permission form enforces that only
+for writes made from JavaScript. `--allow-addons` lets better-sqlite3's native
+code run, and Node's permission model does not restrict that code, so the
+SQLite databases it writes are kept under `--out` by the harness's own code:
+`harness/replay.ts` opens each database at `<out>/db/<label>/`, and SQLite
+keeps its side files beside it.
 
 `cli.mjs` is plain JavaScript. It registers synchronous `node:module` hooks
 that resolve the extensionless relative imports `src/` uses to their `.ts`
@@ -47,8 +60,9 @@ node <W>/probe/session-load/harness/cli.mjs leak-scan --config <config> <file-or
 ```
 
 Every subcommand also runs under Node's permission model, which is how the
-claim that it writes nothing outside `<out>` and starts no child process is
-checked:
+claim that it starts no child process and makes no JavaScript write outside
+`<out>` is checked (the SQLite databases are written by native code the model
+does not restrict; see above):
 
 ```sh
 node --permission '--allow-fs-read=*' --allow-fs-write=<out> --allow-addons <W>/probe/session-load/harness/cli.mjs selfcheck --out <out>
