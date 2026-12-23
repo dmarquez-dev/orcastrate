@@ -340,6 +340,18 @@ export interface TranscriptEventItemProps {
    */
   resultToolName?: string;
   onJumpToLane(laneId: LaneId): void;
+  /*
+   * THE WINDOWED PATH'S THREE ROW PROPS, all `undefined` on the unwindowed
+   * path, where the row renders with no `data-index`, no `style` and no ref, so
+   * its markup is exactly what it was before windowing existed. Flat numbers
+   * and one stable callback rather than an object, so `memo` stays effective.
+   */
+  /** The row's index in the pane's rendered events, as the windowed layout's index attribute. */
+  windowIndex?: number;
+  /** The row's top, in px from the events list's top edge, from the windowed layout. */
+  windowStart?: number;
+  /** The windowed layout's measuring callback, attached as the row's ref. */
+  measureElement?: (node: HTMLLIElement | null) => void;
 }
 
 function TranscriptEventItemImpl({
@@ -347,11 +359,17 @@ function TranscriptEventItemImpl({
   dispatchLanes,
   resultToolName,
   onJumpToLane,
+  windowIndex,
+  windowStart,
+  measureElement,
 }: TranscriptEventItemProps) {
   const isDispatch = dispatchedLaneIdOf(event) !== undefined;
 
   return (
     <li
+      ref={measureElement}
+      data-index={windowIndex}
+      style={windowStart === undefined ? undefined : { top: `${windowStart}px` }}
       className={styles.event}
       data-testid={testId(TEST_IDS.transcriptEvent, String(event.seq))}
       data-event-type={event.payload.type}

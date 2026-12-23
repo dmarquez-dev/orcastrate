@@ -174,6 +174,41 @@
   background: var(--oc-bg-raised);
 }
 
+/*
+ * THE WINDOWED LIST, above the pane's window threshold. Only the rows near the
+ * viewport are in the DOM, each absolutely positioned at its place in the
+ * whole lane's layout by an inline `top`; the list's inline height is that
+ * layout's total, which is what sizes the scroll range. The flex `gap` above
+ * spaces nothing here, so the layout supplies the same space itself.
+ *
+ * `overflow-anchor: none` keeps the browser's own scroll anchoring from ever
+ * choosing a windowed row: the pane's code is the only thing that moves the
+ * scroll position on this path.
+ *
+ * These rules must come after the base user rule: a rule found by the first
+ * occurrence of that rule's selector must find the base one, and the windowed
+ * user rule's selector contains it.
+ */
+.eventsWindowed {
+  position: relative;
+  overflow-anchor: none;
+}
+
+/* A windowed row spans the list's inline size, as a flex item would. */
+.eventsWindowed > .event {
+  position: absolute;
+  inset-inline: 0;
+}
+
+/*
+ * The user's row keeps its base shape on the windowed path — as wide as its
+ * content up to the base cap, at the trailing edge — instead of stretching to
+ * the cap: its leading inset is freed, so only the trailing edge holds it.
+ */
+.eventsWindowed > .event[data-turn-role='user'] {
+  inset-inline-start: auto;
+}
+
 .eventLabel {
   font-size: var(--oc-text-xs);
   font-weight: var(--oc-weight-bold);
