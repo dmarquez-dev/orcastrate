@@ -1,0 +1,155 @@
+{
+  "id": "20261223-2141-windowed-row-state",
+  "name": "windowed-row-state",
+  "scope": "small",
+  "status": "WRAPPED",
+  "branchType": "fix",
+  "integration": "pr",
+  "pushed": true,
+  "started": "2026-12-23T21:41:18Z",
+  "ended": "2026-12-23T23:23:43Z",
+  "parent": null,
+  "children": [],
+  "criteria": [
+    "C1: In `src/renderer/src/transcript/TranscriptPane.tsx` the events list is one `<ol>` element on both paths, with no `key` that changes when the rendered-event count crosses `TRANSCRIPT_WINDOW_THRESHOLD`, so React reuses the list and every row keyed by `seq` that is rendered on both sides of a crossing. Check: `git grep -n 'key=\"windowed\"' -- src/renderer/src/transcript/TranscriptPane.tsx` prints nothing (it prints one line, `:658`, at `98e37aa`). `src/renderer/src/transcript/TranscriptEventItem.tsx` is not modified.",
+    "C2: On the unwindowed path, after a commit that follows a windowed one, neither the events `<ol>` nor any of its `<li>` rows carries a `style` attribute, not even an empty one. The pane removes it explicitly, and the removal moves neither the scroll position nor focus. A fresh render at or below the threshold is unchanged: the test 'renders one row per event and no windowing attributes at exactly TRANSCRIPT_WINDOW_THRESHOLD rendered events' passes with its body unchanged.",
+    "C3: `src/renderer/src/transcript/TranscriptPane.windowed.test.tsx` gains one test per direction of a filter-toggle crossing (unwindowed to windowed, and windowed to unwindowed). Each renders a lane whose rendered-event count crosses 200 on the toggle, with a tool row whose disclosure is rendered both before and after the toggle; expands that disclosure with `fireEvent.click` and focuses it; asserts the list's `data-windowed` state before and after the toggle, so the test cannot pass without crossing; toggles the filter; then re-queries the disclosure by its role and name and asserts, in this order, that its `aria-expanded` is `true`, that `document.activeElement` is it, and that the row `<li>` for its `seq` is the same element as before the toggle.",
+    "C4: A test in the same file crosses from windowed to unwindowed with a filter toggle and asserts, as two separate assertions, that the events list has no `style` attribute and that no rendered row has a `style` attribute.",
+    "C5: Demonstrations, each run one at a time with only the scoped command `npx vitest run src/renderer/src/transcript/TranscriptPane.windowed.test.tsx` while a change is in place, the failing assertion quoted and checked to be the one named, and the file read back reverted before the next: (a) red step: with `TranscriptPane.tsx` at `98e37aa`, each C3 test fails on its `aria-expanded` assertion; (b) injected defect: blurring `document.activeElement` in a layout effect that runs on every commit whose windowed state differs from the previous commit's makes each C3 test fail on its focus assertion while its `aria-expanded` assertion passes; (c) injected defect: skipping the explicit `style` removal on the list alone makes C4 fail on its list assertion; (d) injected defect: skipping the explicit `style` removal on the rows alone makes C4 fail on its row assertion. The full suite is run only after every revert is read back.",
+    "C6: No comment in `TranscriptPane.tsx` says a crossing mounts a new list or gives a key as the reason the paths differ. The docblock above the windowed list states that one list serves both paths so rows rendered on both sides of a crossing keep their state, and why the `style` attribute is removed explicitly. Check: `git grep -n -e 'mounts a new list' -e 'KEYED, so' -- src` prints nothing (it prints `TranscriptPane.tsx:652` at `98e37aa`). No line the change adds cites a session, a task id or a `.sir/` path: `git diff 98e37aa -- src/renderer/src/transcript/TranscriptPane.tsx src/renderer/src/transcript/TranscriptPane.windowed.test.tsx | grep -E '^[+]' | grep -cE '[.]sir/|2026[01][0-9][0-3][0-9]-[0-9]{4}'` prints `0`, run by the orchestrator (control: `grep -c -E '[.]sir/|2026[01][0-9][0-3][0-9]-[0-9]{4}' .sir/backlog.md` prints `10` at `98e37aa`).",
+    "C7: Every test in `TranscriptPane.windowed.test.tsx` that exists at `98e37aa` passes with its body unchanged, among them the two crossing tests at `:426` and `:445`. `npm run typecheck` exits 0, and `npm test` run from the repository root passes the whole suite.",
+    "C8: The `.sir/backlog.md` row about the windowed `<ol>`'s `key=\"windowed\"` remounting every visible row (`20261223-1837-transcript-windowing`) is removed at Gate 3, its check re-run on the commit: applied after approval.",
+    "C9: `TranscriptPane.tsx` gives the virtualizer an `initialRect` read from the scroll container's current size and an `initialOffset` function that places the first windowed render after a crossing on the reader's rows whatever the real row heights: for a reader pinned at the bottom, the end of the lane in the new layout; for a reader with a recorded anchor, the start in the new estimate layout of the row `windowedRowStartToHold` finds for the anchor's `seq`, minus the anchor's recorded distance; and the container's `scrollTop` only where neither applies. The comment above it states that rule, and no comment says `scrollTop` is the reader's place in the new layout. `TranscriptPane.windowed.test.tsx` keeps the two 64px tests, (a) a reader pinned at the bottom of an unwindowed lane of exactly `TRANSCRIPT_WINDOW_THRESHOLD` rendered events receiving one pushed event (a re-render with one more event) that takes the list to `data-windowed=\"true\"`, and (b) a reader scrolled so that the row topmost in view is outside the rows an offset-0 window renders, toggling the filter from unwindowed to windowed; and gains two: (a) with every row 40px tall; and (c) a filter toggle from unwindowed to windowed that reveals rows above the reader (rows hidden by the default filter interleaved above the tool row, as `alternatingEvents` gives) with an expanded and focused tool disclosure in view. Each has an expanded and focused tool disclosure in view before the crossing, and after `g.flush()` the disclosure re-queried by role and name asserts, in this order, `aria-expanded` `true`, that `document.activeElement` is it, and that its row `<li>` is the same element as before; each (a) also asserts the reader is still at the bottom, and each (b) and (c) that the row topmost in view keeps its recorded distance. Demonstration, run as C5's are: injected defect: making `initialOffset` return the container's `scrollTop` alone makes the 40px (a) and (c) each fail on its `aria-expanded` assertion, while the two 64px tests pass; and removing `initialOffset` alone makes both 64px tests fail on their `aria-expanded` assertion."
+  ],
+  "escalations": [
+    {
+      "id": "E1",
+      "taskId": "T1",
+      "question": "The main checkout's node_modules has no @tanstack/react-virtual (declared in package.json, resolved in package-lock.json, absent from node_modules/@tanstack), so no test or typecheck can run. How should it be installed?",
+      "reason": "external-contract",
+      "resolved": true,
+      "answer": "The orchestrator runs `npm install --no-save` in the repository root and confirms package.json and package-lock.json are unchanged. Done: it added 2 packages (`node_modules/@tanstack/react-virtual` and `virtual-core`), `git status --short` lists neither package file, and `node_modules/electron/path.txt` is still present.",
+      "options": [
+        {
+          "summary": "The orchestrator runs `npm install --no-save` in the repository root, then confirms package.json and package-lock.json are unchanged",
+          "rationale": "Adds only the missing packages and keeps the existing node_modules, including Electron's downloaded binary, so `npm run dev` keeps working; --no-save keeps the lockfile out of the diff.",
+          "evidence": { "kind": "repo", "sources": ["package.json", "package-lock.json", "node_modules/electron/path.txt"] }
+        },
+        {
+          "summary": "The orchestrator runs `npm ci` in the repository root",
+          "rationale": "Reinstalls exactly what the lockfile says, but deletes node_modules first, and an npm install here has skipped Electron's install script before, which would leave `npm run dev` unable to launch until `node node_modules/electron/install.js` is run.",
+          "evidence": { "kind": "repo", "sources": ["package-lock.json", ".sir/lessons.md"] }
+        },
+        {
+          "summary": "You install the dependencies yourself, then tell the session to continue",
+          "rationale": "Keeps every write to your environment in your hands.",
+          "evidence": { "kind": "judgment" }
+        }
+      ]
+    },
+    {
+      "id": "E2",
+      "taskId": "T1",
+      "question": "The implementer found that on an unwindowed-to-windowed crossing the virtualizer's first enabled render uses its initialRect (default 0 by 0, which renders no rows) and initialOffset (default 0, the top of the lane). It added initialRect from the container's size, so rows near the top survive; but a reader anywhere else, including one pinned at the bottom when a pushed event takes the lane from 200 to 201, still loses the rows in view. Should this session also pass the reader's scrollTop as initialOffset and test that case?",
+      "reason": "ambiguous",
+      "resolved": true,
+      "answer": "Yes, cover all positions: add `initialOffset` from the container's `scrollTop`, keep `initialRect`, and add a criterion and tests for a pinned reader crossing on a pushed event and for a reader mid-lane (C9, amendment A1).",
+      "options": [
+        {
+          "summary": "Yes: add initialOffset from the container's scrollTop, and add a criterion and test for a pinned reader whose lane crosses on a pushed event, plus one mid-lane",
+          "rationale": "The push crossing while pinned is the common case; without it the fix keeps row state only for a reader at the top. One more option in the same virtualizer call, in the same file.",
+          "evidence": { "kind": "external", "sources": ["@tanstack/virtual-core 3.22.2 src/index.ts:909,920,2039,2052"] }
+        },
+        {
+          "summary": "No: keep initialRect only, and carry the other crossing positions to the backlog",
+          "rationale": "Keeps this session to what Gate 1 approved; the row-state loss stays for readers not at the top.",
+          "evidence": { "kind": "judgment" }
+        }
+      ]
+    },
+    {
+      "id": "E3",
+      "taskId": "T1",
+      "question": "The reviewer's contradicts finding: the C9 fix keeps row state across a crossing only where the rows above the reader are near the 64px estimate, because a disabled virtualizer clears its item-size cache and `scrollTop` is in real-height coordinates. What should this session do about it? (Gate 3 D1)",
+      "reason": "expensive-to-reverse",
+      "resolved": true,
+      "answer": "Fix it now: derive `initialOffset` from the reader's recorded anchor, the lane's end for a pinned reader, amending C9 (A2), with one revision round and a re-review. The two section 4 correctness risks (the `scrollTop` comment, and rows revealed above the reader) were each answered fix it now, in the same revision.",
+      "options": [
+        {
+          "summary": "Fix it now: derive initialOffset from the reader's recorded anchor",
+          "rationale": "The restore effect already maps the anchor into estimate coordinates through `windowedRowStartToHold`, so the first window would sit on the reader's row whatever the real heights are; it also covers rows revealed above the reader.",
+          "evidence": { "kind": "repo", "sources": ["src/renderer/src/transcript/TranscriptPane.tsx", "node_modules/@tanstack/virtual-core/src/index.ts"] }
+        },
+        {
+          "summary": "Accept it as a partial fix",
+          "rationale": "Correct the comment to state the height limit and rewrite the backlog row as the remaining work; keeps the scope approved at E2 and the letter of C9.",
+          "evidence": { "kind": "repo", "sources": ["node_modules/@tanstack/virtual-core/src/index.ts"] }
+        },
+        {
+          "summary": "Seed the windowed layout with the unwindowed rows' measured heights at the crossing",
+          "rationale": "Makes `scrollTop` valid in the new layout, but is more invasive, and its interaction with the library's keyed size cache is unverified.",
+          "evidence": { "kind": "judgment" }
+        }
+      ]
+    },
+    {
+      "id": "E4",
+      "taskId": "T1",
+      "question": "Revision round 1's anchor-based initialOffset passes the 64px, 40px pinned and rows-revealed-above tests, but C9's 200px mid-lane test still fails: the crossing commit re-renders the pane several times before any scroll event, the windowed restore writes the container's scrollTop, and the virtualizer's own scrollOffset follows only a scroll event, so the window drifts off the reader (traced from 7..29 to 0..20). Making it pass needs a second mechanism. What should this session do?",
+      "reason": "expensive-to-reverse",
+      "resolved": true,
+      "answer": "Drop the 200px test and carry the drift: C9 is amended (A3) to drop only the 200px mid-lane test, the rest of revision round 1 stays, and a backlog row at Gate 3 carries the windowed restore's `scrollTop` write not reaching the virtualizer's own offset within a commit, as its own session's work.",
+      "options": [
+        {
+          "summary": "Amend C9 to drop the 200px mid-lane test, keep the rest of the revision, and carry the stale-offset drift to the backlog as its own row",
+          "rationale": "The anchor-based offset as specified is built and proven by the other tests; the drift is a separate defect in how the windowed restore and the virtualizer's offset interact, which also shapes existing tests, so it deserves its own session and criteria.",
+          "evidence": { "kind": "repo", "sources": ["src/renderer/src/transcript/TranscriptPane.tsx", "src/renderer/src/transcript/TranscriptPane.windowed.test.tsx"] }
+        },
+        {
+          "summary": "Dispatch a scroll event on the container after the windowed restore writes scrollTop, and amend C7 for the one existing assertion it breaks",
+          "rationale": "The implementer's experiment passed 28 of 29, the 200px test included; the one failure is the Load-earlier prepend test's `expect(screen.queryByTestId('transcript-event:451')).toBeNull()` at :375, which pins that the commit holds a row absent from the DOM, so this changes what an existing test was written to show.",
+          "evidence": { "kind": "repo", "sources": ["src/renderer/src/transcript/TranscriptPane.windowed.test.tsx"] }
+        },
+        {
+          "summary": "Assign virtualizer.scrollOffset = el.scrollTop after the write",
+          "rationale": "Sets the library's internal state directly; the experiment passed the 200px test but failed two tests that exist at 98e37aa.",
+          "evidence": { "kind": "repo", "sources": ["node_modules/@tanstack/virtual-core/src/index.ts"] }
+        }
+      ]
+    }
+  ],
+  "amendments": [
+    {
+      "id": "A1",
+      "escalation": "E2",
+      "criterion": "C9",
+      "before": "(no C9: the criteria as dispatched covered a crossing only for a reader whose rows an offset-0 window renders)",
+      "after": "C9 added: `initialRect` from the container's size and `initialOffset` from its `scrollTop`, with tests for a pinned reader crossing on a pushed event and a mid-lane reader crossing on a filter toggle, and an injected defect removing `initialOffset` alone."
+    },
+    {
+      "id": "A2",
+      "escalation": "E3",
+      "criterion": "C9",
+      "before": "`initialOffset` read from the container's current `scrollTop`; two tests at the default 64px row height, (a) a pinned reader receiving one pushed event and (b) a mid-lane reader toggling the filter; injected defect: removing `initialOffset` alone fails both on `aria-expanded`.",
+      "after": "`initialOffset` from the lane's end for a pinned reader, from the anchor row's start in the new estimate layout minus its recorded distance for a reader with an anchor, and `scrollTop` only otherwise; the comment states that rule; three more tests, (a) at 40px, (b) at 200px and (c) a toggle revealing rows above the reader; injected defects: `scrollTop` alone fails the three new tests on `aria-expanded` with the 64px pair passing, and removing `initialOffset` fails the 64px pair."
+    },
+    {
+      "id": "A3",
+      "escalation": "E4",
+      "criterion": "C9",
+      "before": "three more tests, (a) at 40px, (b) at 200px and (c) a toggle revealing rows above the reader; `scrollTop` alone fails the 40px (a), the 200px (b) and (c) on `aria-expanded`.",
+      "after": "two more tests, (a) at 40px and (c) a toggle revealing rows above the reader; `scrollTop` alone fails the 40px (a) and (c) on `aria-expanded`. The 200px mid-lane case is carried to the backlog."
+    }
+  ],
+  "runs": [
+    {
+      "cc": "283212e3-9ef4-412b-8378-5bed8236a733",
+      "phase": "small",
+      "sir": "1.0.62",
+      "started": "2026-12-23T21:41:18Z",
+      "ended": "2026-12-23T23:23:43Z",
+      "outcome": "complete"
+    }
+  ],
+  "metrics": { "userInteractions": 4, "escalationsRaised": 4, "reviewRounds": 2 }
+}

@@ -526,6 +526,332 @@ describe('TranscriptPane windowing — rows, the pin and the anchor', () => {
 });
 
 // ---------------------------------------------------------------------------
+// Row state and markup across a crossing of the threshold
+// ---------------------------------------------------------------------------
+
+/** The tool call whose disclosure the crossing tests expand. A conversation type, so both filter modes render it. */
+const TOOL_SEQ = 2;
+
+/** The disclosure's accessible name in either state, so a re-query finds it whether or not it kept its expansion. */
+const TOOL_INPUT_DISCLOSURE = /^(Show|Hide) tool input$/;
+
+/**
+ * Seq 1 thinking, seq `TOOL_SEQ` a tool call, then seqs 3..300 alternating.
+ * Conversation: the tool call and the 149 even seqs from 4 (150 rows,
+ * unwindowed). Everything: 300 rows, windowed. The tool call is the first row
+ * in one mode and the second in the other, so it is in the window whenever the
+ * reader is at the top.
+ */
+function laneWithToolCallAtTop(): NormalizedEvent[] {
+  return [
+    makeEvent(1, { type: 'thinking', text: 'thought 1' }),
+    makeEvent(TOOL_SEQ, {
+      type: 'tool_use',
+      toolUseId: 'toolu_read',
+      name: 'Read',
+      input: { file_path: 'notes.md' },
+    }),
+    ...alternatingEvents(3, 300),
+  ];
+}
+
+describe('TranscriptPane windowing — row state and markup across a crossing', () => {
+  it('keeps a tool disclosure expanded, focused and in the same row when a filter toggle takes the lane from unwindowed to windowed', () => {
+    const g = useGeometry();
+    render(<TranscriptPane {...props({ view: makeView(laneWithToolCallAtTop()) })} />);
+    g.flush();
+    // The reader at the top: not pinned, with the tool row in view.
+    scrollReaderTo(g, 0);
+    expect(eventsList().hasAttribute('data-windowed')).toBe(false);
+    const row = screen.getByTestId(`transcript-event:${TOOL_SEQ}`);
+    const disclosure = screen.getByRole('button', { name: 'Show tool input' });
+    fireEvent.click(disclosure);
+    // A click event moves no focus on its own.
+    disclosure.focus();
+    expect(disclosure.getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement).toBe(disclosure);
+
+    toggleFilter(); // to 'everything': 300 rows, windowed
+    expect(eventsList().getAttribute('data-windowed')).toBe('true');
+    g.flush();
+
+    const after = screen.getByRole('button', { name: TOOL_INPUT_DISCLOSURE });
+    expect(after.getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement).toBe(after);
+    expect(screen.getByTestId(`transcript-event:${TOOL_SEQ}`)).toBe(row);
+  });
+
+  it('keeps a tool disclosure expanded, focused and in the same row when a filter toggle takes the lane from windowed to unwindowed', () => {
+    const g = useGeometry();
+    render(<TranscriptPane {...props({ view: makeView(laneWithToolCallAtTop()) })} />);
+    toggleFilter(); // to 'everything': 300 rows, windowed
+    g.flush();
+    // The reader at the top: not pinned, with the tool row in the window.
+    scrollReaderTo(g, 0);
+    expect(eventsList().getAttribute('data-windowed')).toBe('true');
+    const row = screen.getByTestId(`transcript-event:${TOOL_SEQ}`);
+    const disclosure = screen.getByRole('button', { name: 'Show tool input' });
+    fireEvent.click(disclosure);
+    // A click event moves no focus on its own.
+    disclosure.focus();
+    expect(disclosure.getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement).toBe(disclosure);
+
+    toggleFilter(); // back to 'conversation': 150 rows, unwindowed
+    expect(eventsList().hasAttribute('data-windowed')).toBe(false);
+    g.flush();
+
+    const after = screen.getByRole('button', { name: TOOL_INPUT_DISCLOSURE });
+    expect(after.getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement).toBe(after);
+    expect(screen.getByTestId(`transcript-event:${TOOL_SEQ}`)).toBe(row);
+  });
+
+  it('leaves no style attribute on the events list or on any row when a filter toggle takes the lane from windowed to unwindowed', () => {
+    const g = useGeometry();
+    render(<TranscriptPane {...props({ view: makeView(laneWithToolCallAtTop()) })} />);
+    toggleFilter(); // to 'everything': 300 rows, windowed, the reader pinned at the bottom
+    g.flush();
+    expect(eventsList().getAttribute('data-windowed')).toBe('true');
+    // The positive control: the windowed list and its rows carry inline styles.
+    expect(eventsList().hasAttribute('style')).toBe(true);
+    const windowedRows = renderedRows();
+    expect(windowedRows.length).toBeGreaterThan(0);
+    expect(windowedRows.filter((row) => !row.hasAttribute('style'))).toEqual([]);
+    // A row the window holds that 'conversation' keeps, so the crossing reuses it.
+    const kept = windowedRows.find((row) => row.getAttribute('data-event-type') === 'assistant_text');
+    if (kept === undefined) throw new Error('no assistant_text row in the window before the toggle');
+
+    toggleFilter(); // back to 'conversation': 150 rows, unwindowed
+    expect(eventsList().hasAttribute('data-windowed')).toBe(false);
+    expect(screen.getByTestId(`transcript-event:${rowSeq(kept)}`)).toBe(kept);
+
+    expect(eventsList().hasAttribute('style')).toBe(false);
+    expect(renderedRows().filter((row) => row.hasAttribute('style'))).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The reader's position on the first windowed render after a crossing
+// ---------------------------------------------------------------------------
+
+/** `count` events, seqs 1..count: `assistant_text` except a tool call at `toolSeq`. */
+function textLaneWithToolCallAt(count: number, toolSeq: number): NormalizedEvent[] {
+  return textEvents(1, count).map((event) =>
+    event.seq === toolSeq
+      ? makeEvent(toolSeq, {
+          type: 'tool_use',
+          toolUseId: 'toolu_read',
+          name: 'Read',
+          input: { file_path: 'notes.md' },
+        })
+      : event,
+  );
+}
+
+/**
+ * Seqs `1..count` as `alternatingEvents` gives them, odd seqs `thinking`, except
+ * a tool call at the even `toolSeq`. 'conversation' renders the even seqs, so
+ * the tool call is rendered row `toolSeq / 2 - 1` there; 'everything' renders
+ * every seq, revealing a thinking row before each even one, and the tool call
+ * is row `toolSeq - 1`.
+ */
+function alternatingLaneWithToolCallAt(count: number, toolSeq: number): NormalizedEvent[] {
+  if (toolSeq % 2 !== 0) throw new Error(`the tool call's seq must be even to be rendered in 'conversation': ${toolSeq}`);
+  return alternatingEvents(1, count).map((event) =>
+    event.seq === toolSeq
+      ? makeEvent(toolSeq, {
+          type: 'tool_use',
+          toolUseId: 'toolu_read',
+          name: 'Read',
+          input: { file_path: 'notes.md' },
+        })
+      : event,
+  );
+}
+
+/** A row height below the estimate, for the crossing tests whose rows are all shorter than it. */
+const SHORT_ROW = 40;
+
+/**
+ * The rows a window at offset 0 renders, all at the estimate: the rows a
+ * `VIEWPORT` holds (any row starting above its bottom edge, so
+ * `ceil(400 / 76)` = 6, indices 0..5) and `TRANSCRIPT_WINDOW_OVERSCAN` (10)
+ * below them, so indices 0..15. A row at index 16 or later is outside it.
+ */
+const OFFSET_ZERO_WINDOW_ROWS = Math.ceil(VIEWPORT / STRIDE) + TRANSCRIPT_WINDOW_OVERSCAN;
+
+describe('TranscriptPane windowing — the window at the reader on a crossing', () => {
+  it('keeps a pinned reader at the bottom, with a tool disclosure in the last rows expanded, focused and in the same row, when a pushed event takes the lane past the threshold', () => {
+    const g = useGeometry();
+    // Seq 198 is a tool call: in the last viewport of a lane of 200, three rows from the end.
+    const toolSeq = TRANSCRIPT_WINDOW_THRESHOLD - 2;
+    const { rerender } = render(
+      <TranscriptPane
+        {...props({ view: makeView(textLaneWithToolCallAt(TRANSCRIPT_WINDOW_THRESHOLD, toolSeq)) })}
+      />,
+    );
+    g.flush();
+    const el = container();
+    expect(eventsList().hasAttribute('data-windowed')).toBe(false);
+    // The reader pinned at the bottom.
+    expect(el.scrollTop).toBe(el.scrollHeight);
+    const row = screen.getByTestId(`transcript-event:${toolSeq}`);
+    const disclosure = screen.getByRole('button', { name: 'Show tool input' });
+    fireEvent.click(disclosure);
+    // A click event moves no focus on its own.
+    disclosure.focus();
+    expect(disclosure.getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement).toBe(disclosure);
+
+    // One pushed event: 201 rendered events, windowed.
+    rerender(
+      <TranscriptPane
+        {...props({
+          view: makeView([
+            ...textLaneWithToolCallAt(TRANSCRIPT_WINDOW_THRESHOLD, toolSeq),
+            ...textEvents(TRANSCRIPT_WINDOW_THRESHOLD + 1, TRANSCRIPT_WINDOW_THRESHOLD + 1),
+          ]),
+        })}
+      />,
+    );
+    expect(eventsList().getAttribute('data-windowed')).toBe('true');
+    g.flush();
+
+    const after = screen.getByRole('button', { name: TOOL_INPUT_DISCLOSURE });
+    expect(after.getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement).toBe(after);
+    expect(screen.getByTestId(`transcript-event:${toolSeq}`)).toBe(row);
+    expect(el.scrollTop).toBe(el.scrollHeight);
+  });
+
+  it('keeps a tool disclosure in view expanded, focused and in the same row, and the row topmost in view at its distance, when a filter toggle takes the lane from unwindowed to windowed below the rows an offset-0 window renders', () => {
+    const g = useGeometry();
+    // The row topmost in view at index 24, 20px of it scrolled past, and the
+    // tool call at index 25, fully in view below it: 24 >= 16, so both are
+    // outside an offset-0 window.
+    const topIndex = OFFSET_ZERO_WINDOW_ROWS + 8;
+    const topSeq = topIndex + 1;
+    const toolSeq = topSeq + 1;
+    // Conversation: seqs 1..150, unwindowed. Everything: 150 thinking rows
+    // after them too, 300 rows, windowed. The toggle adds no row above the
+    // reader and every row is at the estimate, so the reader's row has the
+    // same layout position on both paths.
+    const events = [...textLaneWithToolCallAt(150, toolSeq), ...thinkingEvents(151, 300)];
+    render(<TranscriptPane {...props({ view: makeView(events) })} />);
+    g.flush();
+    scrollReaderTo(g, topIndex * STRIDE + 20);
+    expect(eventsList().hasAttribute('data-windowed')).toBe(false);
+    expect(topmostRowInView()).toBe(topSeq);
+    const recorded = distanceFromTop(topSeq);
+    expect(recorded).toBe(-20);
+    const row = screen.getByTestId(`transcript-event:${toolSeq}`);
+    const disclosure = screen.getByRole('button', { name: 'Show tool input' });
+    fireEvent.click(disclosure);
+    // A click event moves no focus on its own.
+    disclosure.focus();
+    expect(disclosure.getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement).toBe(disclosure);
+
+    toggleFilter(); // to 'everything': 300 rows, windowed
+    expect(eventsList().getAttribute('data-windowed')).toBe('true');
+    g.flush();
+
+    const after = screen.getByRole('button', { name: TOOL_INPUT_DISCLOSURE });
+    expect(after.getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement).toBe(after);
+    expect(screen.getByTestId(`transcript-event:${toolSeq}`)).toBe(row);
+    expect(distanceFromTop(topSeq)).toBe(recorded);
+  });
+
+  it('keeps a pinned reader at the bottom, with a tool disclosure in the last rows expanded, focused and in the same row, when a pushed event takes a lane of rows shorter than the estimate past the threshold', () => {
+    const g = useGeometry({ rowHeight: () => SHORT_ROW });
+    // Seq 198 is a tool call: in the last viewport of a lane of 200, three rows from the end.
+    const toolSeq = TRANSCRIPT_WINDOW_THRESHOLD - 2;
+    const { rerender } = render(
+      <TranscriptPane
+        {...props({ view: makeView(textLaneWithToolCallAt(TRANSCRIPT_WINDOW_THRESHOLD, toolSeq)) })}
+      />,
+    );
+    g.flush();
+    const el = container();
+    expect(eventsList().hasAttribute('data-windowed')).toBe(false);
+    // The reader pinned at the bottom of 200 rows of 40 and the 199 gaps between them.
+    expect(el.scrollHeight).toBe(TRANSCRIPT_WINDOW_THRESHOLD * (SHORT_ROW + TRANSCRIPT_ROW_GAP_PX) - TRANSCRIPT_ROW_GAP_PX);
+    expect(el.scrollTop).toBe(el.scrollHeight);
+    const row = screen.getByTestId(`transcript-event:${toolSeq}`);
+    const disclosure = screen.getByRole('button', { name: 'Show tool input' });
+    fireEvent.click(disclosure);
+    // A click event moves no focus on its own.
+    disclosure.focus();
+    expect(disclosure.getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement).toBe(disclosure);
+
+    // One pushed event: 201 rendered events, windowed. The pinned reader's
+    // `scrollTop`, 10388, is row 136 of a layout at the estimate, far above
+    // the tool call's row 197.
+    rerender(
+      <TranscriptPane
+        {...props({
+          view: makeView([
+            ...textLaneWithToolCallAt(TRANSCRIPT_WINDOW_THRESHOLD, toolSeq),
+            ...textEvents(TRANSCRIPT_WINDOW_THRESHOLD + 1, TRANSCRIPT_WINDOW_THRESHOLD + 1),
+          ]),
+        })}
+      />,
+    );
+    expect(eventsList().getAttribute('data-windowed')).toBe('true');
+    g.flush();
+
+    const after = screen.getByRole('button', { name: TOOL_INPUT_DISCLOSURE });
+    expect(after.getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement).toBe(after);
+    expect(screen.getByTestId(`transcript-event:${toolSeq}`)).toBe(row);
+    expect(el.scrollTop).toBe(el.scrollHeight);
+  });
+
+  it('keeps a tool disclosure in view expanded, focused and in the same row, and the row topmost in view at its distance, when a filter toggle from unwindowed to windowed reveals rows above the reader', () => {
+    const g = useGeometry();
+    // Conversation: the 150 even seqs, unwindowed, with the tool call at seq
+    // 60 as rendered row 29. Everything: 300 rows, windowed, revealing a
+    // thinking row before every even seq: 29 above seq 58 and seq 59 between
+    // it and the tool call.
+    const toolSeq = 60;
+    const topSeq = toolSeq - 2;
+    render(<TranscriptPane {...props({ view: makeView(alternatingLaneWithToolCallAt(300, toolSeq)) })} />);
+    g.flush();
+    // Rendered row 28 (seq 58) spans 28 * STRIDE ..; 20px of it is scrolled
+    // past, and the tool call below it is fully in view (56..120).
+    scrollReaderTo(g, 28 * STRIDE + 20);
+    expect(eventsList().hasAttribute('data-windowed')).toBe(false);
+    expect(topmostRowInView()).toBe(topSeq);
+    const recorded = distanceFromTop(topSeq);
+    expect(recorded).toBe(-20);
+    expect(distanceFromTop(toolSeq)).toBe(STRIDE - 20);
+    const row = screen.getByTestId(`transcript-event:${toolSeq}`);
+    const disclosure = screen.getByRole('button', { name: 'Show tool input' });
+    fireEvent.click(disclosure);
+    // A click event moves no focus on its own.
+    disclosure.focus();
+    expect(disclosure.getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement).toBe(disclosure);
+
+    // To 'everything': seq 58 becomes row 57 and the tool call row 59, while
+    // the reader's `scrollTop`, 28 * 76 + 20 = 2148, is still row 28 of the new
+    // layout, whose window ends well above row 57.
+    toggleFilter();
+    expect(eventsList().getAttribute('data-windowed')).toBe('true');
+    g.flush();
+
+    const after = screen.getByRole('button', { name: TOOL_INPUT_DISCLOSURE });
+    expect(after.getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement).toBe(after);
+    expect(screen.getByTestId(`transcript-event:${toolSeq}`)).toBe(row);
+    expect(distanceFromTop(topSeq)).toBe(recorded);
+  });
+});
+
+// ---------------------------------------------------------------------------
 // Load earlier focus on the windowed path
 // ---------------------------------------------------------------------------
 
