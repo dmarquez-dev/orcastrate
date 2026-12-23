@@ -12,6 +12,7 @@ import {
   INFORMATIONAL_LEVEL_LABELS,
   type InformationalLevel,
 } from '@shared/informational-banner';
+import { STARTUP_RECONCILIATION_REASON } from '@shared/startup-reconciliation-notice';
 
 import { TEST_IDS } from '../contracts/renderer-view';
 import { LANE_STATUS_LABEL } from '../lanes/lane-status';
@@ -21,7 +22,11 @@ import { ToolDisclosure } from './ToolDisclosure';
 import styles from './Transcript.module.css';
 import { bashExitCode } from './bash-exit';
 import { summarizeToolCall, toolResultCharCount, toolResultSizeLabel } from './tool-summary';
-import { conversationBoundaryOf, informationalBannerOf } from './transcript-filter';
+import {
+  conversationBoundaryOf,
+  informationalBannerOf,
+  isStartupReconciliationNotice,
+} from './transcript-filter';
 import { turnRoleOf } from './turn-role';
 
 /** Verbatim, display-only rendering of an opaque SDK value. Never interpreted. */
@@ -50,6 +55,21 @@ function Labelled({ label, children }: { label: string; children?: ReactNode }) 
  * says so in words.
  */
 const BANNER_STOPPED_NOTE = 'Claude Code stopped after this message.';
+
+/** EXACT TEXT of the label on the startup-reconciliation notice's row. */
+const RESTART_NOTICE_LABEL = 'Restart notice';
+
+/**
+ * The sentence a startup-reconciliation notice's row shows: the stored
+ * `data.reason` when `data` is an object whose `reason` is a string, and the
+ * shared sentence otherwise. Any other shape is a state, not a defect, so it
+ * falls back rather than throwing.
+ */
+function restartNoticeReason(data: unknown): string {
+  if (typeof data !== 'object' || data === null) return STARTUP_RECONCILIATION_REASON;
+  const reason: unknown = (data as { reason?: unknown }).reason;
+  return typeof reason === 'string' ? reason : STARTUP_RECONCILIATION_REASON;
+}
 
 const DIVIDER_COPY: Record<ConversationBoundarySubtype, string> = {
   [CONVERSATION_CLEARED_SUBTYPE]: CONVERSATION_CLEARED_DIVIDER,
@@ -246,6 +266,20 @@ function EventBody({
       // the default mode keeps is exactly the row drawn as a divider.
       const boundary = conversationBoundaryOf(payload);
       if (boundary !== null) return <ConversationDivider boundary={boundary} />;
+      // The boot sweep's startup-reconciliation notice is a LABELLED ROW in
+      // plain words, not a system line: the label and the reason sentence, and
+      // never the stored data, so no JSON and no lane id. Decided by the
+      // filter's own predicate, so the row both modes keep is exactly the row
+      // drawn here, on either marker carrier. The row is cosmetic and this
+      // renderer has no error boundary, so a missing or non-string reason falls
+      // back to the shared sentence and never throws.
+      if (isStartupReconciliationNotice(payload)) {
+        return (
+          <Labelled label={RESTART_NOTICE_LABEL}>
+            <p className={styles.eventText}>{restartNoticeReason(payload.data)}</p>
+          </Labelled>
+        );
+      }
       return (
         <Labelled label={`System: ${payload.subtype}`}>
           <pre className={styles.eventCode}>{preview(payload.data)}</pre>
