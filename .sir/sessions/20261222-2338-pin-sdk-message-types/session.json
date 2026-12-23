@@ -1,0 +1,32 @@
+{
+  "id": "20261222-2338-pin-sdk-message-types",
+  "name": "pin-sdk-message-types",
+  "scope": "small",
+  "branchType": "test",
+  "status": "WRAPPED",
+  "started": "2026-12-22T23:38:06Z",
+  "ended": "2026-12-23T00:06:39Z",
+  "integration": "pr",
+  "pushed": true,
+  "criteria": [
+    "C1: `src/main/lane/lane-router.test.ts` declares one `as const` tuple of the top-level message types `LaneRouter.route` has a `case` for, the 11 literals `assistant`, `user`, `system`, `result`, `rate_limit_event`, `tool_progress`, `tool_use_summary`, `stream_event`, `prompt_suggestion`, `conversation_reset` and `auth_status` (the case labels of `switch (type)` in `src/main/lane/lane-router.ts` at base 476bbf7), and asserts at type level that `SDKMessage['type']`, imported with `import type` from `@anthropic-ai/claude-agent-sdk`, equals that tuple's element union, with `expectTypeOf<...>().toEqualTypeOf<...>()` as `src/renderer/src/notifications/NotificationProvider.test.tsx:130` does. `git grep -nE \"SDKMessage\\['type'\\]\" -- src tests` prints at least one line, all in that file (it printed nothing at base 476bbf7).",
+    "C2: The same file gains a runtime test, one case per literal of the C1 tuple (`it.each` or equivalent), that ingests a message of that `type`, carrying whatever fields it needs to reach its `case` without throwing, and asserts that no event it produces is a `malformed` event whose `parseError` begins `unrecognized message type`, the reason `route`'s `default` gives (`lane-router.ts:400` at base 476bbf7). A `malformed` event for any other reason does not fail it. Its title says what it checks and claims no more: that each listed type reaches a `case` and not `default`.",
+    "C3: The comment above `switch (type)` in `lane-router.ts` keeps its sentence that every top-level `type` of the SDK's `SDKMessage` union has a case, and gains one sentence saying that `lane-router.test.ts` checks this against the installed SDK, at compile time (`npm run typecheck`) and, for the router's side, at run time. No line the change adds cites a session id, a task id or a `.sir/` path: `git diff 476bbf7 -- src/main/lane | grep '^+' | grep -cE '[.]sir/|2026[0-9]{4}-[0-9]{4}'` prints 0.",
+    "C4: Each new check is shown able to fail by an injected defect, since both pass at base and have no red step. Each injection is applied alone, its failing output quoted, then reverted and the revert read back before the next: (i) dropping `'auth_status'` from the tuple makes `npm --prefix C:/Users/dmarq/Development/Repos/orcastrate run typecheck:node` exit non-zero with an error on the C1 `expectTypeOf` line; (ii) adding `'quantum_flux'` to the tuple does the same; (iii) changing `case 'prompt_suggestion':` in `lane-router.ts` to `case 'prompt_suggestion_x':` makes the C2 test fail for `prompt_suggestion` and pass for the other 10 literals, under the scoped run `npm --prefix C:/Users/dmarq/Development/Repos/orcastrate exec -- vitest run src/main/lane/lane-router.test.ts`. While an injection is in place no unscoped `npm test` runs.",
+    "C5: After the change, `npm --prefix C:/Users/dmarq/Development/Repos/orcastrate test` passes in full, reporting its file and test counts against the implementer's own pre-change run of the same command, and `npm --prefix C:/Users/dmarq/Development/Repos/orcastrate run typecheck` exits 0.",
+    "C6: The diff against 476bbf7 touches only `src/main/lane/lane-router.ts` and `src/main/lane/lane-router.test.ts`, and nothing in `lane-router.ts` outside the comment above `switch (type)` changes."
+  ],
+  "parent": null,
+  "children": [],
+  "runs": [
+    {
+      "cc": "b5655c27-01e0-4ca5-a104-7a8e52b4d0ab",
+      "phase": "small",
+      "sir": "1.0.62",
+      "started": "2026-12-22T23:38:06Z",
+      "ended": "2026-12-23T00:06:39Z",
+      "outcome": "complete"
+    }
+  ],
+  "metrics": { "userInteractions": 2, "escalationsRaised": 0, "reviewRounds": 0 }
+}

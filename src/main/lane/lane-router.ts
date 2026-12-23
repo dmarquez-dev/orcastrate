@@ -280,6 +280,8 @@ class LaneRouterImpl implements LaneRouter {
     // routed the same way, except that one carrying a non-empty string `error`
     // is a diagnostic: one `error` event on the Matriarch lane instead. Every
     // top-level `type` the SDK's `SDKMessage` union declares has a case here.
+    // `lane-router.test.ts` checks this against the installed SDK, at compile
+    // time (`npm run typecheck`) and, for the router's side, at run time.
     // A type that reaches `default` is reported as malformed because nothing
     // routes it, which does not make it corrupt.
     switch (type) {
