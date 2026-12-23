@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
-import type { Lane, LaneId, Seq, ToolUseId } from '@shared/contracts/events';
+import type { Lane, LaneId, NormalizedEvent, Seq, ToolUseId } from '@shared/contracts/events';
 
 import {
   PANE_TEST_IDS,
@@ -32,6 +32,52 @@ import {
 const BOTTOM_EPSILON_PX = 24;
 
 /**
+ * Where a reader is in the transcript: the `seq` of the event row topmost in
+ * view, and that row's top minus the scroll container's top (negative when the
+ * row is partly scrolled past).
+ */
+type ScrollAnchor = { seq: Seq; distance: number };
+
+/**
+ * The anchor the scroll container shows right now: the first child of the
+ * events `<ol>` whose bottom edge is below the container's top edge. The
+ * `<ol>`'s children are `events`, one each, in render order, so a row's index
+ * among them is its event's index in `events`. Null when no event row is in
+ * view, or none is rendered.
+ */
+function readScrollAnchor(
+  container: HTMLElement,
+  list: HTMLOListElement | null,
+  events: readonly NormalizedEvent[],
+): ScrollAnchor | null {
+  if (list === null) return null;
+  const containerTop = container.getBoundingClientRect().top;
+  for (const [index, row] of Array.from(list.children).entries()) {
+    const rect = row.getBoundingClientRect();
+    if (rect.bottom <= containerTop) continue;
+    const event = events[index];
+    if (event === undefined) {
+      throw new Error(`transcript row ${index} rendered with no event at that index in the rendered events`);
+    }
+    return { seq: event.seq, distance: rect.top - containerTop };
+  }
+  return null;
+}
+
+/**
+ * The row to hold at an anchor's distance: the row for `seq` when it is still
+ * rendered, otherwise the nearest rendered row with a higher `seq` (`events` is
+ * in ascending `seq` order). Null when every rendered row is lower.
+ */
+function rowToHold(list: HTMLOListElement, events: readonly NormalizedEvent[], seq: Seq): Element | null {
+  const index = events.findIndex((event) => event.seq >= seq);
+  if (index === -1) return null;
+  const row = list.children.item(index);
+  if (row === null) throw new Error(`no transcript row rendered at index ${index} of the rendered events`);
+  return row;
+}
+
+/**
  * One lane's transcript (spec 5.2).
  *
  * SCROLL BEHAVIOUR is the part that is easy to get wrong and miserable to use:
@@ -41,14 +87,18 @@ const BOTTOM_EPSILON_PX = 24;
  * effect and not something the render output depends on — storing it in state
  * would re-render the whole pane on every scroll frame.
  *
- * Older events arrive ABOVE the reader (Load earlier events). A render of the
- * same lane whose lowest rendered `seq` is lower than the lowest one rendered
- * before is a prepend, and for a reader who is not at the bottom it must not
- * move what they are reading: `scrollTop` grows by exactly the height the
- * render inserted above the event that was first, so that event stays where it
- * was in the viewport. A reader who IS at the bottom stays there, exactly as for
- * an append — stick-to-bottom wins. A lane switch is never a prepend, and the
- * adjustment never moves focus.
+ * Older events arrive ABOVE the reader (Load earlier events), and the filter
+ * toggle adds or removes rows both above and below them. For a reader who is
+ * not at the bottom, no commit of the same lane may move what they are reading.
+ * The pane records an anchor on every scroll event and after every commit —
+ * the event row topmost in view and its distance from the scroll container's
+ * top — and after the next commit of the same lane sets `scrollTop` so that row
+ * sits at that distance again, whatever the render inserted or removed above
+ * or below it. When that row is no longer rendered (the filter hid it), the
+ * nearest rendered row with a higher `seq` is held at that distance instead. A
+ * reader who IS at the bottom stays there, exactly as for an append —
+ * stick-to-bottom wins. A lane switch is never adjusted, and the adjustment
+ * never moves focus.
  *
  * The pane renders `permissionSlot` (T7's cards) inside its own scroll
  * container, at the end of the event stream. It renders nothing about the
@@ -160,59 +210,64 @@ export function TranscriptPane({
     return byId;
   }, [view.events]);
 
+  /** The events `<ol>`: one child per entry of `events`, in the same order. */
+  const eventsListRef = useRef<HTMLOListElement | null>(null);
+
   /**
-   * What the scroll container looked like as of the last commit or scroll
-   * event: the lane it showed, the lowest `seq` it rendered (null when it
-   * rendered no event), and its `scrollHeight`. The prepend adjustment below is
-   * the difference between this and the commit that follows it.
+   * Where the reader was as of the last commit or scroll event: the lane the
+   * pane showed, and the anchor `readScrollAnchor` found in it — the `seq` of
+   * the event row topmost in view and that row's distance from the scroll
+   * container's top (null when no event row was in view). The adjustment below
+   * puts the row back at this distance after the commit that follows.
    */
-  const lastLayoutRef = useRef<{ laneId: LaneId | null; lowestSeq: Seq | null; scrollHeight: number }>({
+  const lastAnchorRef = useRef<{ laneId: LaneId | null; anchor: ScrollAnchor | null }>({
     laneId,
-    lowestSeq: null,
-    scrollHeight: 0,
+    anchor: null,
   });
 
   const handleScroll = useCallback(() => {
     const el = scrollRef.current;
     if (el === null) return;
     atBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight <= BOTTOM_EPSILON_PX;
-    lastLayoutRef.current = { ...lastLayoutRef.current, scrollHeight: el.scrollHeight };
-  }, []);
+    lastAnchorRef.current = { laneId, anchor: readScrollAnchor(el, eventsListRef.current, events) };
+  }, [events, laneId]);
 
   // Appended events land at the bottom. Follow them only for a reader who is
-  // already there. Prepended (older) events land at the top: a reader who is at
-  // the bottom still follows the bottom, and one who is not keeps the event
-  // they were looking at in place — `scrollTop` grows by the height inserted
-  // above it. Events render in ascending `seq` order, so the first rendered
-  // event carries the lowest `seq`.
+  // already there.
   useLayoutEffect(() => {
     const el = scrollRef.current;
     if (el === null) return;
-    if (atBottomRef.current) {
-      el.scrollTop = el.scrollHeight;
-      return;
-    }
-    const previous = lastLayoutRef.current;
-    const first = events.at(0);
-    const isPrepend =
-      previous.laneId === laneId &&
-      previous.lowestSeq !== null &&
-      first !== undefined &&
-      first.seq < previous.lowestSeq;
-    if (isPrepend) el.scrollTop += el.scrollHeight - previous.scrollHeight;
+    if (atBottomRef.current) el.scrollTop = el.scrollHeight;
   }, [events, laneId]);
 
-  // Record the layout this commit produced, on EVERY commit and after the
-  // adjustment above has read the previous one, so that height a render added
-  // below the events (the working indicator, a permission card) is never
-  // mistaken for height a later prepend inserted above them.
+  // A reader who is NOT at the bottom keeps their place, on every commit of the
+  // same lane: whatever the render inserted or removed above or below the row
+  // they were reading (older events, rows a filter toggle revealed or hid, the
+  // working indicator, a permission card), that row's top goes back to the
+  // distance from the container's top recorded before it. A row the commit no
+  // longer renders hands its place to the nearest rendered row with a higher
+  // `seq`; with none, nothing moves. Stick-to-bottom wins, and a lane switch is
+  // never adjusted.
   useLayoutEffect(() => {
     const el = scrollRef.current;
-    const first = events.at(0);
-    lastLayoutRef.current = {
+    const list = eventsListRef.current;
+    if (el === null || list === null || atBottomRef.current) return;
+    const previous = lastAnchorRef.current;
+    if (previous.laneId !== laneId || previous.anchor === null) return;
+    const row = rowToHold(list, events, previous.anchor.seq);
+    if (row === null) return;
+    const drift =
+      row.getBoundingClientRect().top - el.getBoundingClientRect().top - previous.anchor.distance;
+    if (drift !== 0) el.scrollTop += drift;
+  });
+
+  // Record the anchor this commit produced, on EVERY commit and after the
+  // adjustment above has read the previous one.
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    lastAnchorRef.current = {
       laneId,
-      lowestSeq: first === undefined ? null : first.seq,
-      scrollHeight: el === null ? 0 : el.scrollHeight,
+      anchor: el === null ? null : readScrollAnchor(el, eventsListRef.current, events),
     };
   });
 
@@ -369,7 +424,7 @@ export function TranscriptPane({
                   `Nothing but system events in this lane yet. Show ${hiddenCount} hidden ${systemEventNoun(hiddenCount)} to read ${systemEventPronoun(hiddenCount)}.`}
           </p>
         ) : (
-          <ol className={styles.events}>
+          <ol className={styles.events} ref={eventsListRef}>
             {events.map((event) => (
               <TranscriptEventItem
                 key={event.seq}

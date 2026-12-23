@@ -1,0 +1,54 @@
+{
+  "id": "20261223-0012-prepend-scroll-anchor",
+  "name": "prepend-scroll-anchor",
+  "scope": "small",
+  "branchType": "fix",
+  "status": "WRAPPED",
+  "started": "2026-12-23T00:12:38Z",
+  "ended": "2026-12-23T01:15:53Z",
+  "integration": "pr",
+  "pushed": true,
+  "criteria": [
+    "C1: In `src/renderer/src/transcript/TranscriptPane.tsx` the whole-`scrollHeight` prepend adjustment is gone: `grep -c 'el.scrollHeight - previous.scrollHeight' src/renderer/src/transcript/TranscriptPane.tsx` prints 0 (it prints 1 at base 5dac3dd). In its place the pane records an anchor on every scroll event and after every commit: the `seq` of the topmost event row in view, meaning the first child of the events `<ol>` whose bottom edge (`getBoundingClientRect`) is below the scroll container's top edge, and that row's top minus the container's top. After a commit that shows the same lane, for a reader who is not at the bottom, it reads the positions again and sets `scrollTop` so that row's top minus the container's top equals the recorded distance. Where that row is no longer rendered, the nearest rendered row with a higher `seq` is held at the recorded distance instead, and where there is none, nothing is adjusted. Stick-to-bottom, the lane switch (no adjustment) and the focus behaviour are unchanged. Rows are found through the `<ol>`'s children in render order, which matches `events`, and `TranscriptEventItem.tsx` is not changed.",
+    "C2: The comments that describe the adjustment, the pane docblock's paragraph beginning `Older events arrive ABOVE the reader`, the docblock on `lastLayoutRef` (or whatever replaces it) and the comments above the layout effects, describe the anchor of C1 and no longer say the adjustment is the height the render inserted; what they say about stick-to-bottom, the lane switch and focus is kept. No added line cites a session id or a `.sir/` path: `git diff 5dac3dd -- src/renderer/src/transcript | grep '^+' | grep -cE '[.]sir/|2026[0-9]{4}-[0-9]{4}'` prints 0 (run by the orchestrator or the reviewer, since the implementer runs no git).",
+    "C3: In `src/renderer/src/transcript/TranscriptPane.test.tsx` the four tests of the describe `TranscriptPane — Load earlier events keeps the reader in place` keep their titles and their `scrollTop` and `scrollHeight` assertions (growth by `10 * ROW` on a prepend, unchanged on an append, pinned at `scrollHeight`, unchanged on a lane switch), and run under geometry that also gives each rendered event row a top and bottom derived from its index among the `<ol>`'s children, `ROW` and the container's live `scrollTop`, with the container's own rect at a fixed top. The helper that installs it lives in that test file; `src/renderer/src/transcript/test-fixtures.ts` is not changed.",
+    "C4: That describe gains three tests, each first run against the unchanged `TranscriptPane.tsx` and shown red there, with its failing assertion quoted (red step): (a) one rerender both prepends 10 rows and appends 1 for a reader who is not pinned, and the row topmost in view before it is at the same distance from the container's top after it; (b) in the default `conversation` mode, with events alternating a type that mode hides (`thinking`) and `assistant_text`, a reader scrolled into the middle toggles the filter (`transcript-filter:primary`) to show everything, and the row topmost in view before keeps its distance; (c) in `everything` mode, a reader scrolled so that a `thinking` row is the topmost in view toggles back to `conversation`, and the next rendered row after it sits at that row's recorded distance. Each title says what it checks and claims no more.",
+    "C5: Each of these injected defects, applied alone to `TranscriptPane.tsx`, makes the named test fail under the scoped run `npm --prefix C:/Users/dmarq/Development/Repos/orcastrate exec -- vitest run src/renderer/src/transcript/TranscriptPane.test.tsx`, with the failing assertion's line quoted and checked to be the one named; each is reverted and the revert read back before the next, and no unscoped `npm test` runs while one is in place: (i) the restoring `scrollTop` assignment removed: C4(a) and the existing prepend-growth test fail; (ii) the scroll handler no longer records the anchor: the existing prepend-growth test fails; (iii) the same-lane condition dropped: the existing lane-switch test fails; (iv) the fallback to the next rendered row removed, so a missing anchor row means no adjustment: C4(c) fails.",
+    "C6: After the change, `npm --prefix C:/Users/dmarq/Development/Repos/orcastrate test` passes in full, reported with its file and test counts beside the implementer's own pre-change run of the same command, and `npm --prefix C:/Users/dmarq/Development/Repos/orcastrate run typecheck` exits 0.",
+    "C7: The diff against 5dac3dd touches only `src/renderer/src/transcript/TranscriptPane.tsx` and `src/renderer/src/transcript/TranscriptPane.test.tsx` (checked by the orchestrator or the reviewer with git), and backlog row 36's check still holds: `grep -rnE '[Vv]irtual|[Ww]indowing|react-window|react-virtuoso' src/renderer/src/transcript | wc -l` prints 0 (it prints 0 at base; control: `echo react-window | grep -cE '[Vv]irtual|[Ww]indowing|react-window|react-virtuoso'` prints 1)."
+  ],
+  "parent": null,
+  "children": [],
+  "runs": [
+    {
+      "cc": "40e7d4ae-080e-4e83-a1b0-ba72d819a153",
+      "phase": "small",
+      "sir": "1.0.62",
+      "started": "2026-12-23T00:12:38Z",
+      "ended": "2026-12-23T01:15:53Z",
+      "outcome": "complete"
+    }
+  ],
+  "escalations": [
+    {
+      "id": "E1",
+      "question": "Which row should the transcript pane hold in place across a same-lane commit for a reader who is not at the bottom: the row topmost in view on every commit, or only the event that was first, and only on a prepend?",
+      "reason": "ambiguous",
+      "resolved": true,
+      "answer": "Hold the row topmost in view, on every same-lane commit (the recommended option), answered at Gate 1",
+      "options": [
+        {
+          "summary": "Hold the row topmost in view, on every same-lane commit",
+          "rationale": "One measured anchor covers both drift cases the row names, a prepend that also grows content below and a filter toggle that reveals interleaved rows, and also a toggle that hides rows above the reader, which today moves them too; reading the row's offset after layout makes the fix converge whatever else moved the scroll first",
+          "evidence": { "kind": "repo", "sources": [".sir/backlog.md", "src/renderer/src/transcript/TranscriptPane.tsx"] }
+        },
+        {
+          "summary": "Hold the event that was first before the render, on a prepend only, as the backlog row words it",
+          "rationale": "Smallest change to the existing prepend branch; it fixes the prepend that also grows content below, but a filter toggle still moves the reader by the rows it reveals between that event and the view, so the row stays open for that case",
+          "evidence": { "kind": "repo", "sources": [".sir/backlog.md", "src/renderer/src/transcript/TranscriptPane.tsx"] }
+        }
+      ]
+    }
+  ],
+  "metrics": { "userInteractions": 2, "escalationsRaised": 1, "reviewRounds": 0 }
+}
