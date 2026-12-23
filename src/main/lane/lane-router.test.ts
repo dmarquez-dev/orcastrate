@@ -11,7 +11,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, expectTypeOf, it } from 'vitest';
+import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 
 import type { Lane, LaneId, NewEvent } from '../../shared/contracts/events';
 import type { LaneRouter, RoutingMode } from '../../shared/contracts/lane-router';
@@ -768,6 +769,50 @@ describe('tool_progress heartbeats', () => {
       type: 'malformed',
       parseError: 'unrecognized message type "quantum_flux"',
     });
+  });
+});
+
+describe("every top-level type of the SDK's SDKMessage union has a case in route", () => {
+  // The case labels of `switch (type)` in `LaneRouter.route`.
+  const ROUTED_MESSAGE_TYPES = [
+    'assistant',
+    'user',
+    'system',
+    'result',
+    'rate_limit_event',
+    'tool_progress',
+    'tool_use_summary',
+    'stream_event',
+    'prompt_suggestion',
+    'conversation_reset',
+    'auth_status',
+  ] as const;
+  type RoutedMessageType = (typeof ROUTED_MESSAGE_TYPES)[number];
+
+  // The reason `route`'s `default` gives a type it has no case for.
+  const UNROUTED_REASON = 'unrecognized message type';
+
+  function unrouted(events: NewEvent[]): NewEvent[] {
+    return events.filter(
+      (event) =>
+        event.payload.type === 'malformed' &&
+        (event.payload as { parseError: string }).parseError.startsWith(UNROUTED_REASON),
+    );
+  }
+
+  it('the listed types are exactly the installed SDK\'s SDKMessage["type"] (checked by the compiler, not at run time)', () => {
+    expectTypeOf<SDKMessage['type']>().toEqualTypeOf<RoutedMessageType>();
+  });
+
+  it.each(ROUTED_MESSAGE_TYPES)('a message of type %s reaches a case, not default', (type) => {
+    const router = makeRouter();
+    const events = router.ingest({ type });
+    expect(unrouted(events)).toEqual([]);
+  });
+
+  it('a type with no case reaches default, which the check above detects', () => {
+    const router = makeRouter();
+    expect(unrouted(router.ingest({ type: 'quantum_flux' }))).toHaveLength(1);
   });
 });
 
