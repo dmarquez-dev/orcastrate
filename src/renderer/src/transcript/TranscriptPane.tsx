@@ -44,6 +44,14 @@ type ScrollAnchor = { seq: Seq; distance: number };
  * `<ol>`'s children are `events`, one each, in render order, so a row's index
  * among them is its event's index in `events`. Null when no event row is in
  * view, or none is rendered.
+ *
+ * Found by a BINARY SEARCH over the `<ol>`'s children on their bottom edges,
+ * reading the geometry of about log2(n) rows rather than every row above the
+ * one in view. That rests on a layout premise: the rows stack in one column in
+ * DOM order, so their bottom edges increase in DOM order and "bottom edge below
+ * the container's top" is false for a prefix of the children and true for the
+ * rest. A layout that breaks that order (rows side by side, reordered by CSS)
+ * would make the search return a wrong row.
  */
 function readScrollAnchor(
   container: HTMLElement,
@@ -52,16 +60,30 @@ function readScrollAnchor(
 ): ScrollAnchor | null {
   if (list === null) return null;
   const containerTop = container.getBoundingClientRect().top;
-  for (const [index, row] of Array.from(list.children).entries()) {
+  const rows = list.children;
+  // Invariant: every row before `low` ends at or above the container's top;
+  // `found` is the lowest-indexed row seen so far that ends below it.
+  let low = 0;
+  let high = rows.length;
+  let found: { index: number; rect: DOMRect } | null = null;
+  while (low < high) {
+    const mid = Math.floor((low + high) / 2);
+    const row = rows.item(mid);
+    if (row === null) throw new Error(`no transcript row rendered at index ${mid} of the events list`);
     const rect = row.getBoundingClientRect();
-    if (rect.bottom <= containerTop) continue;
-    const event = events[index];
-    if (event === undefined) {
-      throw new Error(`transcript row ${index} rendered with no event at that index in the rendered events`);
+    if (rect.bottom > containerTop) {
+      found = { index: mid, rect };
+      high = mid;
+    } else {
+      low = mid + 1;
     }
-    return { seq: event.seq, distance: rect.top - containerTop };
   }
-  return null;
+  if (found === null) return null;
+  const event = events[found.index];
+  if (event === undefined) {
+    throw new Error(`transcript row ${found.index} rendered with no event at that index in the rendered events`);
+  }
+  return { seq: event.seq, distance: found.rect.top - containerTop };
 }
 
 /**
@@ -92,7 +114,8 @@ function rowToHold(list: HTMLOListElement, events: readonly NormalizedEvent[], s
  * not at the bottom, no commit of the same lane may move what they are reading.
  * The pane records an anchor on every scroll event and after every commit —
  * the event row topmost in view and its distance from the scroll container's
- * top — and after the next commit of the same lane sets `scrollTop` so that row
+ * top, or null without reading any row while the reader is pinned at the
+ * bottom — and after the next commit of the same lane sets `scrollTop` so that row
  * sits at that distance again, whatever the render inserted or removed above
  * or below it. When that row is no longer rendered (the filter hid it), the
  * nearest rendered row with a higher `seq` is held at that distance instead. A
@@ -217,7 +240,8 @@ export function TranscriptPane({
    * Where the reader was as of the last commit or scroll event: the lane the
    * pane showed, and the anchor `readScrollAnchor` found in it — the `seq` of
    * the event row topmost in view and that row's distance from the scroll
-   * container's top (null when no event row was in view). The adjustment below
+   * container's top (null when no event row was in view, or the reader was
+   * pinned at the bottom, when no row is read at all). The adjustment below
    * puts the row back at this distance after the commit that follows.
    */
   const lastAnchorRef = useRef<{ laneId: LaneId | null; anchor: ScrollAnchor | null }>({
@@ -225,11 +249,18 @@ export function TranscriptPane({
     anchor: null,
   });
 
+  // Pinned is decided from the scroll position just read, BEFORE the anchor is
+  // recorded, so the scroll event that takes a reader off the bottom records a
+  // real anchor rather than the null a pinned reader gets.
   const handleScroll = useCallback(() => {
     const el = scrollRef.current;
     if (el === null) return;
-    atBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight <= BOTTOM_EPSILON_PX;
-    lastAnchorRef.current = { laneId, anchor: readScrollAnchor(el, eventsListRef.current, events) };
+    const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight <= BOTTOM_EPSILON_PX;
+    atBottomRef.current = atBottom;
+    lastAnchorRef.current = {
+      laneId,
+      anchor: atBottom ? null : readScrollAnchor(el, eventsListRef.current, events),
+    };
   }, [events, laneId]);
 
   // Appended events land at the bottom. Follow them only for a reader who is
@@ -262,12 +293,18 @@ export function TranscriptPane({
   });
 
   // Record the anchor this commit produced, on EVERY commit and after the
-  // adjustment above has read the previous one.
+  // adjustment above has read the previous one — except that a reader pinned
+  // at the bottom gets a null anchor without any row's geometry being read.
+  // The adjustment never uses an anchor while the reader is pinned, and the
+  // scroll event that unpins them records a real one.
   useLayoutEffect(() => {
     const el = scrollRef.current;
     lastAnchorRef.current = {
       laneId,
-      anchor: el === null ? null : readScrollAnchor(el, eventsListRef.current, events),
+      anchor:
+        el === null || atBottomRef.current
+          ? null
+          : readScrollAnchor(el, eventsListRef.current, events),
     };
   });
 

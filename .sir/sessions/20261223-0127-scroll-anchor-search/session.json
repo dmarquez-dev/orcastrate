@@ -1,0 +1,35 @@
+{
+  "id": "20261223-0127-scroll-anchor-search",
+  "name": "scroll-anchor-search",
+  "scope": "small",
+  "status": "WRAPPED",
+  "branchType": "perf",
+  "integration": "pr",
+  "started": "2026-12-23T01:27:32Z",
+  "ended": "2026-12-23T17:58:17Z",
+  "pushed": true,
+  "parent": null,
+  "children": [],
+  "criteria": [
+    "C1: `readScrollAnchor` in `src/renderer/src/transcript/TranscriptPane.tsx` finds the first child of the events `<ol>` whose bottom edge is below the scroll container's top by a binary search over the `<ol>`'s children on their bottom edges, not by a walk from the first child. A row whose bottom equals the container's top is still skipped, the result is still null when no row is in view or none is rendered, and the throw for a row with no event at its index stays. Check: `grep -c 'Array.from(list.children).entries()' src/renderer/src/transcript/TranscriptPane.tsx` prints `0` (it prints `1` at `728dc6f`).",
+    "C2: While the reader is pinned at the bottom, neither `handleScroll` nor the post-commit record reads any row's geometry: they record a null anchor for the current lane instead. `handleScroll` decides pinned from the scroll position it has just read, so the scroll event that takes a reader off the bottom records a real anchor. The adjustment effect is unchanged.",
+    "C3: Every test that exists in `src/renderer/src/transcript/TranscriptPane.test.tsx` at `728dc6f` passes with its body unchanged.",
+    "C4: A new test renders at least 100 event rows with the suite's stubbed row geometry, scrolls a reader who is not pinned so that the topmost row in view lies past the middle of the list, and asserts that that one scroll event calls `getBoundingClientRect` on at most ceil(log2 N) + 2 children of the events `<ol>`, N being the rendered row count. It is shown able to fail by a red step against the linear loop.",
+    "C5: New tests show the anchor the search finds is the right row, each by holding the topmost row in view at its recorded distance across the conversation-to-everything filter toggle, which inserts a row between every pair of rendered rows, so that a neighbouring row recorded in its place fails: the first row (`scrollTop` 0), a row partly scrolled past, a row whose bottom exactly equals the container's top (the next row must be held), and the deepest row a reader who is not pinned can have topmost. The reviewer shows by injected defect that changing the bottom-edge comparison from `>` to `>=` fails the equal-bottom test, and that returning the row before the one found fails at least one of them.",
+    "C6: A new test shows that a pinned reader's scroll event and a following rerender that appends an event call `getBoundingClientRect` on no child of the events `<ol>`, shown able to fail by a red step at base. The existing pinned and prepend tests (C3) still pass, which keeps the scroll that unpins a reader recording its anchor.",
+    "C7: Every comment in `TranscriptPane.tsx` that says the anchor is recorded on every scroll event or after every commit states the pinned exception, and `readScrollAnchor`'s docblock states the binary search and the layout premise it rests on: the `<ol>`'s children's bottom edges increase in DOM order. Check: `grep -nE 'every scroll event|EVERY commit|every commit' src/renderer/src/transcript/TranscriptPane.tsx`, each line read. No added or changed line cites a session, a task id or a `.sir/` path.",
+    "C8: `npm run typecheck` exits 0, and `npm test` run from the repository root passes the whole suite.",
+    "C9: The `.sir/backlog.md` row asking to make the scroll anchor cheap on a long lane (`20261223-0012-prepend-scroll-anchor`) is removed at Gate 3, its check re-run on the commit: applied after approval."
+  ],
+  "runs": [
+    {
+      "cc": "a561e27e-bb7c-47ba-a7d6-8b27695120c4",
+      "phase": "small",
+      "sir": "1.0.62",
+      "started": "2026-12-23T01:27:32Z",
+      "ended": "2026-12-23T17:58:17Z",
+      "outcome": "complete"
+    }
+  ],
+  "metrics": { "userInteractions": 2, "escalationsRaised": 0, "reviewRounds": 0 }
+}

@@ -316,6 +316,14 @@ describe('TranscriptPane — Load earlier events keeps the reader in place', () 
     rectSpy = null;
   });
 
+  /**
+   * How many times `getBoundingClientRect` has been called on a child of the
+   * events `<ol>` since `stubRowRects` installed the stub or a test last set it
+   * to 0. The test's own probes (`distanceFromTop`, `topmostRowInView`) count
+   * too, so a test resets it just before the step it measures.
+   */
+  let rowRectReads = 0;
+
   function rectAt(top: number, height: number): DOMRect {
     return {
       x: 0,
@@ -341,6 +349,7 @@ describe('TranscriptPane — Load earlier events keeps the reader in place', () 
    */
   function stubRowRects(el: HTMLElement): void {
     const original = Element.prototype.getBoundingClientRect;
+    rowRectReads = 0;
     rectSpy = vi
       .spyOn(Element.prototype, 'getBoundingClientRect')
       .mockImplementation(function (this: Element): DOMRect {
@@ -348,6 +357,7 @@ describe('TranscriptPane — Load earlier events keeps the reader in place', () 
         const list = this.parentElement;
         if (list !== null && list.tagName === 'OL' && list.parentElement === el) {
           const index = Array.prototype.indexOf.call(list.children, this);
+          rowRectReads += 1;
           return rectAt(CONTAINER_TOP + index * ROW - el.scrollTop, ROW);
         }
         return original.call(this);
@@ -500,6 +510,97 @@ describe('TranscriptPane — Load earlier events keeps the reader in place', () 
     expect(screen.queryByTestId('transcript-event:7')).toBeNull();
     expect(el.scrollHeight).toBe(10 * ROW);
     expect(distanceFromTop(el, 8)).toBe(recorded);
+  });
+
+  /**
+   * Mount the default 'conversation' over `alternatingEvents(20)` (10 rows: seq
+   * 2j at index j - 1), scroll a reader who is not pinned to `scrollTop`, check
+   * that row `seq` is topmost in view at `distance`, then toggle to 'everything',
+   * which puts a thinking row between every pair of rendered rows, and check
+   * `seq` is back at `distance`. Rows above and below `seq` move by different
+   * amounts under that toggle, so a neighbouring row recorded in its place would
+   * leave `seq` 50px off.
+   */
+  function expectTopmostRowHeldAcrossRevealingToggle(scrollTop: number, seq: number, distance: number): void {
+    const { el } = mountWithRowGeometry(alternatingEvents(20), 10);
+    el.scrollTop = scrollTop;
+    fireEvent.scroll(el);
+    expect(topmostRowInView(el)).toBe(`transcript-event:${seq}`);
+    expect(distanceFromTop(el, seq)).toBe(distance);
+
+    fireEvent.click(screen.getByTestId('transcript-filter:primary')); // to 'everything'
+
+    expect(el.scrollHeight).toBe(20 * ROW);
+    expect(distanceFromTop(el, seq)).toBe(distance);
+  }
+
+  it('holds the first row when the reader is at the very top and the filter reveals rows', () => {
+    expectTopmostRowHeldAcrossRevealingToggle(0, 2, 0);
+  });
+
+  it('holds a row partly scrolled past when the filter reveals rows', () => {
+    // Row 2 (seq 6) spans 100..150 of the content: 30px of it is scrolled past.
+    expectTopmostRowHeldAcrossRevealingToggle(130, 6, -30);
+  });
+
+  it('holds the next row, not the one whose bottom edge exactly meets the container top, when the filter reveals rows', () => {
+    // Row 2 (seq 6) spans 100..150: its bottom sits exactly on the container's
+    // top, so nothing of it is in view and row 3 (seq 8) is topmost, flush.
+    expectTopmostRowHeldAcrossRevealingToggle(150, 8, 0);
+  });
+
+  it('holds the deepest row a reader who is not pinned can have topmost when the filter reveals rows', () => {
+    // 500px of rows in a 100px view: pinned once 500 - scrollTop - 100 <= 24,
+    // so 375 is the deepest whole-pixel scrollTop that is not pinned. Row 7
+    // (seq 16) spans 350..400 and is topmost; row 8 is topmost only from 400.
+    expectTopmostRowHeldAcrossRevealingToggle(375, 16, -25);
+  });
+
+  it('records the anchor on the scroll event that takes a pinned reader off the bottom', () => {
+    const { el } = mountWithRowGeometry(alternatingEvents(20), 10);
+    el.scrollTop = 10 * ROW - VIEWPORT; // pinned: nothing left below the viewport
+    fireEvent.scroll(el);
+    el.scrollTop = 220; // 500 - 220 - 100 = 180 from the bottom
+    fireEvent.scroll(el);
+    expect(topmostRowInView(el)).toBe('transcript-event:10');
+    expect(distanceFromTop(el, 10)).toBe(-20);
+
+    fireEvent.click(screen.getByTestId('transcript-filter:primary')); // to 'everything'
+
+    expect(el.scrollHeight).toBe(20 * ROW);
+    expect(distanceFromTop(el, 10)).toBe(-20);
+  });
+
+  it('reads the geometry of at most ceil(log2 N) + 2 rows to find the topmost row in view past the middle of a long list', () => {
+    const { el } = mountWithRowGeometry(textEvents(1, 128));
+    const rendered = screen.getAllByTestId(/^transcript-event:/).length;
+    expect(rendered).toBe(128);
+    // 6400 - 5020 - 100 = 1280 from the bottom: not pinned. Row 100 (seq 101)
+    // spans 5000..5050 of the content, so it is topmost, 20px scrolled past.
+    el.scrollTop = 5020;
+    rowRectReads = 0;
+    fireEvent.scroll(el);
+    const reads = rowRectReads;
+
+    expect(topmostRowInView(el)).toBe('transcript-event:101');
+    expect(reads).toBeGreaterThan(0);
+    expect(reads).toBeLessThanOrEqual(Math.ceil(Math.log2(rendered)) + 2);
+  });
+
+  it('reads no row geometry for a pinned reader, on its scroll event or on the commit that appends an event', () => {
+    const { el, rerender } = mountWithRowGeometry(textEvents(11, 20));
+    el.scrollTop = 10 * ROW - VIEWPORT; // pinned: nothing left below the viewport
+    rowRectReads = 0;
+    fireEvent.scroll(el);
+    const onScroll = rowRectReads;
+    rowRectReads = 0;
+
+    rerender(<TranscriptPane {...props({ hasMore: true, view: makeView(textEvents(11, 21)) })} />);
+    const onCommit = rowRectReads;
+
+    expect({ onScroll, onCommit }).toEqual({ onScroll: 0, onCommit: 0 });
+    expect(el.scrollHeight).toBe(11 * ROW);
+    expect(el.scrollTop).toBe(el.scrollHeight); // still following the bottom
   });
 });
 
