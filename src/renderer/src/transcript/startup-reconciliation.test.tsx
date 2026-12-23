@@ -3,14 +3,20 @@
  * The startup-reconciliation notice is legible in the transcript — AND its
  * ABSENCE is asserted too.
  *
- * NOTHING IS ADDED TO THE RENDERER FOR THIS. `SystemPayload.subtype` is a free
- * string, so the sweep's notice is an ordinary `system` event and the EXISTING
- * `system` branch of `TranscriptEventItem` renders it. This suite proves that
- * claim rather than restating it: the reason sentence reaches the DOM, the row
- * is typed `system` and not routed to the `never` fallback, and the row is not
- * empty.
+ * THE ROW READS IN PLAIN WORDS: the label `Restart notice` and the reason
+ * sentence, and nothing else. It is still a `system` event — `SystemPayload.subtype`
+ * is a free string — but `TranscriptEventItem` gives it its own labelled row
+ * instead of the generic `System: <subtype>` line over a JSON preview. The
+ * reason is the stored `data.reason` when that is a string, and the shared
+ * sentence otherwise, so a notice carried by either marker carrier, or with no
+ * usable `data`, still reads as a sentence rather than as an empty row.
  *
- * THE SECOND TEST IS THE ONE THAT CARRIES INFORMATION. The sweep writes this
+ * THE LANE IDS ARE LEFT OUT OF THE ROW ON PURPOSE. `data.orphanedLaneIds` and
+ * every other field the sweep stores are bookkeeping, and a raw lane id is not
+ * something a reader can act on. The data is still stored on the event; only
+ * the row omits it.
+ *
+ * THE 'NO SUCH ROW' TEST IS THE ONE THAT CARRIES INFORMATION. The sweep writes this
  * event only for Pods whose LANES were reconciled; a Pod that merely went
  * `'idle'` -> `'closed'` at boot gets no row at all. A notice that fired in
  * every Pod on every relaunch would train the user to ignore the one that
@@ -88,23 +94,68 @@ function renderEvents(events: NormalizedEvent[]) {
 }
 
 describe('the startup-reconciliation notice in the transcript', () => {
-  it('renders its reason sentence through the existing system branch', () => {
+  it('reads exactly the Restart notice label and the reason, with no JSON and no lane id', () => {
     renderEvents([reconciliationEvent()]);
 
     const row = screen.getByTestId('transcript-event:7');
-    // The EXISTING branch: typed `system`, labelled with the subtype, and not
-    // routed to the exhaustive-`never` fallback.
+    // Still typed `system`, and not routed to the exhaustive-`never` fallback.
     expect(row.getAttribute('data-event-type')).toBe('system');
-    expect(row.textContent).toContain(`System: ${SUBTYPE}`);
 
-    // The sentence itself, word for word, and the ids a later reader joins back
-    // to the lane rows.
-    expect(row.textContent).toContain(REASON);
-    expect(row.textContent).toContain('lane-matriarch');
-    expect(row.textContent).toContain('lane-calf-1');
+    // The label and the sentence, word for word, and nothing else: no
+    // `System:` line, no JSON preview, no lane id.
+    expect(row.textContent).toBe(`Restart notice${REASON}`);
+    expect(row.querySelector('pre')).toBeNull();
+  });
 
-    // Not an empty row: the reason alone is longer than the label.
-    expect((row.textContent ?? '').trim().length).toBeGreaterThan(REASON.length);
+  it('reads the same when the marker rides on the data carrier only', () => {
+    renderEvents([
+      makeEvent(7, {
+        type: 'system',
+        subtype: 'init',
+        data: { subtypeMarker: SUBTYPE, reason: REASON },
+      }),
+    ]);
+
+    const row = screen.getByTestId('transcript-event:7');
+    expect(row.getAttribute('data-event-type')).toBe('system');
+    expect(row.textContent).toBe(`Restart notice${REASON}`);
+  });
+
+  it('falls back to the shared sentence when the subtype carrier has no data', () => {
+    renderEvents([makeEvent(7, { type: 'system', subtype: SUBTYPE, data: null })]);
+
+    expect(screen.getByTestId('transcript-event:7').textContent).toBe(
+      `Restart notice${REASON}`,
+    );
+  });
+
+  it('falls back to the shared sentence when the stored reason is not a string', () => {
+    renderEvents([
+      makeEvent(7, {
+        type: 'system',
+        subtype: SUBTYPE,
+        data: { subtypeMarker: SUBTYPE, reason: 42 },
+      }),
+    ]);
+
+    expect(screen.getByTestId('transcript-event:7').textContent).toBe(
+      `Restart notice${REASON}`,
+    );
+  });
+
+  it('renders the stored reason when it differs from the shared sentence', () => {
+    const stored = 'A reason the sweep wrote in other words.';
+    renderEvents([
+      makeEvent(7, {
+        type: 'system',
+        subtype: SUBTYPE,
+        data: { subtypeMarker: SUBTYPE, reason: stored },
+      }),
+    ]);
+
+    expect(screen.getByTestId('transcript-event:7').textContent).toBe(
+      `Restart notice${stored}`,
+    );
   });
 
   it('needs no new chrome — the row is an ordinary transcript item', () => {

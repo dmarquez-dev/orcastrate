@@ -1,0 +1,61 @@
+{
+  "id": "20261223-1801-startup-notice-row",
+  "name": "startup-notice-row",
+  "scope": "small",
+  "status": "WRAPPED",
+  "branchType": "fix",
+  "integration": "pr",
+  "started": "2026-12-23T18:01:54Z",
+  "ended": "2026-12-23T18:32:50Z",
+  "pushed": true,
+  "parent": null,
+  "children": [],
+  "criteria": [
+    "C1: In the `system` case of `src/renderer/src/transcript/TranscriptEventItem.tsx`, after the `informationalBannerOf` and `conversationBoundaryOf` checks and before the `System: ${payload.subtype}` fallback, a payload for which `isStartupReconciliationNotice(payload)` (imported from `./transcript-filter`) is true renders a `Labelled` row whose label is a module-level constant reading exactly `Restart notice`, and whose only other content is one `styles.eventText` paragraph holding the notice's reason: `data.reason` where `data` is a non-null object whose `reason` is a string, and `STARTUP_RECONCILIATION_REASON` from `@shared/startup-reconciliation-notice` otherwise. The row renders no `<pre>`, no JSON and no lane id, and the branch throws on no payload shape. Check: `grep -c 'isStartupReconciliationNotice' src/renderer/src/transcript/TranscriptEventItem.tsx` prints at least `1` (it prints `0` at `5ab3937`), and `grep -c \"'startup_reconciliation'\" src/renderer/src/transcript/TranscriptEventItem.tsx` prints `0` (control: the same grep on `src/renderer/src/transcript/transcript-filter.test.ts` prints `3`).",
+    "C2: Every other `system` row renders as it does at `5ab3937`: every test in `src/renderer/src/transcript/conversation-boundary.test.tsx` and `src/renderer/src/transcript/informational-banner.test.tsx` passes with its body unchanged, among them the `System: init` assertion at `conversation-boundary.test.tsx:81` and the `System: informational` assertion at `informational-banner.test.tsx:254`. The notice row keeps `data-event-type=\"system\"`.",
+    "C3: In `src/renderer/src/transcript/startup-reconciliation.test.tsx`, the first test (titled 'renders its reason sentence through the existing system branch' at `5ab3937`) is retitled to what it now checks and asserts that the row's `textContent` is exactly `Restart notice` followed by the file's local `REASON` literal, as `informational-banner.test.tsx:96` asserts a banner row, and that its `data-event-type` is `system`. The local `REASON` literal stays. New tests: (a) a notice on the data carrier only (`subtype` another string, `data.subtypeMarker` the marker, `data.reason` set to `REASON`) reads exactly `Restart notice` followed by `REASON`; (b) a notice on the subtype carrier with `data: null` reads exactly `Restart notice` followed by `REASON`; (c) a notice whose `data.reason` is a different string reads exactly `Restart notice` followed by that string. The 'needs no new chrome' and 'renders NO such row' tests pass with their bodies unchanged. The header docblock no longer says nothing was added to the renderer or that the generic `system` branch renders the notice: it states what the row shows, and that the lane ids are left out of it on purpose.",
+    "C4: The exact-text assertion of C3's first test is shown able to fail by a red step at `5ab3937`. The reviewer then shows by injected defect, one at a time, running only the scoped test file while each is in place: (i) replacing `isStartupReconciliationNotice(payload)` in the new branch with `payload.subtype === STARTUP_RECONCILIATION_SUBTYPE` fails test (a); (ii) always rendering `STARTUP_RECONCILIATION_REASON` fails test (c); (iii) rendering an empty string where `data.reason` is not a string fails test (b). For each, the failing assertion is quoted and is the one named, and the file is read back reverted.",
+    "C5: In `src/renderer/src/transcript/TranscriptPane.filter.test.tsx`, the `expect(notice.textContent).toContain('lane-matriarch')` assertion at line 147 is replaced by assertions that the notice row's text starts with `Restart notice` and does not contain `lane-matriarch`. Every other test in that file passes with its body unchanged.",
+    "C6: No line the change adds or changes in the three files cites a session, a task id or a `.sir/` path. Check, run by the orchestrator: `git diff 5ab3937 -- src/renderer/src/transcript/TranscriptEventItem.tsx src/renderer/src/transcript/startup-reconciliation.test.tsx src/renderer/src/transcript/TranscriptPane.filter.test.tsx | grep -E '^[+]' | grep -cE '[.]sir/|20261223-'` prints `0`.",
+    "C7: `npm run typecheck` exits 0, and `npm test` run from the repository root passes the whole suite.",
+    "C8: H1, in the real app run from the repository root with `npm run dev`: a Pod whose transcript holds a startup-reconciliation notice (one left by an earlier restart, or made by quitting the app while a Pod's Matriarch runs `node -e \"setTimeout(() => console.log('done'), 90000)\"` and relaunching) shows the notice as one row labelled `Restart notice` over the sentence beginning `Orcastrate restarted while this Pod was still open.` in ordinary text, with no `System: startup_reconciliation` label and no JSON, in the default filter and in everything mode: decided by human check H1.",
+    "C9: The `.sir/backlog.md` row asking to draw the startup-reconciliation notice as a readable notice (`20261223-0127-scroll-anchor-search`) is removed at Gate 3, its check re-run on the commit: applied after approval."
+  ],
+  "escalations": [
+    {
+      "id": "E1",
+      "question": "What does the startup-reconciliation notice's own row show under its label: the reason sentence alone, or the reason with the orphaned lanes as well?",
+      "reason": "ambiguous",
+      "resolved": true,
+      "answer": "Reason sentence alone: the row shows the label and the reason sentence, and the raw lane ids leave the row (asked at Gate 1).",
+      "options": [
+        {
+          "summary": "The reason sentence alone; the raw lane ids leave the row",
+          "rationale": "The sentence already says lanes left running were marked Orphaned, and each lane shows Orphaned in the lane rail, so the raw ids add nothing a reader can use. The three test assertions that read the ids from the row become assertions that they are gone.",
+          "evidence": { "kind": "repo", "sources": ["src/shared/startup-reconciliation-notice.ts", "src/renderer/src/transcript/startup-reconciliation.test.tsx", "src/renderer/src/transcript/TranscriptPane.filter.test.tsx"] }
+        },
+        {
+          "summary": "The reason sentence plus a muted line counting the orphaned lanes",
+          "rationale": "Keeps how many lanes the restart caught, in words, from the stored orphanedLaneIds, without showing raw ids.",
+          "evidence": { "kind": "repo", "sources": ["src/renderer/src/transcript/test-fixtures.ts"] }
+        },
+        {
+          "summary": "The reason sentence plus a muted line listing the orphaned lane ids",
+          "rationale": "Keeps every fact the JSON preview shows today about the lanes, but the ids are opaque strings to a reader.",
+          "evidence": { "kind": "judgment" }
+        }
+      ]
+    }
+  ],
+  "runs": [
+    {
+      "cc": "442c9a05-e506-4330-a395-9c16a64a6f88",
+      "phase": "small",
+      "sir": "1.0.62",
+      "started": "2026-12-23T18:01:54Z",
+      "ended": "2026-12-23T18:32:50Z",
+      "outcome": "complete"
+    }
+  ],
+  "metrics": { "userInteractions": 2, "escalationsRaised": 1, "reviewRounds": 0 }
+}

@@ -144,7 +144,8 @@ describe('the startup-reconciliation notice is visible in BOTH modes', () => {
     const notice = screen.getByTestId('transcript-event:2');
     expect(notice.getAttribute('data-event-type')).toBe('system');
     expect(notice.textContent).toContain(STARTUP_RECONCILIATION_REASON);
-    expect(notice.textContent).toContain('lane-matriarch');
+    expect(notice.textContent?.startsWith('Restart notice')).toBe(true);
+    expect(notice.textContent).not.toContain('lane-matriarch');
 
     // NOT VACUOUS, AND NOT `system` UN-HIDDEN WHOLESALE: the two unmarked
     // `system` rows either side of it are still gone, and the conversation
