@@ -1,4 +1,4 @@
-import { useVirtualizer, type Virtualizer } from '@tanstack/react-virtual';
+import { useVirtualizer, type Rect, type Virtualizer } from '@tanstack/react-virtual';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import type { Lane, LaneId, NormalizedEvent, Seq, ToolUseId } from '@shared/contracts/events';
@@ -276,11 +276,110 @@ export function TranscriptPane({
   );
 
   /**
+   * Where the reader was as of the last commit or scroll event: the lane the
+   * pane showed, and the anchor found in it — by `readScrollAnchor` on the
+   * unwindowed path, by `windowedScrollAnchor` from the layout on the windowed
+   * one — the `seq` of the event row topmost in view and that row's distance
+   * from the scroll container's top (null when no event row was in view, or the
+   * reader was pinned at the bottom, when no row is read at all). The
+   * adjustment below puts the row back at this distance after the commit that
+   * follows, and the virtualizer's `initialOffset` starts the first windowed
+   * render after a crossing from it. Declared before the virtualizer because
+   * that render reads it.
+   */
+  const lastAnchorRef = useRef<{ laneId: LaneId | null; anchor: TranscriptScrollAnchor | null }>({
+    laneId,
+    anchor: null,
+  });
+
+  /**
+   * WHERE THE VIRTUALIZER STARTS, for a render in which it holds no viewport
+   * of its own, such as the first render it is enabled on: a commit that
+   * crosses the threshold from below. Disabled, it drops its viewport and every
+   * row size it measured, so that render lays every row out at
+   * `TRANSCRIPT_ROW_ESTIMATE_PX`, and enabled again it starts from
+   * `initialRect` and `initialOffset`. Their defaults are a 0x0 viewport at
+   * offset 0: a 0x0 viewport puts no row in the window, and offset 0 windows
+   * the top of the lane, so either would make that commit unmount the rows on
+   * screen on both sides of the crossing.
+   *
+   * `initialRect` is the container's size, read through getters, so the
+   * container is measured only when the virtualizer asks, and memoised, so the
+   * object is the same on every render. Before the container mounts it reads
+   * 0x0, as the default does.
+   *
+   * `initialOffset` is the reader's place in that estimate layout. The
+   * container's `scrollTop` is not it: `scrollTop` counts the real heights of
+   * the rows above the reader, and a filter toggle can reveal rows above them.
+   * So the offset is, in this order:
+   * - 0 before the container mounts, so a pane that mounts above the
+   *   threshold starts at the top, as the default does;
+   * - for a reader pinned at the bottom, the end of the lane in the estimate
+   *   layout: its total height less the container's height, never below 0;
+   * - for a reader with an anchor recorded in this lane, the estimate-layout
+   *   start of the row `windowedRowStartToHold` finds for the anchor's `seq`,
+   *   minus the anchor's recorded distance, never below 0, the top of the
+   *   scroll range;
+   * - the container's `scrollTop` only where neither applies: no anchor, a
+   *   lane switch, or no rendered event at or after the anchor's `seq`.
+   * The pin and the restore below then set `scrollTop` from the measured
+   * layout, as on every commit.
+   *
+   * This value places the FIRST windowed render only, which reads it before
+   * the virtualizer attaches to the container. On the pane's first windowed
+   * phase the virtualizer then keeps that value. On a crossing after an
+   * earlier windowed phase it re-attaches to the container it let go of when
+   * it was disabled, and where the container's position has moved by more
+   * than 1px from the last one the virtualizer saw before letting go, it
+   * replaces the value with the container's `scrollTop`. In either case a
+   * re-render that follows within the same commit, once the rows are measured
+   * at their real heights, computes its window from the offset the
+   * virtualizer then holds, which the pin's or the restore's `scrollTop` write
+   * may not have reached yet. Where the real heights differ from the estimate,
+   * that re-render can move the window off the reader's rows, a pinned
+   * reader's as well.
+   *
+   * Reading the layout here is safe. The virtualizer calls this from its range
+   * calculation only after building this render's layout for this render's
+   * count and keys, and reading that layout (`getTotalSize()`, the item cache)
+   * never asks for the scroll offset, so nothing recurses. The function is
+   * rebuilt whenever the rendered events or the lane change, and the
+   * virtualizer reads it from its options when it calls it, so it sees this
+   * render's events.
+   */
+  const initialScrollOffset = useCallback(
+    (instance: TranscriptVirtualizer): number => {
+      const el = scrollRef.current;
+      if (el === null) return 0;
+      if (atBottomRef.current) return Math.max(instance.getTotalSize() - el.clientHeight, 0);
+      const previous = lastAnchorRef.current;
+      if (previous.laneId === laneId && previous.anchor !== null) {
+        const start = windowedRowStartToHold(events, windowedLayout(instance), previous.anchor.seq);
+        if (start !== null) return Math.max(start - previous.anchor.distance, 0);
+      }
+      return el.scrollTop;
+    },
+    [events, laneId],
+  );
+  const initialScrollRect = useMemo<Rect>(
+    () => ({
+      get width() {
+        return scrollRef.current?.clientWidth ?? 0;
+      },
+      get height() {
+        return scrollRef.current?.clientHeight ?? 0;
+      },
+    }),
+    [],
+  );
+
+  /**
    * THE VIRTUALIZER IS CALLED ON EVERY RENDER, because a hook cannot be
    * conditional, and is DISABLED at or below the threshold: disabled, it
    * attaches no listener and no observer, reads nothing from the DOM, and holds
-   * no layout. Every option not named here keeps its default on purpose:
-   * `anchorTo` stays `'start'`, so the library's own prepend anchoring (which
+   * no layout. `initialRect` is the container's size and `initialOffset` the
+   * reader's place in the estimate layout, above. Every option not named here
+   * keeps its default on purpose: `anchorTo` stays `'start'`, so the library's own prepend anchoring (which
    * needs `'end'`) never runs; `followOnAppend` stays off, so the pin below is
    * the only thing that follows new events; no `scrollMargin` or
    * `paddingStart`, so every item's `start` is in list coordinates, px from the
@@ -294,6 +393,8 @@ export function TranscriptPane({
     overscan: TRANSCRIPT_WINDOW_OVERSCAN,
     gap: TRANSCRIPT_ROW_GAP_PX,
     getItemKey: rowKey,
+    initialRect: initialScrollRect,
+    initialOffset: initialScrollOffset,
     enabled: windowed,
   });
   virtualizer.shouldAdjustScrollPositionOnItemSizeChange = neverAdjustScrollPosition;
@@ -371,18 +472,27 @@ export function TranscriptPane({
   const eventsListRef = useRef<HTMLOListElement | null>(null);
 
   /**
-   * Where the reader was as of the last commit or scroll event: the lane the
-   * pane showed, and the anchor found in it — by `readScrollAnchor` on the
-   * unwindowed path, by `windowedScrollAnchor` from the layout on the windowed
-   * one — the `seq` of the event row topmost in view and that row's distance
-   * from the scroll container's top (null when no event row was in view, or the
-   * reader was pinned at the bottom, when no row is read at all). The
-   * adjustment below puts the row back at this distance after the commit that
-   * follows.
+   * NO `style` ATTRIBUTE ON THE UNWINDOWED LIST OR ITS ROWS, removed by hand.
+   * One `<ol>` serves both paths, so a commit that crosses the threshold from
+   * above reuses the windowed list and every row the window held. When an
+   * element's `style` prop goes from an object to `undefined`, React clears
+   * each property it set and leaves an empty `style` attribute behind, and the
+   * unwindowed list and its rows carry no `style` attribute at all. No
+   * unwindowed render sets one, so only the first unwindowed commit after a
+   * windowed one can find one to remove. The attribute is empty, so removing it
+   * changes no layout: neither the scroll position nor focus moves. Declared
+   * before the pin and the restore, so both read the list as this commit leaves
+   * it.
    */
-  const lastAnchorRef = useRef<{ laneId: LaneId | null; anchor: TranscriptScrollAnchor | null }>({
-    laneId,
-    anchor: null,
+  const listWasWindowedRef = useRef(false);
+  useLayoutEffect(() => {
+    const wasWindowed = listWasWindowedRef.current;
+    listWasWindowedRef.current = windowed;
+    if (windowed || !wasWindowed) return;
+    const list = eventsListRef.current;
+    if (list === null) return;
+    list.removeAttribute('style');
+    for (const row of Array.from(list.children)) row.removeAttribute('style');
   });
 
   // Pinned is decided from the scroll position just read, BEFORE the anchor is
@@ -624,63 +734,71 @@ export function TranscriptPane({
                   // apart once already.
                   `Nothing but system events in this lane yet. Show ${hiddenCount} hidden ${systemEventNoun(hiddenCount)} to read ${systemEventPronoun(hiddenCount)}.`}
           </p>
-        ) : windowedListHeight === null ? (
-          <ol className={styles.events} ref={eventsListRef}>
-            {events.map((event) => (
-              <TranscriptEventItem
-                key={event.seq}
-                event={event}
-                dispatchLanes={dispatchLanesBySeq.get(event.seq)}
-                resultToolName={
-                  event.payload.type === 'tool_result'
-                    ? toolNamesById.get(event.payload.toolUseId)
-                    : undefined
-                }
-                onJumpToLane={onJumpToLane}
-              />
-            ))}
-          </ol>
         ) : (
           /*
-            THE WINDOWED LIST: as tall as the whole lane's layout, holding only
-            the window's rows, in ascending index order, each keyed by `seq` and
-            placed at its layout `start`. No spacer and no placeholder: the
-            list's height is what gives the scroll range its size. An item with
-            no event at its index renders nothing — an absence on this path,
-            never a throw.
+            ONE LIST SERVES BOTH PATHS, and every row in it is keyed by `seq`,
+            so a commit that crosses the threshold either way reuses the list
+            and every row rendered on both sides of it: a row keeps its element,
+            its focus and its state (an expanded tool disclosure stays
+            expanded). A row on only one side mounts or unmounts, as any row
+            entering or leaving the rendered rows does.
 
-            KEYED, so a commit that crosses the threshold mounts a new list
-            instead of reusing the other path's. A reused element keeps an
-            empty `style` attribute after its inline style is removed, and the
-            unwindowed list and its rows must carry no `style` attribute at all.
+            At or below the threshold it holds one `<li>` per entry of
+            `events`, with no windowing attribute and no `style` attribute, on
+            the list or on a row. A row reused from the windowed path has its
+            inline `top` cleared by React, which leaves an empty `style`
+            attribute; the layout effect above removes it, and the list's own,
+            by hand.
+
+            Above the threshold the list is as tall as the whole lane's layout
+            and holds only the window's rows, in ascending index order, each
+            placed at its layout `start`. No spacer and no placeholder: the
+            list's height is what gives the scroll range its size. An item
+            with no event at its index renders nothing — an absence on this
+            path, never a throw.
           */
           <ol
-            key="windowed"
-            className={`${styles.events} ${styles.eventsWindowed}`}
+            className={
+              windowedListHeight === null ? styles.events : `${styles.events} ${styles.eventsWindowed}`
+            }
             ref={eventsListRef}
-            data-windowed="true"
-            style={{ height: `${windowedListHeight}px` }}
+            data-windowed={windowedListHeight === null ? undefined : 'true'}
+            style={windowedListHeight === null ? undefined : { height: `${windowedListHeight}px` }}
           >
-            {windowRows.map((item) => {
-              const event = events[item.index];
-              if (event === undefined) return null;
-              return (
-                <TranscriptEventItem
-                  key={event.seq}
-                  event={event}
-                  dispatchLanes={dispatchLanesBySeq.get(event.seq)}
-                  resultToolName={
-                    event.payload.type === 'tool_result'
-                      ? toolNamesById.get(event.payload.toolUseId)
-                      : undefined
-                  }
-                  onJumpToLane={onJumpToLane}
-                  windowIndex={item.index}
-                  windowStart={item.start}
-                  measureElement={virtualizer.measureElement}
-                />
-              );
-            })}
+            {windowedListHeight === null
+              ? events.map((event) => (
+                  <TranscriptEventItem
+                    key={event.seq}
+                    event={event}
+                    dispatchLanes={dispatchLanesBySeq.get(event.seq)}
+                    resultToolName={
+                      event.payload.type === 'tool_result'
+                        ? toolNamesById.get(event.payload.toolUseId)
+                        : undefined
+                    }
+                    onJumpToLane={onJumpToLane}
+                  />
+                ))
+              : windowRows.map((item) => {
+                  const event = events[item.index];
+                  if (event === undefined) return null;
+                  return (
+                    <TranscriptEventItem
+                      key={event.seq}
+                      event={event}
+                      dispatchLanes={dispatchLanesBySeq.get(event.seq)}
+                      resultToolName={
+                        event.payload.type === 'tool_result'
+                          ? toolNamesById.get(event.payload.toolUseId)
+                          : undefined
+                      }
+                      onJumpToLane={onJumpToLane}
+                      windowIndex={item.index}
+                      windowStart={item.start}
+                      measureElement={virtualizer.measureElement}
+                    />
+                  );
+                })}
           </ol>
         )}
 
