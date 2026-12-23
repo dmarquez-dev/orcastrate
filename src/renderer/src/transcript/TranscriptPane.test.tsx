@@ -303,23 +303,103 @@ describe('TranscriptPane — backfill affordance (AC6)', () => {
 describe('TranscriptPane — Load earlier events keeps the reader in place', () => {
   const ROW = 50;
   const VIEWPORT = 100;
+  /**
+   * Where the scroll container's own rect sits in the window. Not 0, so a pane
+   * that forgot to subtract the container's top from a row's top would be off
+   * by this much.
+   */
+  const CONTAINER_TOP = 40;
+
+  let rectSpy: { mockRestore(): void } | null = null;
+  afterEach(() => {
+    rectSpy?.mockRestore();
+    rectSpy = null;
+  });
+
+  function rectAt(top: number, height: number): DOMRect {
+    return {
+      x: 0,
+      y: top,
+      top,
+      bottom: top + height,
+      left: 0,
+      right: 0,
+      width: 0,
+      height,
+      toJSON: () => ({}),
+    };
+  }
+
+  /**
+   * jsdom performs no layout, so `getBoundingClientRect` reports zeros. This
+   * gives the scroll container a rect at the fixed `CONTAINER_TOP`, and each
+   * child of the events `<ol>` (a direct child of the container) a rect whose
+   * top is its index among those children times `ROW`, less the container's
+   * LIVE `scrollTop` — so a row's position on screen moves with what the pane
+   * rendered and with every `scrollTop` it writes, matching the row-derived
+   * `scrollHeight`. Everything else keeps jsdom's own answer.
+   */
+  function stubRowRects(el: HTMLElement): void {
+    const original = Element.prototype.getBoundingClientRect;
+    rectSpy = vi
+      .spyOn(Element.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: Element): DOMRect {
+        if (this === el) return rectAt(CONTAINER_TOP, VIEWPORT);
+        const list = this.parentElement;
+        if (list !== null && list.tagName === 'OL' && list.parentElement === el) {
+          const index = Array.prototype.indexOf.call(list.children, this);
+          return rectAt(CONTAINER_TOP + index * ROW - el.scrollTop, ROW);
+        }
+        return original.call(this);
+      });
+  }
 
   /**
    * Mount with `events`, then give the scroll container geometry whose
    * `scrollHeight` is the rendered event rows times `ROW`, read live — so the
    * height a prepend inserts comes from what the pane rendered, never from the
-   * test.
+   * test — and give each rendered row a position derived the same way.
+   * `renderedRows` is how many of `events` the pane's default filter renders.
    */
-  function mountWithRowGeometry(events: NormalizedEvent[]) {
+  function mountWithRowGeometry(events: NormalizedEvent[], renderedRows = events.length) {
     const utils = render(
       <TranscriptPane {...props({ hasMore: true, view: makeView(events) })} />,
     );
     const el = screen.getByTestId('transcript-scroll-primary');
     stubRowDerivedScrollGeometry(el, { rowHeight: ROW, clientHeight: VIEWPORT });
+    stubRowRects(el);
     // The geometry follows the content: this is what makes the assertions
     // below about the PANE's arithmetic rather than the test's.
-    expect(el.scrollHeight).toBe(events.length * ROW);
+    expect(el.scrollHeight).toBe(renderedRows * ROW);
     return { ...utils, el };
+  }
+
+  /** The row's top minus the scroll container's top, as the stubbed rects report them. */
+  function distanceFromTop(el: HTMLElement, seq: number): number {
+    const row = screen.getByTestId(`transcript-event:${seq}`);
+    return row.getBoundingClientRect().top - el.getBoundingClientRect().top;
+  }
+
+  /** The testid of the first event row whose bottom edge is below the container's top. */
+  function topmostRowInView(el: HTMLElement): string | null {
+    const containerTop = el.getBoundingClientRect().top;
+    for (const row of screen.getAllByTestId(/^transcript-event:/)) {
+      if (row.getBoundingClientRect().bottom > containerTop) return row.getAttribute('data-testid');
+    }
+    return null;
+  }
+
+  /** Seq 1..`to`: odd seqs are `thinking` (hidden in 'conversation'), even ones `assistant_text`. */
+  function alternatingEvents(to: number): NormalizedEvent[] {
+    const events: NormalizedEvent[] = [];
+    for (let seq = 1; seq <= to; seq += 1) {
+      events.push(
+        seq % 2 === 1
+          ? makeEvent(seq, { type: 'thinking', text: `thought ${seq}` })
+          : makeEvent(seq, { type: 'assistant_text', text: `event ${seq}` }),
+      );
+    }
+    return events;
   }
 
   it('grows scrollTop by exactly the height of the prepended rows for a reader who is not pinned', () => {
@@ -373,6 +453,53 @@ describe('TranscriptPane — Load earlier events keeps the reader in place', () 
 
     expect(el.scrollHeight).toBe(20 * ROW);
     expect(el.scrollTop).toBe(200);
+  });
+
+  it('keeps the row topmost in view at its distance from the top when one rerender prepends 10 rows and appends 1, for a reader who is not pinned', () => {
+    const { el, rerender } = mountWithRowGeometry(textEvents(11, 20));
+    el.scrollTop = 220; // 500 - 220 - 100 = 180 from the bottom
+    fireEvent.scroll(el);
+    expect(topmostRowInView(el)).toBe('transcript-event:15');
+    const before = distanceFromTop(el, 15);
+    expect(before).toBe(-20);
+
+    rerender(<TranscriptPane {...props({ hasMore: true, view: makeView(textEvents(1, 21)) })} />);
+
+    expect(el.scrollHeight).toBe(21 * ROW);
+    expect(distanceFromTop(el, 15)).toBe(before);
+  });
+
+  it('keeps the row topmost in view at its distance from the top when the filter toggles from the conversation to everything', () => {
+    // 'conversation' (the default) renders only the even seqs: 10 rows.
+    const { el } = mountWithRowGeometry(alternatingEvents(20), 10);
+    el.scrollTop = 220; // 500 - 220 - 100 = 180 from the bottom
+    fireEvent.scroll(el);
+    expect(topmostRowInView(el)).toBe('transcript-event:10');
+    const before = distanceFromTop(el, 10);
+    expect(before).toBe(-20);
+
+    fireEvent.click(screen.getByTestId('transcript-filter:primary'));
+
+    expect(el.scrollHeight).toBe(20 * ROW);
+    expect(distanceFromTop(el, 10)).toBe(before);
+  });
+
+  it('holds the next rendered row at the recorded distance when the filter toggles back to the conversation and hides the thinking row topmost in view', () => {
+    const { el } = mountWithRowGeometry(alternatingEvents(20), 10);
+    fireEvent.click(screen.getByTestId('transcript-filter:primary')); // to 'everything'
+    expect(el.scrollHeight).toBe(20 * ROW);
+    el.scrollTop = 320; // 1000 - 320 - 100 = 580 from the bottom
+    fireEvent.scroll(el);
+    expect(topmostRowInView(el)).toBe('transcript-event:7');
+    expect(screen.getByTestId('transcript-event:7').getAttribute('data-event-type')).toBe('thinking');
+    const recorded = distanceFromTop(el, 7);
+    expect(recorded).toBe(-20);
+
+    fireEvent.click(screen.getByTestId('transcript-filter:primary')); // back to 'conversation'
+
+    expect(screen.queryByTestId('transcript-event:7')).toBeNull();
+    expect(el.scrollHeight).toBe(10 * ROW);
+    expect(distanceFromTop(el, 8)).toBe(recorded);
   });
 });
 
