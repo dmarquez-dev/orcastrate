@@ -1,0 +1,145 @@
+{
+  "session": "20261223-1837-transcript-windowing",
+  "updatedAt": "2026-12-23T21:20:45Z",
+  "worktree": "C:/Users/dmarq/Development/Repos/orcastrate/.claude-worktrees/20261223-1837-transcript-windowing",
+  "branch": "perf/transcript-windowing",
+  "verification": [
+    {
+      "command": "npm --prefix <worktree> run typecheck",
+      "runnable": true,
+      "probe": "typecheck:node and typecheck:web each ran tsc --noEmit with no diagnostics, exit=0"
+    },
+    {
+      "command": "npm --prefix <worktree> test",
+      "runnable": true,
+      "probe": "Test Files  231 passed (231) / Tests  3826 passed (3826), exit=0; RUN line names the worktree"
+    }
+  ],
+  "tasks": [
+    { "id": "T1", "status": "done", "startRef": "09c06462f97ee34559314f844504dfbb9ca048ee", "model": "opus", "revisionRounds": 0, "commit": "b76e6fe541c7d079057186c6b77ee52a0bf96791" },
+    { "id": "T2", "status": "done", "startRef": "b76e6fe541c7d079057186c6b77ee52a0bf96791", "model": "opus", "revisionRounds": 0, "commit": "a87b9c9f6edd896512149886fd0900624306194b" }
+  ],
+  "escalations": [
+    {
+      "id": "E1",
+      "question": "How should the transcript pane window its event rows?",
+      "reason": "ambiguous",
+      "resolved": true,
+      "answer": "@tanstack/react-virtual (Gate 1).",
+      "options": [
+        {
+          "summary": "@tanstack/react-virtual",
+          "rationale": "Headless: it measures rows as they render and gives offsets, while the pane keeps its own <ol>, rows, styles and pin and anchor code. Adds a runtime dependency.",
+          "evidence": { "kind": "judgment" }
+        },
+        {
+          "summary": "A hand-rolled window",
+          "rationale": "Same model with no dependency, but the row measurement, spacer sums and overscan become our own code to test.",
+          "evidence": { "kind": "judgment" }
+        },
+        {
+          "summary": "CSS content-visibility only",
+          "rationale": "The browser skips layout and paint for off-screen rows, but every row stays in React and the DOM, so row 36's element count is unchanged.",
+          "evidence": { "kind": "judgment" }
+        }
+      ]
+    },
+    {
+      "id": "E2",
+      "taskId": "T1",
+      "question": "T1 C3 requires the lockfile diff to be exactly the two new packages plus the root entry, but npm 11.21.3 also rewrote 90 entries' peer flag and better-sqlite3's hasInstallScript (no version, resolved or integrity changed; the same 90 peer changes appear at base with no package added). How should the lockfile be settled?",
+      "reason": "external-contract",
+      "resolved": true,
+      "answer": "Amend C3, accept npm: C3 also allows entries whose only changed fields are peer or hasInstallScript, with version, resolved and integrity unchanged everywhere; T1's lockfile stands as npm wrote it (A1).",
+      "options": [
+        {
+          "summary": "Amend C3 to also allow entries whose only changed fields are peer or hasInstallScript, with version, resolved and integrity unchanged everywhere; accept npm's output",
+          "rationale": "npm 11.21.3 writes the identical 90 peer-only changes at base with no package added, so they come from the tool, not the task, and no resolution changed.",
+          "evidence": { "kind": "repo", "sources": ["package-lock.json", "C:/Users/dmarq/AppData/Local/Temp/claude/s/869209111989/scratchpad/sir/20261223-1837-transcript-windowing/T1-review/same.js", "C:/Users/dmarq/AppData/Local/Temp/claude/s/869209111989/scratchpad/sir/20261223-1837-transcript-windowing/T1-review/fields.js"] }
+        },
+        {
+          "summary": "Land the lockfile normalisation alone first (npm install --package-lock-only at base), then re-run C3 against that new base",
+          "rationale": "Keeps the task's lockfile diff readable, but moves the start ref and still leaves better-sqlite3's hasInstallScript as an extra entry.",
+          "evidence": { "kind": "repo", "sources": ["package-lock.json"] }
+        },
+        {
+          "summary": "Regenerate the lockfile with whichever npm wrote the base file",
+          "rationale": "Might reproduce C3's exact three-entry diff, but that npm version is not recoverable from the repository.",
+          "evidence": { "kind": "judgment" }
+        }
+      ]
+    },
+    {
+      "id": "E3",
+      "taskId": "T1",
+      "question": "T1 C18 says the bodies of readScrollAnchor and rowToHold are unchanged (TranscriptPane.tsx:56-87, :94-100 at 09c0646). Lines inside the braces are byte-identical, but readScrollAnchor's return-type line (base :60) changed from ScrollAnchor to TranscriptScrollAnchor when the local type was removed for C6. Does C18 bind the signature line?",
+      "reason": "ambiguous",
+      "resolved": true,
+      "answer": "Amend C18 to bodies: C18 binds the function bodies inside the braces (base :61-86, :95-99), named errors included; T1 is accepted as built and the return type stays the shared contract type (A2).",
+      "options": [
+        {
+          "summary": "Amend C18 to say the function bodies inside the braces (base :61-86, :95-99), named errors included, are unchanged, and accept T1 as built",
+          "rationale": "The criterion's purpose, the unwindowed reader and its named errors unchanged, is fully met; only the return-type name changed, to the shared contract type.",
+          "evidence": { "kind": "repo", "sources": ["src/renderer/src/transcript/TranscriptPane.tsx"] }
+        },
+        {
+          "summary": "Keep C18 strict and have T1 alias the import (type TranscriptScrollAnchor as ScrollAnchor), restoring base line 60 byte for byte",
+          "rationale": "A one-line revision that satisfies C6 and C18 on every reading, at the cost of a second name for the type in the pane.",
+          "evidence": { "kind": "repo", "sources": ["src/renderer/src/transcript/TranscriptPane.tsx"] }
+        }
+      ]
+    },
+    {
+      "id": "E4",
+      "taskId": "T2",
+      "question": "T2 C13 names 'a windowed pin that ignores atBottomRef' as the injection that fails its test. Made in place in the pane's pin effect, it cannot: the restore effect, declared after the pin, undoes the pin's write in the same commit, and only C24's test (W:593) fails. A windowed pin that ignores the flag and runs after the restore fails at the named W:358. How should C13 read?",
+      "reason": "ambiguous",
+      "resolved": true,
+      "answer": "Amend to after-restore pin: C13's demonstration is a windowed pin that ignores atBottomRef and runs after the restore effect; no test change (A3).",
+      "options": [
+        {
+          "summary": "Amend C13's demonstration to 'a windowed pin that ignores atBottomRef and runs after the restore effect'; no test change",
+          "rationale": "Matches what the test asserts, a scrolled-up reader moved by a push, and the reviewer reproduced it failing at the named assertion.",
+          "evidence": { "kind": "repo", "sources": ["src/renderer/src/transcript/TranscriptPane.tsx", "src/renderer/src/transcript/TranscriptPane.windowed.test.tsx"] }
+        },
+        {
+          "summary": "Amend C13 to also assert the pane makes no scrollTop write during the push, via a scrollTop-setter log in the helper, so the in-place form fails too",
+          "rationale": "Catches the in-place defect in C13's own test, at the cost of a T2 revision round touching both the helper and the test file.",
+          "evidence": { "kind": "judgment" }
+        },
+        {
+          "summary": "Keep C13's text and record that the in-place form is masked by the restore by design, with C24's test (W:593) catching it",
+          "rationale": "No change, but C13's own demonstration stays unmet as worded.",
+          "evidence": { "kind": "repo", "sources": ["src/renderer/src/transcript/TranscriptPane.windowed.test.tsx"] }
+        }
+      ]
+    }
+  ],
+  "amendments": [
+    {
+      "id": "A1",
+      "escalation": "E2",
+      "artifact": "manifest.json",
+      "before": "T1 C3: the lockfile changes by exactly the two new entries and the root entry; the diff script prints changed [\"\"].",
+      "after": "T1 C3: the lockfile adds exactly the two entries and changes the root; every other changed entry differs only in peer or hasInstallScript (a second, controlled census command prints `91 hasInstallScript,peer`).",
+      "inFlight": []
+    },
+    {
+      "id": "A2",
+      "escalation": "E3",
+      "artifact": "manifest.json",
+      "before": "T1 C18: the bodies of readScrollAnchor and rowToHold are unchanged (TranscriptPane.tsx:56-87, :94-100 at 09c0646).",
+      "after": "T1 C18: the function bodies inside the braces (:61-86, :95-99) are unchanged; the signatures may change only to name the shared TranscriptScrollAnchor type.",
+      "inFlight": []
+    },
+    {
+      "id": "A3",
+      "escalation": "E4",
+      "artifact": "manifest.json",
+      "before": "T2 C13: shown able to fail by injecting a windowed pin that ignores atBottomRef.",
+      "after": "T2 C13: shown able to fail by a windowed pin that ignores atBottomRef and runs after the restore effect; the in-place form is undone by the restore and caught by C24's test.",
+      "inFlight": []
+    }
+  ],
+  "metrics": { "userInteractions": 5, "escalationsRaised": 4, "reviewRounds": 0 }
+}

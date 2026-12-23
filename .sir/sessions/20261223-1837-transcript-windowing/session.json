@@ -1,0 +1,49 @@
+{
+  "id": "20261223-1837-transcript-windowing",
+  "name": "transcript-windowing",
+  "scope": "standard",
+  "branchType": "perf",
+  "integration": "pr",
+  "brief": "Window the transcript pane's event list with @tanstack/react-virtual 3.15.4, installed as an exact devDependency. A lane with more than 200 rendered events (TRANSCRIPT_WINDOW_THRESHOLD) renders only the rows near the viewport, plus 10 rows of overscan. Rows are absolutely positioned inside the events <ol> and measured by the virtualizer. At or below the threshold the pane renders exactly the base DOM. On the windowed path the pane records and restores its scroll anchor from the virtualizer's layout, keyed by seq, so a row outside the window is still held. Every absence there holds nothing rather than throwing. The pane is the only scroll writer, and the pin also follows a change in total size. Load earlier and its focus rule are unchanged. T1 installs the package and builds the windowed path, rewords the one-row-per-event comments and removes backlog row 36. T2 adds a jsdom geometry and ResizeObserver helper, the windowed tests and the repo-wide gates. A dev-app human check on a long lane closes it.",
+  "status": "WRAPPED",
+  "started": "2026-12-23T18:37:23Z",
+  "ended": "2026-12-23T21:35:39Z",
+  "parent": null,
+  "children": [],
+  "runs": [
+    {
+      "cc": "ac46f29f-bf64-4fad-a681-5efa6ed2bcdc",
+      "phase": "discuss",
+      "sir": "1.0.62",
+      "started": "2026-12-23T18:37:23Z",
+      "ended": "2026-12-23T18:43:20Z",
+      "outcome": "complete"
+    },
+    {
+      "cc": "d8df279e-39cd-40c1-9d62-3504a5b6212a",
+      "phase": "spec",
+      "sir": "1.0.62",
+      "started": "2026-12-23T18:44:08Z",
+      "ended": "2026-12-23T19:39:39Z",
+      "outcome": "complete"
+    },
+    {
+      "cc": "a64e76b4-b0bc-4129-aedd-f240b91bfb5f",
+      "phase": "implement",
+      "sir": "1.0.62",
+      "started": "2026-12-23T19:42:03Z",
+      "ended": "2026-12-23T21:13:44Z",
+      "outcome": "complete"
+    },
+    {
+      "cc": "058851f1-e523-4a14-8e79-c32f67cf06e9",
+      "phase": "review",
+      "sir": "1.0.62",
+      "started": "2026-12-23T21:15:00Z",
+      "ended": "2026-12-23T21:35:39Z",
+      "outcome": "complete"
+    }
+  ],
+  "metrics": { "userInteractions": 5, "escalationsRaised": 4, "reviewRounds": 0 },
+  "pushed": true
+}
