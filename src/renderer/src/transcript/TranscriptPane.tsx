@@ -1,3 +1,4 @@
+import { useVirtualizer, type Virtualizer } from '@tanstack/react-virtual';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import type { Lane, LaneId, NormalizedEvent, Seq, ToolUseId } from '@shared/contracts/events';
@@ -23,6 +24,17 @@ import {
   hiddenEventCount,
   type TranscriptFilterMode,
 } from './transcript-filter';
+import {
+  TRANSCRIPT_ROW_ESTIMATE_PX,
+  TRANSCRIPT_ROW_GAP_PX,
+  TRANSCRIPT_WINDOW_OVERSCAN,
+  TRANSCRIPT_WINDOW_THRESHOLD,
+  isTranscriptWindowed,
+  windowedRowStartToHold,
+  windowedScrollAnchor,
+  type TranscriptRowBoxAt,
+  type TranscriptScrollAnchor,
+} from './transcript-window';
 
 /**
  * How close to the bottom still counts as "at the bottom". Sub-pixel scroll
@@ -32,22 +44,22 @@ import {
 const BOTTOM_EPSILON_PX = 24;
 
 /**
- * Where a reader is in the transcript: the `seq` of the event row topmost in
- * view, and that row's top minus the scroll container's top (negative when the
- * row is partly scrolled past).
- */
-type ScrollAnchor = { seq: Seq; distance: number };
-
-/**
- * The anchor the scroll container shows right now: the first child of the
- * events `<ol>` whose bottom edge is below the container's top edge. The
- * `<ol>`'s children are `events`, one each, in render order, so a row's index
- * among them is its event's index in `events`. Null when no event row is in
- * view, or none is rendered.
+ * THE UNWINDOWED PATH'S ANCHOR, read from the DOM: the first child of the
+ * events `<ol>` whose bottom edge is below the container's top edge. Null when
+ * no event row is in view, or none is rendered.
+ *
+ * It serves only a pane whose rendered events number at or below
+ * `TRANSCRIPT_WINDOW_THRESHOLD`. On that path, and only there, the `<ol>`'s
+ * children are `events`, one each, in render order, so a row's index among them
+ * is its event's index in `events` — and a child or an event missing at an
+ * index is a defect, which is why this throws a named error for it. Above the
+ * threshold the `<ol>` holds only the window's rows, the premise is false by
+ * design, and the pane reads the layout with `windowedScrollAnchor` instead.
  *
  * Found by a BINARY SEARCH over the `<ol>`'s children on their bottom edges,
  * reading the geometry of about log2(n) rows rather than every row above the
- * one in view. That rests on a layout premise: the rows stack in one column in
+ * one in view. That search, too, belongs to the path at or below the
+ * threshold, and rests on a layout premise: the rows stack in one column in
  * DOM order, so their bottom edges increase in DOM order and "bottom edge below
  * the container's top" is false for a prefix of the children and true for the
  * rest. A layout that breaks that order (rows side by side, reordered by CSS)
@@ -57,7 +69,7 @@ function readScrollAnchor(
   container: HTMLElement,
   list: HTMLOListElement | null,
   events: readonly NormalizedEvent[],
-): ScrollAnchor | null {
+): TranscriptScrollAnchor | null {
   if (list === null) return null;
   const containerTop = container.getBoundingClientRect().top;
   const rows = list.children;
@@ -90,6 +102,11 @@ function readScrollAnchor(
  * The row to hold at an anchor's distance: the row for `seq` when it is still
  * rendered, otherwise the nearest rendered row with a higher `seq` (`events` is
  * in ascending `seq` order). Null when every rendered row is lower.
+ *
+ * It serves the unwindowed path only — rendered events at or below
+ * `TRANSCRIPT_WINDOW_THRESHOLD` — where the `<ol>` holds one child per event,
+ * so a missing child is a defect and throws a named error. Above the threshold
+ * the pane holds the row with `windowedRowStartToHold`, from the layout.
  */
 function rowToHold(list: HTMLOListElement, events: readonly NormalizedEvent[], seq: Seq): Element | null {
   const index = events.findIndex((event) => event.seq >= seq);
@@ -97,6 +114,54 @@ function rowToHold(list: HTMLOListElement, events: readonly NormalizedEvent[], s
   const row = list.children.item(index);
   if (row === null) throw new Error(`no transcript row rendered at index ${index} of the rendered events`);
   return row;
+}
+
+/** The pane's virtualizer: the scroll container scrolls it, and each `<li>` is a row. */
+type TranscriptVirtualizer = Virtualizer<HTMLDivElement, HTMLLIElement>;
+
+/**
+ * Never let the virtualizer correct the scroll position when a row is
+ * measured at a new size. On the windowed path the pane's own pin and restore
+ * are the only writers of `scrollTop`; a library correction on top of them
+ * would move the reader twice.
+ */
+const neverAdjustScrollPosition = (): boolean => false;
+
+/**
+ * The windowed layout as a `TranscriptRowBoxAt`: the virtualizer's item at an
+ * index, as its `{ start, end }` in list coordinates, or `undefined` where the
+ * layout holds no item.
+ *
+ * `getTotalSize()` is read first because it rebuilds the layout from every
+ * measurement made so far; the item cache alone lags a size change until that
+ * rebuild. Nothing here reads a row's geometry from the DOM.
+ */
+function windowedLayout(virtualizer: TranscriptVirtualizer): TranscriptRowBoxAt {
+  virtualizer.getTotalSize();
+  const items = virtualizer.measurementsCache;
+  return (index) => {
+    const item = items[index];
+    return item === undefined ? undefined : { start: item.start, end: item.end };
+  };
+}
+
+/**
+ * THE WINDOWED PATH'S ANCHOR, read from the layout rather than from the
+ * `<ol>`'s children, which hold only the window's rows. `viewTop` is the scroll
+ * container's top edge in list coordinates: the container's top minus the
+ * list's top. Only those two rects are read; no row's geometry is. Null when no
+ * list is rendered — an absence, never a throw, as every absence on this path
+ * is.
+ */
+function readWindowedScrollAnchor(
+  container: HTMLElement,
+  list: HTMLOListElement | null,
+  events: readonly NormalizedEvent[],
+  virtualizer: TranscriptVirtualizer,
+): TranscriptScrollAnchor | null {
+  if (list === null) return null;
+  const viewTop = container.getBoundingClientRect().top - list.getBoundingClientRect().top;
+  return windowedScrollAnchor(events, windowedLayout(virtualizer), viewTop);
 }
 
 /**
@@ -117,11 +182,21 @@ function rowToHold(list: HTMLOListElement, events: readonly NormalizedEvent[], s
  * top, or null without reading any row while the reader is pinned at the
  * bottom — and after the next commit of the same lane sets `scrollTop` so that row
  * sits at that distance again, whatever the render inserted or removed above
- * or below it. When that row is no longer rendered (the filter hid it), the
- * nearest rendered row with a higher `seq` is held at that distance instead. A
- * reader who IS at the bottom stays there, exactly as for an append —
- * stick-to-bottom wins. A lane switch is never adjusted, and the adjustment
- * never moves focus.
+ * or below it. When the filter removed that row from the rendered events, the
+ * nearest rendered event with a higher `seq` takes its place at that distance
+ * instead. A row that is only outside the window (below) is not removed: it is
+ * still held, from the layout, exactly as if it were in the DOM. A reader who
+ * IS at the bottom stays there, exactly as for an append — stick-to-bottom
+ * wins. A lane switch is never adjusted, and the adjustment never moves focus.
+ *
+ * WINDOWING. A lane whose rendered events number at or below
+ * `TRANSCRIPT_WINDOW_THRESHOLD` renders one `<li>` per event, exactly as before
+ * windowing existed. Above it, the pane renders only the rows near the viewport
+ * (plus `TRANSCRIPT_WINDOW_OVERSCAN` on each side), absolutely positioned in an
+ * `<ol>` as tall as the whole lane, and the anchor is recorded and restored
+ * from the virtualizer's layout rather than from the DOM. On that path a row
+ * absent from the layout or from the rendered events is an ordinary state:
+ * nothing is held and nothing throws.
  *
  * The pane renders `permissionSlot` (T7's cards) inside its own scroll
  * container, at the end of the event stream. It renders nothing about the
@@ -164,10 +239,12 @@ export function TranscriptPane({
 
   /**
    * `view.events` IS NEVER MUTATED, SLICED IN PLACE, OR RE-SORTED. The filter
-   * decides what is RENDERED from it and nothing else, and its output is a
+   * decides which events are the RENDERED EVENTS, and its output is a
    * subsequence — so an expanded pane restores every hidden event at its
    * original position in `seq` order, interleaved, never appended in a block at
-   * the end.
+   * the end. The filter alone decides what is in the DOM only at or below
+   * `TRANSCRIPT_WINDOW_THRESHOLD`; above it, the window decides which of these
+   * rendered events have a row in the DOM right now.
    *
    * Nothing here touches `unreadEventCount` or `highWaterSeq`: the badge
    * reports what ARRIVED, not what is currently on screen, or a user would
@@ -177,6 +254,58 @@ export function TranscriptPane({
     () => filterTranscriptEvents(view.events, filterMode),
     [view.events, filterMode],
   );
+
+  /**
+   * WHICH PATH THIS RENDER TAKES, decided on every render from the rendered
+   * events — what the filter keeps — and never from the lane's stored count.
+   * A commit that crosses the threshold either way is an ordinary commit of the
+   * same lane: the anchor recorded before it is restored by the rules of the
+   * path the new commit takes.
+   */
+  const windowed = isTranscriptWindowed(events.length);
+
+  /**
+   * One row key per index: the event's `seq`, so a row keeps its measured size
+   * and its element when a page prepended before it shifts every index. An
+   * index with no event gets a string no `seq` can equal. Memoised on `events`
+   * because the virtualizer rebuilds its layout whenever this function changes.
+   */
+  const rowKey = useCallback(
+    (index: number) => events[index]?.seq ?? `missing:${index}`,
+    [events],
+  );
+
+  /**
+   * THE VIRTUALIZER IS CALLED ON EVERY RENDER, because a hook cannot be
+   * conditional, and is DISABLED at or below the threshold: disabled, it
+   * attaches no listener and no observer, reads nothing from the DOM, and holds
+   * no layout. Every option not named here keeps its default on purpose:
+   * `anchorTo` stays `'start'`, so the library's own prepend anchoring (which
+   * needs `'end'`) never runs; `followOnAppend` stays off, so the pin below is
+   * the only thing that follows new events; no `scrollMargin` or
+   * `paddingStart`, so every item's `start` is in list coordinates, px from the
+   * `<ol>`'s top edge; and no direct DOM updates, so React renders every
+   * position.
+   */
+  const virtualizer = useVirtualizer<HTMLDivElement, HTMLLIElement>({
+    count: events.length,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: () => TRANSCRIPT_ROW_ESTIMATE_PX,
+    overscan: TRANSCRIPT_WINDOW_OVERSCAN,
+    gap: TRANSCRIPT_ROW_GAP_PX,
+    getItemKey: rowKey,
+    enabled: windowed,
+  });
+  virtualizer.shouldAdjustScrollPositionOnItemSizeChange = neverAdjustScrollPosition;
+
+  /**
+   * The windowed `<ol>`'s height, which is the whole lane's laid-out height, and
+   * the rows in the window. Read in render because they are what this commit
+   * draws; `null` and empty on the unwindowed path, where the virtualizer holds
+   * no layout.
+   */
+  const windowedListHeight = windowed ? virtualizer.getTotalSize() : null;
+  const windowRows = windowed ? virtualizer.getVirtualItems() : [];
 
   /**
    * How many events the 'conversation' mode hides in this stream RIGHT NOW —
@@ -233,25 +362,33 @@ export function TranscriptPane({
     return byId;
   }, [view.events]);
 
-  /** The events `<ol>`: one child per entry of `events`, in the same order. */
+  /**
+   * The events `<ol>`. At or below `TRANSCRIPT_WINDOW_THRESHOLD` it holds one
+   * `<li>` per entry of `events`, in the same order. Above it, it holds only
+   * the window's rows, in ascending index order, each positioned at its place in
+   * the whole lane's layout.
+   */
   const eventsListRef = useRef<HTMLOListElement | null>(null);
 
   /**
    * Where the reader was as of the last commit or scroll event: the lane the
-   * pane showed, and the anchor `readScrollAnchor` found in it — the `seq` of
-   * the event row topmost in view and that row's distance from the scroll
-   * container's top (null when no event row was in view, or the reader was
-   * pinned at the bottom, when no row is read at all). The adjustment below
-   * puts the row back at this distance after the commit that follows.
+   * pane showed, and the anchor found in it — by `readScrollAnchor` on the
+   * unwindowed path, by `windowedScrollAnchor` from the layout on the windowed
+   * one — the `seq` of the event row topmost in view and that row's distance
+   * from the scroll container's top (null when no event row was in view, or the
+   * reader was pinned at the bottom, when no row is read at all). The
+   * adjustment below puts the row back at this distance after the commit that
+   * follows.
    */
-  const lastAnchorRef = useRef<{ laneId: LaneId | null; anchor: ScrollAnchor | null }>({
+  const lastAnchorRef = useRef<{ laneId: LaneId | null; anchor: TranscriptScrollAnchor | null }>({
     laneId,
     anchor: null,
   });
 
   // Pinned is decided from the scroll position just read, BEFORE the anchor is
   // recorded, so the scroll event that takes a reader off the bottom records a
-  // real anchor rather than the null a pinned reader gets.
+  // real anchor rather than the null a pinned reader gets. The path is the one
+  // the rendered events this handler was made with take.
   const handleScroll = useCallback(() => {
     const el = scrollRef.current;
     if (el === null) return;
@@ -259,32 +396,56 @@ export function TranscriptPane({
     atBottomRef.current = atBottom;
     lastAnchorRef.current = {
       laneId,
-      anchor: atBottom ? null : readScrollAnchor(el, eventsListRef.current, events),
+      anchor: atBottom
+        ? null
+        : isTranscriptWindowed(events.length)
+          ? readWindowedScrollAnchor(el, eventsListRef.current, events, virtualizer)
+          : readScrollAnchor(el, eventsListRef.current, events),
     };
-  }, [events, laneId]);
+  }, [events, laneId, virtualizer]);
 
   // Appended events land at the bottom. Follow them only for a reader who is
-  // already there.
+  // already there. On the windowed path the list's height also changes when a
+  // row is measured at a height other than the estimate, so the pin runs on
+  // that commit too; on the unwindowed path that height is always `null`, and
+  // the pin runs only when the events or the lane change.
   useLayoutEffect(() => {
     const el = scrollRef.current;
     if (el === null) return;
     if (atBottomRef.current) el.scrollTop = el.scrollHeight;
-  }, [events, laneId]);
+  }, [events, laneId, windowedListHeight]);
 
   // A reader who is NOT at the bottom keeps their place, on every commit of the
   // same lane: whatever the render inserted or removed above or below the row
   // they were reading (older events, rows a filter toggle revealed or hid, the
-  // working indicator, a permission card), that row's top goes back to the
-  // distance from the container's top recorded before it. A row the commit no
-  // longer renders hands its place to the nearest rendered row with a higher
-  // `seq`; with none, nothing moves. Stick-to-bottom wins, and a lane switch is
+  // working indicator, a permission card, a row the windowed layout measured or
+  // that grew), that row's top goes back to the distance from the container's
+  // top recorded before it. Only a row the filter removed from the rendered
+  // events hands its place to the nearest rendered event with a higher `seq`;
+  // with none, nothing moves. A row that is merely outside the window is still
+  // held, where the layout puts it. Stick-to-bottom wins, and a lane switch is
   // never adjusted.
+  //
+  // On the windowed path the row's top comes from the layout, and every absence
+  // (no event at or above the anchor's `seq`, no box for it) moves nothing and
+  // throws nothing.
   useLayoutEffect(() => {
     const el = scrollRef.current;
     const list = eventsListRef.current;
     if (el === null || list === null || atBottomRef.current) return;
     const previous = lastAnchorRef.current;
     if (previous.laneId !== laneId || previous.anchor === null) return;
+    if (windowed) {
+      const start = windowedRowStartToHold(events, windowedLayout(virtualizer), previous.anchor.seq);
+      if (start === null) return;
+      const windowedDrift =
+        list.getBoundingClientRect().top +
+        start -
+        el.getBoundingClientRect().top -
+        previous.anchor.distance;
+      if (windowedDrift !== 0) el.scrollTop += windowedDrift;
+      return;
+    }
     const row = rowToHold(list, events, previous.anchor.seq);
     if (row === null) return;
     const drift =
@@ -296,7 +457,8 @@ export function TranscriptPane({
   // adjustment above has read the previous one — except that a reader pinned
   // at the bottom gets a null anchor without any row's geometry being read.
   // The adjustment never uses an anchor while the reader is pinned, and the
-  // scroll event that unpins them records a real one.
+  // scroll event that unpins them records a real one. The windowed path reads
+  // the anchor from the layout, never from a row.
   useLayoutEffect(() => {
     const el = scrollRef.current;
     lastAnchorRef.current = {
@@ -304,7 +466,9 @@ export function TranscriptPane({
       anchor:
         el === null || atBottomRef.current
           ? null
-          : readScrollAnchor(el, eventsListRef.current, events),
+          : windowed
+            ? readWindowedScrollAnchor(el, eventsListRef.current, events, virtualizer)
+            : readScrollAnchor(el, eventsListRef.current, events),
     };
   });
 
@@ -460,7 +624,7 @@ export function TranscriptPane({
                   // apart once already.
                   `Nothing but system events in this lane yet. Show ${hiddenCount} hidden ${systemEventNoun(hiddenCount)} to read ${systemEventPronoun(hiddenCount)}.`}
           </p>
-        ) : (
+        ) : windowedListHeight === null ? (
           <ol className={styles.events} ref={eventsListRef}>
             {events.map((event) => (
               <TranscriptEventItem
@@ -475,6 +639,48 @@ export function TranscriptPane({
                 onJumpToLane={onJumpToLane}
               />
             ))}
+          </ol>
+        ) : (
+          /*
+            THE WINDOWED LIST: as tall as the whole lane's layout, holding only
+            the window's rows, in ascending index order, each keyed by `seq` and
+            placed at its layout `start`. No spacer and no placeholder: the
+            list's height is what gives the scroll range its size. An item with
+            no event at its index renders nothing — an absence on this path,
+            never a throw.
+
+            KEYED, so a commit that crosses the threshold mounts a new list
+            instead of reusing the other path's. A reused element keeps an
+            empty `style` attribute after its inline style is removed, and the
+            unwindowed list and its rows must carry no `style` attribute at all.
+          */
+          <ol
+            key="windowed"
+            className={`${styles.events} ${styles.eventsWindowed}`}
+            ref={eventsListRef}
+            data-windowed="true"
+            style={{ height: `${windowedListHeight}px` }}
+          >
+            {windowRows.map((item) => {
+              const event = events[item.index];
+              if (event === undefined) return null;
+              return (
+                <TranscriptEventItem
+                  key={event.seq}
+                  event={event}
+                  dispatchLanes={dispatchLanesBySeq.get(event.seq)}
+                  resultToolName={
+                    event.payload.type === 'tool_result'
+                      ? toolNamesById.get(event.payload.toolUseId)
+                      : undefined
+                  }
+                  onJumpToLane={onJumpToLane}
+                  windowIndex={item.index}
+                  windowStart={item.start}
+                  measureElement={virtualizer.measureElement}
+                />
+              );
+            })}
           </ol>
         )}
 
